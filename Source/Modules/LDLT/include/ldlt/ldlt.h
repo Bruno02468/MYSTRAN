@@ -46,6 +46,10 @@ typedef struct {
     ldlt_pivot_strategy pivot;
     double   pivot_threshold;       /* u: entries of L stay under 1/u. <= 0 => 0.01, capped at 0.5 */
     int      require_pd;            /* if non-zero, fail on non-positive D */
+    /* Called by ldlt_factorize, only ever on the calling thread, with an estimate of the share
+       of the work done so far: nondecreasing, in [0, 1], 1 once it succeeds. NULL for none. */
+    void   (*progress)(void *ctx, double done);
+    void    *progress_ctx;
 } ldlt_options;
 
 void ldlt_options_default(ldlt_options *opt);

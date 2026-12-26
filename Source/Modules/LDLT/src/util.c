@@ -102,6 +102,8 @@ void ldlt_options_default(ldlt_options *opt) {
     opt->pivot = LDLT_PIVOT_NONE;
     opt->pivot_threshold = 0.0;
     opt->require_pd = 0;
+    opt->progress = NULL;
+    opt->progress_ctx = NULL;
 }
 
 const char *ldlt_status_str(ldlt_status s) {

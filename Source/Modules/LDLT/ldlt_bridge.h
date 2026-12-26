@@ -54,9 +54,14 @@ typedef struct
     double max_ratio;
 } mys_ldlt_info;
 
+/* progress, if not NULL, is called on the calling thread with the thousandths of the numeric
+   factorization done, below 1000, for factorizations large enough to be worth watching. */
+typedef void (*mys_ldlt_progress_fn)(int32_t permille);
+
 int mys_ldlt_factor(int32_t n, int32_t nnz, const int32_t *ap, const int32_t *ai,
                     const double *ax, int32_t nmap, const int32_t *map,
-                    int32_t nthreads, double maxratio, void **handle, mys_ldlt_info *info);
+                    int32_t nthreads, double maxratio, mys_ldlt_progress_fn progress,
+                    void **handle, mys_ldlt_info *info);
 int mys_ldlt_solve(void *handle, const int32_t *ap, const int32_t *ai,
                    const double *ax, double *b, double *backward_error);
 void mys_ldlt_free(void **handle);

@@ -20,6 +20,10 @@
 #include "blas_shim.h"
 #include <math.h>
 
+#if LDLT_HAVE_OPENMP
+#include <omp.h>
+#endif
+
 #define PIVOT_SMALL 1e-20       /* of a scaled matrix, whose entries are about 1 */
 #define PIVOT_BLOCK 32
 #define TRY_BLOCK_MAX 128
@@ -234,6 +238,18 @@ static ldlt_status update_trailing(double *F, int32_t R, int32_t bs, int32_t el,
     return LDLT_OK;
 }
 
+/* Reports how far a front has got: el of its nfs columns eliminated and a share upd of the
+   update of its contribution block done. From el on, eliminating costs about
+   (nfs-el)^3/3 + (nfs-el)^2 m and the update costs nfs m^2. */
+static void front_progress(ldlt_thread_ws *ws, int32_t nfs, int32_t m, int32_t el, double upd)
+{
+    if (ws->front_work <= 0.0) return;
+    double f = nfs, r = nfs - el, mm = m;
+    double elim = f*f*f/3.0 + f*f*mm, update = f*mm*mm;
+    if (!(elim + update > 0.0)) return;
+    ldlt_progress_front(ws, (elim - (r*r*r/3.0 + r*r*mm) + update*upd) / (elim + update));
+}
+
 /* Subtracts L21 D L21^T from the contribution block at the end of the front. A 2 x 2 pivot
    is split by its eigendecomposition into two signed rank-one terms. */
 static ldlt_status update_contribution(double *F, int32_t R, int32_t nfs, int32_t nelim,
@@ -245,6 +261,7 @@ static ldlt_status update_contribution(double *F, int32_t R, int32_t nfs, int32_
     double *W = ldlt_ws_doubles(&ws->batch, &ws->batch_cap, (size_t)m * cap);
     if (!W) return LDLT_ERR_NOMEM;
     double *C = F + nfs + (size_t)nfs*R;
+    double terms = 0.0;
     for (int sign = 1; sign >= -1; sign -= 2) {
         int32_t used = 0;
         for (int32_t c = 0; c < nelim; ++c) {
@@ -265,6 +282,8 @@ static ldlt_status update_contribution(double *F, int32_t R, int32_t nfs, int32_
                 if (used == cap) {
                     cblas_dsyrk(CblasColMajor, CblasLower, CblasNoTrans, m, used,
                                 -(double)sign, W, m, 1.0, C, R);
+                    terms += used;
+                    front_progress(ws, nfs, m, nfs, terms / nelim);
                     used = 0;
                 }
                 if (sign > 0 ? l2 > 0.0 : l2 < 0.0) {
@@ -285,12 +304,16 @@ static ldlt_status update_contribution(double *F, int32_t R, int32_t nfs, int32_
             if (used == cap) {
                 cblas_dsyrk(CblasColMajor, CblasLower, CblasNoTrans, m, used,
                             -(double)sign, W, m, 1.0, C, R);
+                terms += used;
+                front_progress(ws, nfs, m, nfs, terms / nelim);
                 used = 0;
             }
         }
         if (used > 0) {
             cblas_dsyrk(CblasColMajor, CblasLower, CblasNoTrans, m, used,
                         -(double)sign, W, m, 1.0, C, R);
+            terms += used;
+            front_progress(ws, nfs, m, nfs, terms / nelim);
         }
     }
     return LDLT_OK;
@@ -464,6 +487,7 @@ static ldlt_status eliminate(double *F, int32_t R, int32_t nfs, int is_root, dou
                 el = be;
                 progress = 1;
                 if (try_size < TRY_BLOCK_MAX) try_size *= 2;
+                front_progress(ws, nfs, R - nfs, el, 0.0);
                 continue;
             }
             if (st != LDLT_OK) return st;
@@ -493,6 +517,7 @@ static ldlt_status eliminate(double *F, int32_t R, int32_t nfs, int is_root, dou
         }
         st = update_trailing(F, R, bs, el, be, nfs, d, off, ws);
         if (st != LDLT_OK) return st;
+        front_progress(ws, nfs, R - nfs, el, 0.0);
         for (int32_t x = be - 1; x >= el; --x) {
             int32_t y = --re;
             sym_swap(F, R, vars, x, y);
@@ -677,6 +702,12 @@ ldlt_status ldlt_factorize_threshold(const ldlt_symbolic *S, ldlt_numeric *N, do
             memset(&ws, 0, sizeof(ws));
             ws.nth = 1;
             ws.rowmap = (int32_t*)ldlt_alloc_array((size_t)S->n, sizeof(int32_t));
+            ws.prog = P->prog;
+#if LDLT_HAVE_OPENMP
+            ws.prog_report = omp_get_thread_num() == 0;
+#else
+            ws.prog_report = 1;
+#endif
             ldlt_blas_this_thread_single();
 #if LDLT_HAVE_OPENMP
             #pragma omp for schedule(dynamic, 1)
@@ -692,7 +723,9 @@ ldlt_status ldlt_factorize_threshold(const ldlt_symbolic *S, ldlt_numeric *N, do
                                            : LDLT_ERR_NOMEM;
                 for (int32_t s = P->first[t]; s <= P->root[t] && st == LDLT_OK; ++s) {
                     ws.blocks_to_heap = s == P->root[t];
+                    ldlt_progress_begin(&ws, P, s);
                     st = factor_node(S, N, s, contrib, Bx, require_pd, u, &ws);
+                    if (st == LDLT_OK) ldlt_progress_end(&ws, P, s);
                 }
                 if (st != LDLT_OK) {
                     /* What's in the stack goes when the thread's buffers do. */
@@ -708,6 +741,7 @@ ldlt_status ldlt_factorize_threshold(const ldlt_symbolic *S, ldlt_numeric *N, do
                 }
             }
             ldlt_blas_this_thread_multi();
+            ldlt_progress_flush(&ws);
             ldlt_ws_free(&ws);
         }
     }
@@ -716,8 +750,13 @@ ldlt_status ldlt_factorize_threshold(const ldlt_symbolic *S, ldlt_numeric *N, do
         ldlt_thread_ws ws;
         size_t mf = (size_t)P->top_max_front;
         status = ldlt_ws_prepare_top(&ws, S->n, mf * mf, P, nth);
-        for (int32_t t = 0; t < P->ntop && status == LDLT_OK; ++t)
+        ws.prog = P->prog;
+        ws.prog_report = 1;
+        for (int32_t t = 0; t < P->ntop && status == LDLT_OK; ++t) {
+            ldlt_progress_begin(&ws, P, P->top[t]);
             status = factor_node(S, N, P->top[t], contrib, Bx, require_pd, u, &ws);
+            if (status == LDLT_OK) ldlt_progress_end(&ws, P, P->top[t]);
+        }
         /* A block left in the stack is gone with it, so nothing may free it afterwards. */
         for (int32_t s = 0; s < S->nsuper; ++s) {
             size_t unused = 0;

@@ -7,7 +7,20 @@
 #include <psapi.h>
 #elif defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__)
 #include <sys/resource.h>
+#include <unistd.h>
+#else
+#include <unistd.h>
 #endif
+
+int mystran_stdout_is_terminal(void)
+{
+#if defined(_WIN32)
+    /* mintty and friends use pipes that _isatty can't tell from redirection, so keep Windows counters as they were */
+    return 1;
+#else
+    return isatty(STDOUT_FILENO) != 0;
+#endif
+}
 
 int64_t mystran_peak_memory_bytes(void)
 {

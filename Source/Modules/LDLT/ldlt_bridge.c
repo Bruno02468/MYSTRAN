@@ -58,6 +58,20 @@ typedef struct
 
 static mys_analysis *cache;
 
+/* Factorizations estimated below this many multiply-adds take well under a second. */
+#define PROGRESS_FLOPS 1e10
+
+typedef struct
+{
+    mys_ldlt_progress_fn fn;
+} progress_watcher;
+
+static void report_progress(void *ctx, double done)
+{
+    int32_t permille = (int32_t)(done * 1000.0);
+    ((progress_watcher *)ctx)->fn(permille < 999 ? permille : 999);
+}
+
 static void release_analysis(mys_analysis *a)
 {
     if (a && --a->refs == 0)
@@ -379,7 +393,8 @@ static int check_pivots(mys_factor *f, const int32_t *ap, const int32_t *ai,
 
 int mys_ldlt_factor(int32_t n, int32_t nnz, const int32_t *ap, const int32_t *ai,
                     const double *ax, int32_t nmap, const int32_t *map,
-                    int32_t nthreads, double maxratio, void **handle, mys_ldlt_info *info)
+                    int32_t nthreads, double maxratio, mys_ldlt_progress_fn progress,
+                    void **handle, mys_ldlt_info *info)
 {
     if (!handle || !info)
         return MYS_LDLT_INPUT;
@@ -477,6 +492,12 @@ int mys_ldlt_factor(int32_t n, int32_t nnz, const int32_t *ap, const int32_t *ai
         ++cache->refs;
     }
     options.user_perm = NULL;
+    progress_watcher watcher = {progress};
+    if (progress && ldlt_flops(f->analysis->symbolic) >= PROGRESS_FLOPS)
+    {
+        options.progress = report_progress;
+        options.progress_ctx = &watcher;
+    }
     ldlt_status st = ldlt_factorize(f->analysis->symbolic, f->analysis->ap,
                                     f->analysis->ai, lx, &options, &f->numeric);
     info->library_status = st;
@@ -591,7 +612,8 @@ done:
 
 int mys_ldlt_factor(int32_t n, int32_t nnz, const int32_t *ap, const int32_t *ai,
                     const double *ax, int32_t nmap, const int32_t *map,
-                    int32_t nthreads, double maxratio, void **handle, mys_ldlt_info *info)
+                    int32_t nthreads, double maxratio, mys_ldlt_progress_fn progress,
+                    void **handle, mys_ldlt_info *info)
 {
     (void)n;
     (void)nnz;
@@ -602,6 +624,7 @@ int mys_ldlt_factor(int32_t n, int32_t nnz, const int32_t *ap, const int32_t *ai
     (void)map;
     (void)nthreads;
     (void)maxratio;
+    (void)progress;
     *handle = NULL;
     memset(info, 0, sizeof(*info));
     return MYS_LDLT_UNAVAILABLE;

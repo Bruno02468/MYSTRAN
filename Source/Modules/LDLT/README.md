@@ -3,7 +3,9 @@
 These sources and tests were copied from Vibestran commit
 `a8d1e247eac54b21ad9047bf4945d88a9ecad8ba`, where the library was vendored
 from the ldlt library, branch `perf-pass`, commit `95a6ad4`. MYSTRAN's
-BLAS-threading correction is included in `src/factor.c`.
+BLAS-threading correction is included in `src/factor.c`. MYSTRAN also added an
+optional `progress` callback to `ldlt_options`, which `ldlt_factorize` calls on
+the calling thread with the estimated fraction of factorization work done.
 
 This library is MIT licensed (see `LICENSE` in this directory), unlike the rest
 of Vibestran, which is GPLv3. MYSTRAN builds it through the top-level CMake

@@ -85,8 +85,28 @@ int ldlt_blas_global_threads(int n)
 
 void ldlt_schedule_free(ldlt_schedule *P)
 {
-    free(P->first); free(P->root); free(P->sub_stack); free(P->top);
+    free(P->first); free(P->root); free(P->sub_stack); free(P->top); free(P->work);
     memset(P, 0, sizeof(*P));
+}
+
+/* Publishes what this thread has done and, on the calling thread, reports the total. Steps
+   under a thousandth aren't reported. */
+void ldlt_progress_flush(ldlt_thread_ws *ws)
+{
+    ldlt_progress *pr = ws->prog;
+    if (!pr) return;
+    double add = ws->prog_held, now;
+    ws->prog_held = 0.0;
+#if LDLT_HAVE_OPENMP
+    #pragma omp atomic capture
+#endif
+    { pr->done += add; now = pr->done; }
+    if (!ws->prog_report) return;
+    double share = now / pr->total;
+    if (share > 1.0) share = 1.0;
+    if (share < pr->reported + 1e-3) return;
+    pr->reported = share;
+    pr->fn(pr->ctx, share);
 }
 
 typedef struct { double work; int32_t root; } subtree_key;
@@ -109,7 +129,9 @@ ldlt_status ldlt_schedule_build(const ldlt_symbolic *S, int nth, ldlt_schedule *
     P->root = (int32_t*)ldlt_alloc_array(uns, sizeof(int32_t));
     P->sub_stack = (size_t*)ldlt_alloc_array(uns, sizeof(size_t));
     P->top = (int32_t*)ldlt_alloc_array(uns, sizeof(int32_t));
-    if (!total || !first || !keys || !P->first || !P->root || !P->sub_stack || !P->top) {
+    P->work = (double*)ldlt_alloc_array(uns, sizeof(double));
+    if (!total || !first || !keys || !P->first || !P->root || !P->sub_stack || !P->top ||
+        !P->work) {
         free(total); free(first); free(keys);
         ldlt_schedule_free(P);
         return LDLT_ERR_NOMEM;
@@ -120,6 +142,7 @@ ldlt_status ldlt_schedule_build(const ldlt_symbolic *S, int nth, ldlt_schedule *
         double k = S->super[s].width, m = S->super[s].nrows_below, R = k + m;
         /* Flops, plus moving the contribution block, which runs at memory speed. */
         double w = k*R*R - k*k*R + k*k*k/3.0 + 4.0*m*m + 200.0;
+        P->work[s] = w;
         total[s] += w;
         all += w;
         int32_t p = S->super_parent[s];
@@ -396,6 +419,12 @@ static ldlt_status factorize_nopiv_phases(const ldlt_symbolic *S, ldlt_numeric *
             memset(&ws, 0, sizeof(ws));
             ws.nth = 1;
             ws.rowmap = (int32_t*)ldlt_alloc_array((size_t)S->n, sizeof(int32_t));
+            ws.prog = P->prog;
+#if LDLT_HAVE_OPENMP
+            ws.prog_report = omp_get_thread_num() == 0;
+#else
+            ws.prog_report = 1;
+#endif
             ldlt_blas_this_thread_single();
 #if LDLT_HAVE_OPENMP
             #pragma omp for schedule(dynamic, 1)
@@ -411,7 +440,9 @@ static ldlt_status factorize_nopiv_phases(const ldlt_symbolic *S, ldlt_numeric *
                                            : LDLT_ERR_NOMEM;
                 for (int32_t s = P->first[t]; s <= P->root[t] && st == LDLT_OK; ++s) {
                     ws.blocks_to_heap = s == P->root[t];
+                    ldlt_progress_begin(&ws, P, s);
                     st = factor_node(S, N, s, contrib, Bx, require_pd, &ws);
+                    if (st == LDLT_OK) ldlt_progress_end(&ws, P, s);
                 }
                 if (st != LDLT_OK) {
                     /* What's in the stack goes when the thread's buffers do. */
@@ -427,6 +458,7 @@ static ldlt_status factorize_nopiv_phases(const ldlt_symbolic *S, ldlt_numeric *
                 }
             }
             ldlt_blas_this_thread_multi();
+            ldlt_progress_flush(&ws);
             ldlt_ws_free(&ws);
         }
         if (status != LDLT_OK) return status;
@@ -435,8 +467,13 @@ static ldlt_status factorize_nopiv_phases(const ldlt_symbolic *S, ldlt_numeric *
     ldlt_thread_ws ws;
     size_t mm = (size_t)P->top_max_rows;
     status = ldlt_ws_prepare_top(&ws, S->n, mm * mm, P, nth);
-    for (int32_t t = 0; t < P->ntop && status == LDLT_OK; ++t)
+    ws.prog = P->prog;
+    ws.prog_report = 1;
+    for (int32_t t = 0; t < P->ntop && status == LDLT_OK; ++t) {
+        ldlt_progress_begin(&ws, P, P->top[t]);
         status = factor_node(S, N, P->top[t], contrib, Bx, require_pd, &ws);
+        if (status == LDLT_OK) ldlt_progress_end(&ws, P, P->top[t]);
+    }
     /* A block left in the stack is gone with it, so nothing may free it afterwards. */
     for (int32_t s = 0; s < S->nsuper; ++s) {
         size_t unused = 0;
@@ -524,6 +561,17 @@ ldlt_status ldlt_factorize(const ldlt_symbolic *S,
     N->info.max_ratio_row = -1;
     st = ldlt_schedule_build(S, nth, &P);
     if (st != LDLT_OK) goto done;
+    ldlt_progress prog;
+    if (local.progress) {
+        memset(&prog, 0, sizeof(prog));
+        prog.fn = local.progress;
+        prog.ctx = local.progress_ctx;
+        for (int32_t s = 0; s < S->nsuper; ++s) prog.total += P.work[s];
+        if (!(prog.total > 0.0)) prog.total = 1.0;
+        prog.quantum = prog.total / 400.0;
+        P.prog = &prog;
+        local.progress(local.progress_ctx, 0.0);
+    }
 
     /* The top of the tree gets the requested thread count, or OpenBLAS's own setting. */
     int saved_blas = ldlt_blas_global_threads(0);
@@ -574,6 +622,7 @@ done:
         ldlt_free_numeric(N);
         return st;
     }
+    if (local.progress) local.progress(local.progress_ctx, 1.0);
     *out = N;
     return LDLT_OK;
 }

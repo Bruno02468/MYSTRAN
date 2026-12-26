@@ -121,6 +121,18 @@ ldlt_status ldlt_build_symbolic(int32_t n, const int32_t *Ap, const int32_t *Ai,
 
 /* factor.c / factor_kernels.c / factor_pivot.c */
 
+/* Progress is counted in the schedule's work estimates. Each thread holds back what it has
+   done until it reaches the quantum, so the shared total is touched a few hundred times in
+   all, and only the calling thread reports. */
+typedef struct {
+    void (*fn)(void *ctx, double done);
+    void *ctx;
+    double total;
+    double quantum;
+    double done;        /* shared */
+    double reported;    /* touched by the calling thread only */
+} ldlt_progress;
+
 /* Per-thread buffers; they grow to the largest front that thread sees. */
 typedef struct {
     int nth;            /* threads a kernel may start itself: above 1 only at the top of the tree */
@@ -132,6 +144,11 @@ typedef struct {
     int32_t *pos; size_t pos_cap;
     double *stack; size_t stack_cap, stack_top; /* contribution blocks, last in first out */
     int blocks_to_heap;  /* a subtree's last block outlives the thread's stack */
+    ldlt_progress *prog; /* NULL when nobody is watching */
+    int prog_report;     /* this is the calling thread */
+    double prog_held;    /* work done here and not yet added to prog->done */
+    double front_work;   /* the current front's estimate, if it reports as it goes; else 0 */
+    double front_done;
 } ldlt_thread_ws;
 
 /* Subtrees are the supernode ranges [first[t], root[t]], largest first. */
@@ -144,7 +161,42 @@ typedef struct {
     int32_t top_max_rows;   /* largest rows below, and largest front, among the top fronts */
     int32_t top_max_front;
     size_t top_stack;       /* doubles of contribution blocks held at once at the top, unpivoted */
+    double *work;           /* estimated work of each supernode */
+    ldlt_progress *prog;    /* NULL when nobody is watching */
 } ldlt_schedule;
+
+void ldlt_progress_flush(ldlt_thread_ws *ws);
+
+static inline void ldlt_progress_add(ldlt_thread_ws *ws, double w)
+{
+    ws->prog_held += w;
+    if (ws->prog_held >= ws->prog->quantum) ldlt_progress_flush(ws);
+}
+
+/* A front worth at least a quantum reports as it goes, where the calling thread can see it. */
+static inline void ldlt_progress_begin(ldlt_thread_ws *ws, const ldlt_schedule *P, int32_t s)
+{
+    if (!ws->prog) return;
+    ws->front_work = ws->prog_report && P->work[s] >= ws->prog->quantum ? P->work[s] : 0.0;
+    ws->front_done = 0.0;
+}
+
+static inline void ldlt_progress_end(ldlt_thread_ws *ws, const ldlt_schedule *P, int32_t s)
+{
+    if (!ws->prog) return;
+    ldlt_progress_add(ws, P->work[s] - ws->front_done);
+    ws->front_work = 0.0;
+}
+
+/* share: how much of the current front is done. */
+static inline void ldlt_progress_front(ldlt_thread_ws *ws, double share)
+{
+    if (ws->front_work <= 0.0) return;
+    double target = ws->front_work * (share < 1.0 ? share : 1.0);
+    if (target <= ws->front_done) return;
+    ldlt_progress_add(ws, target - ws->front_done);
+    ws->front_done = target;
+}
 
 double *ldlt_ws_doubles(double **p, size_t *cap, size_t need);
 void ldlt_ws_free(ldlt_thread_ws *ws);
