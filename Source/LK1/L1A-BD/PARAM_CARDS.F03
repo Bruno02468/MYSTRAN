@@ -42,13 +42,14 @@
       USE IOUNT1, ONLY                :  WRT_ERR, ERR, F06
 
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, ECHO, FATAL_ERR, IERRFL, JCARD_LEN, JF, MEPSIL, MPBARLU, NUM_USETSTR,       &
-                                         WARN_ERR
+                                         WARN_ERR, SOL_NAME
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, ONE
       USE MACHINE_PARAMS, ONLY        :  MACH_PREC
       USE DOF_TABLES, ONLY            :  TSET_CHR_LEN
 
-      USE PARAMS, ONLY                :  ARP_TOL         , ART_KED         , ART_ROT_KED     , ART_TRAN_KED    ,                   &
+      USE PARAMS, ONLY                :  AMGTOL, AMGITER, AMGSMTH, AMGRIGID, &
+                                         ARP_TOL         , ART_KED         , ART_ROT_KED     , ART_TRAN_KED    ,                   &
                                          ART_MASS        , ART_ROT_MASS    , ART_TRAN_MASS   , AUTOSPC         , AUTOSPC_NSET    , &
                                          AUTOSPC_RAT     , AUTOSPC_INFO    , AUTOSPC_SPCF    , BAILOUT         , CRS_CCS         , &
                                          CBMIN3          , CBMIN4          , CBMIN4T         , CHKGRDS         ,                   &
@@ -126,9 +127,73 @@
       PARAM_NAME = JCARD(2)
 
 
+      IF (JCARD(2)(1:8) == 'AMGTOL  ') THEN
+         CALL R8FLD ( JCARD(3), JF(3), R8PARM )
+         IF (IERRFL(3) == 'N') THEN
+            IF (R8PARM > 0.0_DOUBLE .AND. R8PARM < 1.0_DOUBLE) THEN
+               AMGTOL = R8PARM
+            ELSE
+               FATAL_ERR = FATAL_ERR + 1
+               WRITE(ERR,*) ' PARAM,AMGTOL must be strictly between 0 and 1.'
+               WRITE(F06,*) ' PARAM,AMGTOL must be strictly between 0 and 1.'
+            ENDIF
+         ENDIF
+         CALL BD_IMBEDDED_BLANK   ( JCARD,0,3,0,0,0,0,0,0 )
+         CALL CARD_FLDS_NOT_BLANK ( JCARD,0,0,4,5,6,7,8,9 )
+         CALL CRDERR ( CARD )
+
+      ELSE IF (JCARD(2)(1:8) == 'AMGITER ') THEN
+         CALL I4FLD ( JCARD(3), JF(3), I4PARM )
+         IF (IERRFL(3) == 'N') THEN
+            IF (I4PARM > 0) THEN
+               AMGITER = I4PARM
+            ELSE
+               FATAL_ERR = FATAL_ERR + 1
+               WRITE(ERR,*) ' PARAM,AMGITER must be positive.'
+               WRITE(F06,*) ' PARAM,AMGITER must be positive.'
+            ENDIF
+         ENDIF
+         CALL BD_IMBEDDED_BLANK   ( JCARD,0,3,0,0,0,0,0,0 )
+         CALL CARD_FLDS_NOT_BLANK ( JCARD,0,0,4,5,6,7,8,9 )
+         CALL CRDERR ( CARD )
+
+      ELSE IF (JCARD(2)(1:8) == 'AMGSMTH ') THEN
+         CALL CHAR_FLD ( JCARD(3), JF(3), CHRPARM )
+         IF (IERRFL(3) == 'N') THEN
+            CALL LEFT_ADJ_BDFLD ( CHRPARM )
+            IF (CHRPARM == 'SGS') THEN
+               AMGSMTH = 0
+            ELSE IF (CHRPARM == 'SPAI0') THEN
+               AMGSMTH = 1
+            ELSE
+               FATAL_ERR = FATAL_ERR + 1
+               WRITE(ERR,*) ' PARAM,AMGSMTH must be SGS or SPAI0.'
+               WRITE(F06,*) ' PARAM,AMGSMTH must be SGS or SPAI0.'
+            ENDIF
+         ENDIF
+         CALL BD_IMBEDDED_BLANK   ( JCARD,0,3,0,0,0,0,0,0 )
+         CALL CARD_FLDS_NOT_BLANK ( JCARD,0,0,4,5,6,7,8,9 )
+         CALL CRDERR ( CARD )
+
+      ELSE IF (JCARD(2)(1:8) == 'AMGRIGID') THEN
+         CALL CHAR_FLD ( JCARD(3), JF(3), CHRPARM )
+         IF (IERRFL(3) == 'N') THEN
+            CALL LEFT_ADJ_BDFLD ( CHRPARM )
+            IF (CHRPARM == 'Y' .OR. CHRPARM == 'N') THEN
+               AMGRIGID = CHRPARM(1:1)
+            ELSE
+               FATAL_ERR = FATAL_ERR + 1
+               WRITE(ERR,*) ' PARAM,AMGRIGID must be Y or N.'
+               WRITE(F06,*) ' PARAM,AMGRIGID must be Y or N.'
+            ENDIF
+         ENDIF
+         CALL BD_IMBEDDED_BLANK   ( JCARD,0,3,0,0,0,0,0,0 )
+         CALL CARD_FLDS_NOT_BLANK ( JCARD,0,0,4,5,6,7,8,9 )
+         CALL CRDERR ( CARD )
+
       ! ARP_TOL is the variable TOL used in ARPACK routines to decide convergence.
       ! NOTE: if a value of -1. is input on a PARAM ARP_TOL entry, then the Lanczos algorithm will use machine precision for ARP_TOL
-      IF      (JCARD(2)(1:7) == 'ARP_TOL') THEN
+      ELSE IF (JCARD(2)(1:7) == 'ARP_TOL') THEN
          PARNAM = 'ARP_TOL  '
          CALL R8FLD ( JCARD(3), JF(3), R8PARM )
          IF (IERRFL(2) == 'N') THEN
@@ -2457,7 +2522,7 @@
          PARNAM = 'SKIPMGG '
          CALL YES_NO_CHECK(CARD, JCARD, CHRPARM, PARNAM, SKIPMGG)
 
-! SOLLIB sets the method for solving equations (BANDED, SPARSE, LDLT)
+! SOLLIB sets the method for solving equations (BANDED, SPARSE, LDLT, AMGCL)
 
       ELSE IF (JCARD(2)(1:8) == 'SOLLIB  ') THEN
          PARNAM = 'SOLLIB'
@@ -2470,15 +2535,23 @@
                SOLLIB = 'SPARSE  '
             ELSE IF (CHRPARM == 'LDLT    ') THEN
                SOLLIB = 'LDLT    '
+            ELSE IF (CHRPARM == 'AMGCL   ') THEN
+               IF (SOL_NAME(1:7) == 'STATICS') THEN
+                  SOLLIB = 'AMGCL   '
+               ELSE
+                  FATAL_ERR = FATAL_ERR + 1
+                  WRITE(ERR,*) ' PARAM,SOLLIB,AMGCL is supported only in SOL 101.'
+                  WRITE(F06,*) ' PARAM,SOLLIB,AMGCL is supported only in SOL 101.'
+               ENDIF
             ELSE
                WARN_ERR = WARN_ERR + 1
                WRITE(ERR,101) CARD
-               WRITE(ERR,1189) PARNAM,'BANDED, SPARSE or LDLT',CHRPARM,SOLLIB
+               WRITE(ERR,1189) PARNAM,'BANDED, SPARSE, LDLT or AMGCL',CHRPARM,SOLLIB
                IF (SUPWARN == 'N') THEN
                   IF (ECHO == 'NONE  ') THEN
                      WRITE(F06,101) CARD
                   ENDIF
-                  WRITE(F06,1189) PARNAM,'BANDED, SPARSE or LDLT',CHRPARM,SOLLIB
+                  WRITE(F06,1189) PARNAM,'BANDED, SPARSE, LDLT or AMGCL',CHRPARM,SOLLIB
                ENDIF
             ENDIF
          ENDIF

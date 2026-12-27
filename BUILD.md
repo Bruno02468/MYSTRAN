@@ -209,6 +209,77 @@ printed digit.
 
 ---
 
+### Optional AMGCL iterative solver (SOL 101)
+
+AMGCL 1.5.1 is a header-only, MIT-licensed algebraic multigrid library,
+pinned in `submodules/amgcl`. MYSTRAN builds only the C++14/OpenMP CPU
+adapter (no Boost, MPI, GPU or proprietary numerical libraries).
+It is built by default; LDLT remains the default **selected** solver.
+
+```sh
+git submodule update --init submodules/amgcl
+cmake -G Ninja . -DCMAKE_BUILD_TYPE=Release -DMYSTRAN_ENABLE_AMGCL=ON
+cmake --build . -j8
+```
+
+Use `MYSTRAN_ENABLE_AMGCL=OFF` to omit AMGCL. Selecting it in a deck
+then logs a setup failure and falls back to a direct sparse solver.
+
+```text
+PARAM,SOLLIB,AMGCL
+PARAM,AMGTOL,1.E-10
+PARAM,AMGITER,1000
+PARAM,AMGSMTH,SPAI0
+PARAM,AMGRIGID,Y
+```
+
+Only SOLLIB is necessary; the other lines show their defaults.
+
+- `AMGTOL`: relative 2-norm residual limit in the diagonally equilibrated
+  system (strictly between 0 and 1). An independent original-system check
+  additionally requires normwise backward error <= 1e-10 and componentwise
+  backward error <= 1e-8.
+- `AMGITER`: positive maximum PCG iterations per RHS.
+- `AMGSMTH`: `SPAI0` (zero-fill sparse approximate inverse, parallel,
+  low storage) or `SGS` (symmetric Gauss-Seidel, potentially fewer iterations
+  but AMGCL's parallel SGS makes two additional reordered matrix copies).
+- `AMGRIGID`: `Y` supplies up to six scaled rigid-displacement candidates,
+  constructed from grid locations and displacement coordinate systems on
+  the independent L-set. `N` uses purely algebraic aggregation and is
+  useful for memory/performance comparisons. Unavailable geometry or an
+  SPOINT in the L-set also selects algebraic aggregation. Candidates need
+  not be exact null vectors of the constrained stiffness matrix.
+
+AMGCL uses smoothed aggregation, one V-cycle with one pre- and post-relaxation,
+and a small direct coarse solve (threshold 256; hierarchy capped at 12
+levels). The fully stored symmetric KLL (`SPARSTOR=NONSYM`, default) is
+validated and diagonally equilibrated in an owned CSR matrix; the 32-bit
+column indices and 32/64-bit row pointers follow MYSTRAN_ILP64. It keeps
+the original KLL intact and reuses a single hierarchy over all load
+subcases. As with LDLT, `smp=N` specifies the solver thread count, with 0
+or omission selecting MYSTRAN's physical-core default.
+
+This is an opt-in SPD solver, not a replacement for LDLT's pivoting and
+inertia diagnostics. It does not perform an inertia/rank test or the
+direct solver's pivot-ratio checks. Non-static solutions reject AMGCL.
+Setup rejection, nonpositive CG curvature, nonfinite values, exhaustion
+of the iteration budget, or failure of independent residual verification
+trigger a warning and a direct sparse solve (LDLT when full storage is
+available, otherwise SuperLU; LDLT can itself fall back to SuperLU). On a
+failed RHS solve the original load is preserved, AMG storage is released
+before factoring, and subsequent RHS use the same direct factors.
+
+The F06 reports setup time, solve time, iteration count, number of
+candidate modes, hierarchy bytes including scaling, residuals and fallback
+status. Hierarchy bytes exclude the original MYSTRAN matrix, temporary
+setup allocations, five PCG work vectors and allocator overhead; they are
+not process peak RSS. Low residual does not guarantee small displacement
+error for ill-conditioned problems. Compare full-model outputs against
+LDLT before production use, especially for thin shells, contact-like
+constraints, mechanisms and very disparate stiffnesses. Native allocation
+failure inside an OpenMP region may terminate rather than safely fall back.
+
+
 ### Optional wide sparse indices (`MYSTRAN_ILP64`)
 
 By default, sparse matrices are limited to about 2.1 billion (2^31 - 1)

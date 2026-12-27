@@ -534,13 +534,18 @@ endif()
 set(_MYSTRAN_FORWARDED_TPL_BLAS "${TPL_BLAS_LIBRARIES}" CACHE INTERNAL "BLAS libraries forwarded to SuperLU" FORCE)
 
 option(MYSTRAN_ENABLE_LDLT "Build the optional symmetric LDLT solver" ON)
+option(MYSTRAN_ENABLE_AMGCL "Build the optional AMGCL iterative solver" ON)
 
-if(WIN32 AND (USE_SUPERLU_MT OR MYSTRAN_ENABLE_LDLT))
+if(WIN32 AND (USE_SUPERLU_MT OR MYSTRAN_ENABLE_LDLT OR MYSTRAN_ENABLE_AMGCL))
   # Prefer the static OpenMP runtime for portable Windows binaries.
   set(CMAKE_FIND_LIBRARY_SUFFIXES_BACKUP ${CMAKE_FIND_LIBRARY_SUFFIXES})
   set(CMAKE_FIND_LIBRARY_SUFFIXES ".a")
   set(OpenMP_C_FLAGS "-fopenmp" CACHE STRING "" FORCE)
   set(OpenMP_C_LIB_NAMES "gomp" CACHE STRING "" FORCE)
+  if(MYSTRAN_ENABLE_AMGCL)
+    set(OpenMP_CXX_FLAGS "-fopenmp" CACHE STRING "" FORCE)
+    set(OpenMP_CXX_LIB_NAMES "gomp" CACHE STRING "" FORCE)
+  endif()
   execute_process(
     COMMAND "${CMAKE_C_COMPILER}" -print-file-name=libgomp.a
     RESULT_VARIABLE _MYSTRAN_GOMP_RESULT
@@ -753,8 +758,8 @@ if(TPL_ENABLE_METISLIB)
   endif()
 endif()
 
-# LDLT and static OpenBLAS can require the GNU OpenMP and pthread runtimes.
-if(WIN32 AND (MYSTRAN_ENABLE_LDLT OR
+# LDLT, AMGCL and static OpenBLAS can require the GNU OpenMP and pthread runtimes.
+if(WIN32 AND (MYSTRAN_ENABLE_LDLT OR MYSTRAN_ENABLE_AMGCL OR
               (_MYSTRAN_HAVE_SYSTEM_BLAS_LAPACK AND _MYSTRAN_BLAS_NEEDS_OPENMP)))
   list(APPEND _MYSTRAN_STATIC_DEFS _STATIC_GOMP _STATIC_WINPTHREAD)
   list(APPEND _MYSTRAN_STATIC_NAMES libgomp.a libwinpthread.a)
@@ -1001,6 +1006,26 @@ if(MYSTRAN_ENABLE_LDLT)
 
 endif()
 
+# AMGCL is header-only. Compile just our CPU bridge; no Boost, MPI, or GPU dependencies.
+set(_AMGCL_DIR "${PROJECT_SOURCE_DIR}/submodules/amgcl")
+add_library(mystran_amgcl STATIC "${CMAKE_SOURCE_DIR}/Modules/AMGCL/amgcl_bridge.cpp")
+set_target_properties(mystran_amgcl PROPERTIES CXX_STANDARD 14 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+if(MYSTRAN_ILP64)
+  target_compile_definitions(mystran_amgcl PRIVATE MYSTRAN_ILP64)
+endif()
+if(MYSTRAN_ENABLE_AMGCL)
+  if(NOT EXISTS "${_AMGCL_DIR}/amgcl/amg.hpp")
+    message(FATAL_ERROR "AMGCL is missing. Run git submodule update --init submodules/amgcl, or disable MYSTRAN_ENABLE_AMGCL.")
+  endif()
+  find_package(OpenMP REQUIRED COMPONENTS CXX)
+  target_include_directories(mystran_amgcl SYSTEM PRIVATE "${_AMGCL_DIR}")
+  target_compile_definitions(mystran_amgcl PRIVATE MYSTRAN_HAVE_AMGCL AMGCL_NO_BOOST)
+  target_link_libraries(mystran_amgcl PRIVATE OpenMP::OpenMP_CXX)
+  list(APPEND _MYSTRAN_STATIC_DEFS _STATIC_AMGCL)
+  list(APPEND _MYSTRAN_STATIC_NAMES libmystran_amgcl.a)
+endif()
+target_link_libraries(mystran mystran_amgcl)
+
 # Apply preprocessor definitions to the mystran compilation
 foreach(_def IN LISTS _MYSTRAN_STATIC_DEFS)
   target_compile_definitions(mystran PRIVATE ${_def})
@@ -1028,6 +1053,7 @@ set(_MYSTRAN_LICENSE_MAP
   "SUPERLU:submodules/superlu/License.txt:SuperLU:sparse solver"
   "SUPERLU_MT:submodules/superlu_mt/License.txt:SuperLU_MT:multi-threaded sparse solver"
   "LDLT:Source/Modules/LDLT/LICENSE:LDLT:symmetric sparse solver"
+  "AMGCL:submodules/amgcl/LICENSE.md:AMGCL:algebraic multigrid preconditioner"
   "METIS:submodules/metis/LICENSE:METIS:graph partitioner for SuperLU"
   "GKLIB:submodules/GKlib/LICENSE.txt:GKlib:utility library for METIS"
   "ARPACK:dependencies_licenses/arpack.txt:ARPACK:Lanczos eigensolver"

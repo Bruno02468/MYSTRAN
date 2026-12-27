@@ -49,6 +49,7 @@
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, COMM, FATAL_ERR, KLL_SDIA, LINKNO, MBUG, NDOFL, NSUB,                       &
                                          NTERM_KLL, NTERM_PL, RESTART,  SOL_NAME, WARN_ERR
       USE CONSTANTS_1, ONLY           :  ZERO, ONE, TWO, TEN
+      USE PARAMS, ONLY                :  AMGTOL, AMGITER, AMGSMTH
       USE PARAMS, ONLY                :  CRS_CCS, EPSERR, EPSIL, KLLRAT, RELINK3, RCONDK, SOLLIB, SUPWARN, SPARSTOR, SPARSE_FLAVOR
       USE SPARSE_MATRICES, ONLY       :  I_KLL, J_KLL, KLL, I_PL, J_PL, PL
       USE LAPACK_DPB_MATRICES, ONLY   :  RES
@@ -57,7 +58,8 @@
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
       USE SCRATCH_MATRICES, ONLY      :  I_CCS1, J_CCS1, CCS1
       USE SuperLU_STUF, ONLY          :  SLU_INFO
-      USE SPARSE_SOLVER_ADAPTERS, ONLY : FREE_SPARSE_FACTORS
+      USE SPARSE_SOLVER_ADAPTERS, ONLY : FREE_SPARSE_FACTORS, CLEAR_SPARSE_SOLVER
+      USE AMGCL_ADAPTERS, ONLY        :  AMG_SETUP_KLL, AMG_SOLVE_KLL, AMG_FREE
       USE RUN_TIMING, ONLY            : START_OPERATION_TIMING, END_OPERATION_TIMING, TIMING_LINEAR
 
 ! Interface module not needed for subr's DPBTRF and DPBTRS. These are "CONTAIN'ed" in module LAPACK_LIN_EQN_DPB,
@@ -76,9 +78,7 @@
       USE MATRIX_TEXT_OUTPUT, ONLY    :  WRITE_VECTOR
       USE TEMP_FILE_READERS, ONLY     :  READ_L1A
       USE FILE_LIFECYCLE, ONLY   :  OUTA_HERE, WRITE_L1A
-#ifdef MYSTRAN_ILP64
       USE SPARSE_SOLVER_ADAPTERS, ONLY: SYM_MAT_DECOMP_LDLT_DIRECT, FBS_LDLT_DIRECT
-#endif
       IMPLICIT NONE
 
       CHARACTER, PARAMETER            :: CR13 = CHAR(13)   ! This causes a carriage return simulating the "+" action in a FORMAT
@@ -90,6 +90,8 @@
       INTEGER(LONG)                   :: DEB_PRT(2)        ! Debug numbers to say whether to write ABAND and/or its decomp to output
 !                                                            file in called subr SYM_MAT_DECOMP_LAPACK (ABAND = band form of KLL)
 
+      LOGICAL                         :: AMG_ACTIVE
+      INTEGER(LONG)                   :: AMG_STATUS
       INTEGER(LONG)                   :: IER_DECOMP        ! Overall error indicator
       INTEGER(LONG)                   :: ISUB              ! DO loop index for subcases
       INTEGER(LONG)                   :: INFO     = 0      ! Info output from some routine that has been called
@@ -191,8 +193,9 @@
 sol_do:  DO
             WRITE(SC1,*) ' Input the value of SOLLIB (8 characters) to use in this restart:'
             READ (*,*) SOLLIB
-            IF ((SOLLIB /= 'BANDED  ') .AND. (SOLLIB /= 'SPARSE  ') .AND. (SOLLIB /= 'LDLT    ')) THEN
-               WRITE(SC1,*) '  Incorrect SOLLIB. Value must be BANDED, SPARSE or LDLT'
+            IF ((SOLLIB /= 'BANDED  ') .AND. (SOLLIB /= 'SPARSE  ') .AND. &
+                (SOLLIB /= 'LDLT    ') .AND. (SOLLIB /= 'AMGCL   ')) THEN
+               WRITE(SC1,*) '  Incorrect SOLLIB. Value must be BANDED, SPARSE, LDLT or AMGCL'
                WRITE(SC1,*)
                CYCLE sol_do
             ELSE
@@ -207,6 +210,13 @@ sol_do:  DO
       LDLT_WIDE = SOLLIB == 'LDLT' .AND. SPARSTOR == 'NONSYM' .AND. NDOFL > 0 .AND. SOL_NAME(1:7) == 'STATICS'
 #endif
 #endif
+      AMG_ACTIVE = .FALSE.
+      IF (SOLLIB == 'AMGCL' .AND. SOL_NAME(1:7) /= 'STATICS') THEN
+         FATAL_ERR = FATAL_ERR + 1
+         WRITE(ERR,*) ' AMGCL is supported only in SOL 101.'
+         WRITE(F06,*) ' AMGCL is supported only in SOL 101.'
+         CALL OUTA_HERE ( 'Y' )
+      ENDIF
 Factr:IF (SOLLIB == 'BANDED  ') THEN                       ! Use LAPACK
 
          CALL LINK_MESSAGE('MATRIX SOLVE: FACTOR KLL WITH LAPACK (BLAS THREAD TARGET = 1)')
@@ -215,6 +225,23 @@ Factr:IF (SOLLIB == 'BANDED  ') THEN                       ! Use LAPACK
          CALL SYM_MAT_DECOMP_LAPACK ( SUBR_NAME, 'KLL', L_SET, NDOFL, NTERM_KLL, I_KLL, J_KLL, KLL, &
                                       'Y', KLLRAT, 'Y', RCONDK, &
                                       DEB_PRT, EQUED, KLL_SDIA, K_INORM, RCOND, EQUIL_SCALE_FACS, INFO )
+
+      ELSE IF (SOLLIB == 'AMGCL') THEN
+         CALL CLEAR_SPARSE_SOLVER
+         SLU_INFO = 0
+         CALL AMG_SETUP_KLL ( NDOFL, NTERM_KLL, I_KLL, J_KLL, KLL, AMGTOL, AMGITER, AMGSMTH, AMG_STATUS )
+         AMG_ACTIVE = AMG_STATUS == 0
+         IF (.NOT. AMG_ACTIVE) THEN
+            WARN_ERR = WARN_ERR + 1
+            WRITE(SC1,*) ' AMGCL SETUP FAILED; USING DIRECT SPARSE SOLVER.'
+            WRITE(ERR,*) ' AMGCL SETUP FAILED; USING DIRECT SPARSE SOLVER.'
+            WRITE(F06,*) ' AMGCL SETUP FAILED; USING DIRECT SPARSE SOLVER.'
+            IF (SPARSTOR == 'NONSYM') THEN
+               CALL SYM_MAT_DECOMP_LDLT_DIRECT ( SUBR_NAME, 'KLL', L_SET, NDOFL, NTERM_KLL, I_KLL, J_KLL, KLL, SLU_INFO )
+            ELSE
+               CALL SYM_MAT_DECOMP_SPARSE ( SUBR_NAME, 'KLL', L_SET, NDOFL, NTERM_KLL, I_KLL, J_KLL, KLL, SLU_INFO )
+            ENDIF
+         ENDIF
 
       ELSE IF (SOLLIB == 'SPARSE' .OR. SOLLIB == 'LDLT') THEN
 
@@ -294,6 +321,24 @@ Solve:DO ISUB = 1,NSUB
          IF      (SOLLIB == 'BANDED  ') THEN
 
             CALL FBS_LAPACK ( EQUED, NDOFL, KLL_SDIA, EQUIL_SCALE_FACS, DUM_COL )
+
+         ELSE IF (SOLLIB == 'AMGCL') THEN
+            IF (AMG_ACTIVE) THEN
+               CALL AMG_SOLVE_KLL ( NDOFL, NTERM_KLL, I_KLL, J_KLL, KLL, DUM_COL, AMG_STATUS )
+               IF (AMG_STATUS /= 0) THEN
+                  ! The original RHS is still intact. Release AMG before allocating direct factors.
+                  CALL AMG_FREE
+                  AMG_ACTIVE = .FALSE.
+                  WARN_ERR = WARN_ERR + 1
+                  WRITE(SC1,*) ' AMGCL SOLVE FAILED; USING DIRECT SPARSE SOLVER FOR REMAINING LOADS.'
+                  WRITE(ERR,*) ' AMGCL SOLVE FAILED; USING DIRECT SPARSE SOLVER FOR REMAINING LOADS.'
+                  WRITE(F06,*) ' AMGCL SOLVE FAILED; USING DIRECT SPARSE SOLVER FOR REMAINING LOADS.'
+                  CALL SYM_MAT_DECOMP_LDLT_DIRECT ( SUBR_NAME, 'KLL', L_SET, NDOFL, NTERM_KLL, I_KLL, J_KLL, KLL, SLU_INFO )
+               ENDIF
+            ENDIF
+            IF (.NOT. AMG_ACTIVE) THEN
+               CALL FBS_LDLT_DIRECT ( SUBR_NAME, 'KLL', L_SET, NDOFL, NTERM_KLL, I_KLL, J_KLL, KLL, DUM_COL, SLU_INFO )
+            ENDIF
 
          ELSE IF (SOLLIB == 'SPARSE' .OR. SOLLIB == 'LDLT') THEN
 
@@ -377,9 +422,9 @@ Solve:DO ISUB = 1,NSUB
 
       ENDDO Solve
 
-FreeS:IF (SOLLIB == 'SPARSE' .OR. SOLLIB == 'LDLT') THEN                       ! Free the sparse factors.
+FreeS:IF (SOLLIB == 'SPARSE' .OR. SOLLIB == 'LDLT' .OR. SOLLIB == 'AMGCL') THEN  ! Free the sparse solver storage.
 
-         IF (SPARSE_FLAVOR(1:7) == 'SUPERLU') THEN
+         IF (SOLLIB == 'AMGCL' .OR. SPARSE_FLAVOR(1:7) == 'SUPERLU') THEN
 
             CALL FREE_SPARSE_FACTORS
 

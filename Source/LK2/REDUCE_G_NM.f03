@@ -3023,7 +3023,7 @@ j_do:       DO J=JSTART,NDOFG                               ! Loop over rows of 
 
          ENDIF
 
-      ELSE IF (SOLLIB == 'SPARSE' .OR. SOLLIB == 'LDLT') THEN
+      ELSE IF (SOLLIB == 'SPARSE' .OR. SOLLIB == 'LDLT' .OR. SOLLIB == 'AMGCL') THEN
 
          IF (SPARSE_FLAVOR(1:7) == 'SUPERLU') THEN
 
@@ -3110,7 +3110,7 @@ j_do:       DO J=JSTART,NDOFG                               ! Loop over rows of 
 
                ENDIF
 
-            ELSE IF (SOLLIB == 'SPARSE' .OR. SOLLIB == 'LDLT') THEN
+            ELSE IF (SOLLIB == 'SPARSE' .OR. SOLLIB == 'LDLT' .OR. SOLLIB == 'AMGCL') THEN
                IF (SPARSE_FLAVOR(1:7) == 'SUPERLU') THEN
 
                   SLU_INFO = 0
@@ -3153,7 +3153,7 @@ j_do:       DO J=JSTART,NDOFG                               ! Loop over rows of 
       CALL DEALLOCATE_SCR_MAT ( 'CCS1' )
       CALL DEALLOCATE_FULL_MAT ( 'RMM_FULL' )
 
-FreeS:IF (SOLLIB == 'SPARSE' .OR. SOLLIB == 'LDLT') THEN                       ! Free the sparse factors.
+FreeS:IF (SOLLIB == 'SPARSE' .OR. SOLLIB == 'LDLT' .OR. SOLLIB == 'AMGCL') THEN  ! Free the sparse factors.
 
          IF (SPARSE_FLAVOR(1:7) == 'SUPERLU') THEN
 

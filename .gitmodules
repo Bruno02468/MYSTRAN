@@ -32,3 +32,6 @@
 	ignore = all
 	update = checkout
 	branch = master
+[submodule "submodules/amgcl"]
+	path = submodules/amgcl
+	url = https://github.com/ddemidov/amgcl.git

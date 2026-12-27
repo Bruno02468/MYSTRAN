@@ -410,7 +410,11 @@
       CHARACTER(  1*BYTE)      :: SKIPMGG        =    'A'    ! 'A': skip unused MGG; 'N': calculate; 'Y': reuse saved LINK1R
 
 ! ----------------------------------------------------------------------------------------------------------------------------------
-      CHARACTER(  8*BYTE)      :: SOLLIB         = 'LDLT    '! BANDED, SPARSE (SuperLU), or LDLT
+      REAL(DOUBLE)            :: AMGTOL = 1.0D-10  ! AMGCL scaled relative residual tolerance
+      INTEGER(LONG)           :: AMGITER = 1000    ! AMGCL maximum PCG iterations per RHS
+      INTEGER(LONG)           :: AMGSMTH = 1       ! AMGCL smoother: 0 SGS, 1 SPAI0
+      CHARACTER(1*BYTE)       :: AMGRIGID = 'Y'    ! Use six geometry-informed rigid displacement candidates
+      CHARACTER(  8*BYTE)      :: SOLLIB         = 'LDLT    '! BANDED, SPARSE (SuperLU), LDLT, or AMGCL
 
       CHARACTER(  8*BYTE)      :: SPARSE_FLAVOR  = 'SUPERLU '! This denotes which SPARSE SOLLIB to use. Currently SuperLU is the
 !                                                              only option
