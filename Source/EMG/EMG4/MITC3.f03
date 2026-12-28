@@ -26,6 +26,7 @@
 
    MODULE MITC3_MOD
 
+      USE ELEMENT_WORKSPACE, ONLY : DEFER_ELEMENT_DIAGNOSTIC
 ! MITC3+ 3-node triangular shell element (PARAM TRIA3TYP = MITC3+).
 !
 ! Reference [1]:
@@ -159,6 +160,7 @@
       CTX%PHI_SQ  = ONE                                        ! No shear correction factor for this element (MIN3 only)
 
       CALL MITC3_INITIALIZE ( CTX )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
       CALL ORDER_TRIA ( IORD_IJ, SS_I, SS_J, HH_IJ )
 
@@ -188,6 +190,7 @@
          ENDDO
 
          CALL EXPAND_MASS_DOFS ( CTX, M_1DOF )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
       ENDIF
 
@@ -379,20 +382,25 @@
          FORCExy = ZERO
 
          CALL GET_ELEM_NUM_PLIES ( CTX, INT_ELEM_ID )           ! Get NUM_PLIES
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          DO JPLY=1,CTX%NUM_PLIES
 
             IF (CTX%PCOMP_PROPS == 'N') THEN                   ! EM is already set
                CTX%TPLY = CTX%EPROP(1)
                CALL ELMDIS ( CTX )
+               IF (CTX%REQUIRES_SERIAL) RETURN
             ELSE
                CTX%PLY_NUM = JPLY                              ! Used by SHELL_ABD_MATRICES
                CALL SHELL_ABD_MATRICES ( CTX, INT_ELEM_ID, 'N' )! Get EM, ZPLY, TPLY, ALPVEC for this ply
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL ELMDIS ( CTX )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL ELMDIS_PLY ( CTX )                             ! Adjust UEL using ZPLY
             ENDIF
 
             CALL ELEM_STRE_STRN_ARRAYS ( CTX, 1 )               ! Stress at the centroid using UEL, BE1, EM, ALPVEC, DT
+            IF (CTX%REQUIRES_SERIAL) RETURN
 
             FORCEx  = FORCEx  + CTX%TPLY*CTX%STRESS(1)
             FORCEy  = FORCEy  + CTX%TPLY*CTX%STRESS(2)
@@ -519,9 +527,13 @@
          THICKNESS_FACTOR = DOT_PRODUCT(CTX%DIRECTOR(:,GP), NORMAL)
 
          IF (THICKNESS_FACTOR < 0.01D0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,*) ' *ERROR: SNORM IS TOO FAR FROM MIDSURFACE NORMAL'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,*) ' *ERROR: SNORM IS TOO FAR FROM MIDSURFACE NORMAL'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR = FATAL_ERR + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CALL OUTA_HERE ( 'Y' )
          ENDIF
 

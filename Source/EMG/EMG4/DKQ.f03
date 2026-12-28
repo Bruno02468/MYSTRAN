@@ -134,6 +134,7 @@
       IF (OPT(2) == 'Y') THEN
 
          CALL ORDER_GAUSS ( CTX, IORQ2B, SSS, HHH )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          DO I=1,12
             DUM3(I) = ZERO
@@ -147,9 +148,12 @@
                SSI = SSS(I)
                SSJ = SSS(J)
                CALL SHP2DQ ( CTX, I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORQ2B, SSI, SSJ, 'N', PSH, DPSHG )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL JAC2D ( CTX, SSI, SSJ, XSD, YSD, 'N', JAC, JACI, DETJ )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 8, DPSHX )
                CALL BBDKQ ( CTX, DPSHX, XSD, YSD, SLN, I, J, 'bending strains', 'N', BB )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL MATMULT_FFF_T ( BB, CTX%SHELL_DALP, 3, 12, 1, DUM4 )
                INTFAC = DETJ*HHH(I)*HHH(J)
                DO K=1,12
@@ -192,9 +196,12 @@
          GAUSS_PT = 1
          IORD_MSG = 'for plate bending strains,                  = '
          CALL SHP2DQ ( CTX, 1, 1, NUM_NODES, SUBR_NAME, IORD_MSG, 1, SSI, SSJ, 'N', PSH, DPSHG )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          CALL JAC2D ( CTX, SSI, SSJ, XSD, YSD, 'N', JAC, JACI, DETJ )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 8, DPSHX )
          CALL BBDKQ ( CTX, DPSHX, XSD, YSD, SLN, 1, 1, 'bending strains', 'N', BB )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          DO I=1,3
             DO J=1,12
@@ -225,6 +232,7 @@
 ! Generate BE2, SE2 at Gauss points
 
          CALL ORDER_GAUSS ( CTX, IORQ2B, SSS, HHH )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          GAUSS_PT = 0
          DO I=1,IORD_STRESS_Q4
@@ -234,9 +242,12 @@
                GAUSS_PT = GAUSS_PT + 1
                IORD_MSG = 'for plate bending strains,   IORD_STRESS_Q4 = '
                CALL SHP2DQ ( CTX, I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORD_STRESS_Q4, SSS(I), SSS(J), 'N', PSH, DPSHG )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL JAC2D ( CTX, SSS(I), SSS(J), XSD, YSD, 'N', JAC, JACI, DETJ )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 8, DPSHX )
                CALL BBDKQ ( CTX, DPSHX, XSD, YSD, SLN, I, J, 'bending strains', 'N', BB )
+               IF (CTX%REQUIRES_SERIAL) RETURN
 
                DO L=1,3
                   DO M=1,12
@@ -263,6 +274,7 @@
       IF(OPT(4) == 'Y') THEN
 
          CALL ORDER_GAUSS ( CTX, IORQ2B, SSS, HHH )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          GAUSS_PT = 0
          IORD_MSG = 'for plate bending strains,           IORQ2B = '
@@ -272,9 +284,12 @@
                SSJ = SSS(J)
                GAUSS_PT = GAUSS_PT + 1
                CALL SHP2DQ ( CTX, I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORQ2B, SSI, SSJ, 'Y', PSH, DPSHG )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL JAC2D ( CTX, SSI, SSJ, XSD, YSD, 'Y', JAC, JACI, DETJ )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 8, DPSHX )
                CALL BBDKQ ( CTX, DPSHX, XSD, YSD, SLN, I, J, 'bending strains', 'Y', BB )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL MATMULT_FFF ( CTX%SHELL_D, BB, 3, 3, 12, DUM1 )
                CALL MATMULT_FFF_T ( BB, DUM1, 3, 12, 12, DUM2 )
                INTFAC = DETJ*HHH(I)*HHH(J)

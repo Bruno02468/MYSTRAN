@@ -26,6 +26,7 @@
 
    MODULE MIN4T
 
+      USE ELEMENT_WORKSPACE, ONLY : DEFER_ELEMENT_DIAGNOSTIC
    IMPLICIT NONE
 
    PRIVATE
@@ -406,6 +407,7 @@
 
 
       IF (DEBUG(198) > 0) CALL DEB_QPLT3_1 ( OPT_MIN4T, 0 )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
 ! **********************************************************************************************************************************
       FCONV3_AVG = ZERO
@@ -424,7 +426,9 @@ trias:DO K=1,NUM_TRIAS
 
          TRIA_NUM = K
          CALL ELMGM_TRIA ( TRIA_NUM, XQB, XQL, V12, V13, L12, L13, ALPHA, BETA, GAMMA, PSI, THETA, X2TL, X3TL, Y3TL, TE_TRIA )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          IF (PROG_ERR > 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CALL OUTA_HERE ( 'Y' )
          ENDIF
          AREA_TRIA_(K) = X2TL*Y3TL/TWO
@@ -433,12 +437,15 @@ trias:DO K=1,NUM_TRIAS
          MIN4T_QUAD4_TRIA_NO = K
          CALL TPLT2 ( CTX, OPT_MIN4T, AREA_TRIA_(K), X2TL, X3TL, Y3TL, 'N', IERROR, KV_TT, PTV_TT, PPV_TT, B2V_TT, B3V_TT, S2V_TT,      &
                       S3V_TT, DUM3, MN4T_QD, TRIA_NUM, PSI )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          PHI_SQ_TRIA(K) = CTX%PHI_SQ
 
          FCONV3_AVG = FCONV3_AVG + CTX%FCONV(3)/NUM_TRIAS
          IF (IERROR > 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,99999) TRIA_NUM
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,99999) TRIA_NUM
          ENDIF
 
@@ -628,6 +635,7 @@ trias:DO K=1,NUM_TRIAS
          ENDIF
 
          IF (DEBUG(198) > 0) CALL DEB_QPLT3_1 ( OPT_MIN4T, K )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
       ENDDO trias
 
@@ -768,6 +776,7 @@ trias:DO K=1,NUM_TRIAS
       ENDIF
 
       IF (DEBUG(198) > 0) CALL DEB_QPLT3_1 ( OPT_MIN4T, 5 )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
 ! **********************************************************************************************************************************
 ! Reduce 5 node quad to 4 node quad
@@ -775,8 +784,11 @@ trias:DO K=1,NUM_TRIAS
       IF      (MIN4TRED == 'B54') THEN
 
          CALL B54_REDUCTION ( XQL, IERROR )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          IF (IERROR > 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,99999) TRIA_NUM
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,99999) TRIA_NUM
             RETURN
          ENDIF
@@ -784,13 +796,18 @@ trias:DO K=1,NUM_TRIAS
       ELSE IF (MIN4TRED == 'STC') THEN
 
          CALL STATIC_CONDENSATION
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
       ELSE
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1929) MIN4TRED
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1929) MIN4TRED
          ELSE
             IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
@@ -802,6 +819,7 @@ trias:DO K=1,NUM_TRIAS
       ENDIF
 
       IF (DEBUG(198) > 0) CALL DEB_QPLT3_1 ( OPT_MIN4T, 7 )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
 ! **********************************************************************************************************************************
 ! Expand 12 DOF (4 grids with w, theta-x, theta-y DOF's) quad to MYSTRAN 4 grids @ 6 DOF each.
@@ -883,6 +901,7 @@ trias:DO K=1,NUM_TRIAS
       ENDIF
 
       IF (DEBUG(198) > 0) CALL DEB_QPLT3_1 ( OPT_MIN4T, 8 )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
 ! **********************************************************************************************************************************
 ! Reset DT to DT_QUAD
@@ -1168,11 +1187,15 @@ trias:DO K=1,NUM_TRIAS
 
       ELSE
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          FATAL_ERR = FATAL_ERR + 1
          PROG_ERR = PROG_ERR + 1
          IF (WRT_ERR > 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1907) SUBR_NAME, TRIA
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1907) SUBR_NAME, TRIA
          ELSE
             IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
@@ -1304,11 +1327,15 @@ trias:DO K=1,NUM_TRIAS
 
       DET_ATA = ATA(1,1)*ATA(2,2) - ATA(1,2)*ATA(2,1)
       IF (DABS(DET_ATA) < EPS1) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          FATAL_ERR = FATAL_ERR + 1
          IERROR = IERROR + 1
          IF (WRT_ERR > 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1922) DET_ATA, SUBR_NAME
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1922) DET_ATA, SUBR_NAME
          ELSE
             IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
@@ -1549,11 +1576,16 @@ trias:DO K=1,NUM_TRIAS
 ! Invert KOO
 
       CALL INVERT_33_MAT ( 'KOO', KOO, KOOI, 1.0D50*MACH_SFMIN, DET_KOO, IERR, SUM_DIAGS, SUM_OFF_DIAGS )
+      IF (CTX%REQUIRES_SERIAL) RETURN
       IF (IERR /= 0) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,1947) CTX%EID, SUBR_NAME
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1947) CTX%EID, SUBR_NAME
          IF (DEBUG(188) == 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR = FATAL_ERR + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CALL OUTA_HERE ( 'Y' )
          ENDIF
       ENDIF
@@ -1719,6 +1751,7 @@ trias:DO K=1,NUM_TRIAS
       IF (DEBUG(198) > 0) CALL DEB_QPLT3_2 ( OPT_MIN4T, 6, 'STC', GOAT, DUM2 , KAAB, KOO, KOA, KOOI,                               &
                                                             PTAB, PTO , DUM3 , PPAB, PPO, DUM4,                                    &
                                                             S2AB, S2O , DUM51, S3AB, S3O, DUM61)
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
       RETURN
 
@@ -1779,9 +1812,13 @@ trias:DO K=1,NUM_TRIAS
       IF (DABS(DETA) <= SMALL_NUM) THEN
 
          IERR = 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,9000) CTX%EID
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,9001) DETA, SMALL_NUM
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,9000) CTX%EID
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,9001) DETA, SMALL_NUM
 
       ELSE
@@ -1861,34 +1898,54 @@ trias:DO K=1,NUM_TRIAS
 ! **********************************************************************************************************************************
       IF (WHICH == 0) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,1101)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*) 'Data for the quad element:'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*) '-------------------------'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*) '-------------------------'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*)
 
          if      (quadaxis == 'SPLITD') then
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,2101) (180/pi)*CTX%quad_delta
          else if (quadaxis == 'SIDE12') then
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,2102)
          endif
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*) 'Matrix TE for the quad (from subr ELMGM2):'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*) '-----------------------------------------'
          do i=1,3
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,99887) (CTX%te(i,j),j=1,3)
          enddo
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*) 'Array XQL - local coords of the 5 nodes of the quad in the quad local coord system:'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*) '----------------------------------------------------------------------------------'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,87651) xql(1,1), xql(1,2)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,87652) xql(2,1), xql(2,2)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,87653) xql(3,1), xql(3,2)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,87654) xql(4,1), xql(4,2)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,87655) xql(5,1), xql(5,2)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*)
 
       ENDIF
@@ -1898,85 +1955,139 @@ trias:DO K=1,NUM_TRIAS
 
       IF ((WHICH > 0) .AND. (WHICH <= NUM_TRIAS)) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,1102)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*) 'Data for sub-triangle ', which,':'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*) '------------------------'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*) '------------------------'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,98712) tria_num, (v12(i),i=1,2), l12
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,98713) tria_num, (v13(i),i=1,2), l13
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,98714) tria_num, conv_rad_deg*theta
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,98715) tria_num, conv_rad_deg*alpha_k
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,98716) tria_num, x2tl, x3tl, y3tl
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*) 'Matrix TE_TRIA for triangle ',tria_num
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '------------------------------'
          do i=1,3
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,98717) (te_tria(i,j),j=1,3)
          enddo
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*) 'Matrix TE_STRESS for triangle ',tria_num
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '--------------------------------'
          do i=1,3
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,98717) (te_stress(i,j),j=1,3)
          enddo
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*) 'Matrix D  - triangle ', tria_num
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '-----------------------'
          do i=1,9,3
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,98761) (d(i  ,j),j=1,9)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,98761) (d(i+1,j),j=1,9)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,98761) (d(i+2,j),j=1,9)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*)
          enddo
 
          IF (OPT_MIN4T(2) == 'Y') THEN                                 ! Calculate thermal loads
 
             do j=1,ntsub
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,76859) j,tria_num,(CTX%dt(i,j),i=1,4)
             enddo
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*)
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix PTV_TT  - triangle ',which,' load matrix in local tria coords and virgin DOF order:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '-----------------------------------------------------------------------------------------'
             do i=1,9,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (ptv_tt(i  ,j),j=1,ntsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (ptv_tt(i+1,j),j=1,ntsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (ptv_tt(i+2,j),j=1,ntsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
             enddo
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix PTM_TT  - triangle ',which,' thermal load matrix in local tria coords and MYSTRAN DOF order:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '--------------------------------------------------------------------------------------------------'
             do i=1,9,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (ptm_tt(i  ,j),j=1,ntsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (ptm_tt(i+1,j),j=1,ntsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (ptm_tt(i+2,j),j=1,ntsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
             enddo
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix PTM_TQ - triangle ',which,'  thermal load matrix in local quad coords and MYSTRAN DOF order:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '--------------------------------------------------------------------------------------------------'
             do i=1,9,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (ptm_tq(i  ,j),j=1,ntsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (ptm_tq(i+1,j),j=1,ntsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (ptm_tq(i+2,j),j=1,ntsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
             enddo
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix PTM_QQ - quad thermal load matrix for tria ',which,'  in quad 15 DOF coords:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '----------------------------------------------------------------------------------'
             do i=1,15,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (ptm_qq(which,i  ,j),j=1,ntsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (ptm_qq(which,i+1,j),j=1,ntsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (ptm_qq(which,i+2,j),j=1,ntsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
             enddo
 
@@ -1984,99 +2095,155 @@ trias:DO K=1,NUM_TRIAS
 
          IF (OPT_MIN4T(3) == 'Y') THEN                                 ! Stress recovery matrices
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix S2V_TT - tria ',which,' bend stress recovery matrix in local tria coords and virgin DOF order:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '----------------------------------------------------------------------------------------------------'
             do i=1,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (s2v_tt(i,j),j=1,9)
             enddo
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*)
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix S2M_TT - tria ',which,' bend stress recovery matrix in local tria coords and MYSTRAN DOF order:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '-----------------------------------------------------------------------------------------------------'
             do i=1,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (s2m_tt(i,j),j=1,9)
             enddo
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*)
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix S2M_TQ - tria ',which,' bend stress recovery matrix in local quad coords and MYSTRAN DOF order:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '-----------------------------------------------------------------------------------------------------'
             do i=1,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (s2m_tq(i,j),j=1,9)
             enddo
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*)
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix S2M_QQ - quad bend stress recovery matrix for tria ',which,'  in quad 15 DOF coords:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '------------------------------------------------------------------------------------------'
             do i=1,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (s2m_qq(i,j,which),j=1,15)
             enddo
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*)
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix S3V_TT - tria ',which,' transv shear stress rec matrix in local tria coords and virgin DOF order:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '-------------------------------------------------------------------------------------------------------'
             do i=1,2
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (s3v_tt(i,j),j=1,9)
             enddo
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*)
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix S3M_TT - tria ',which,' transv shear stress rec matrix in local tria coords and MYSTRAN DOF order:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '--------------------------------------------------------------------------------------------------------'
             do i=1,2
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (s3m_tt(i,j),j=1,9)
             enddo
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*)
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix S3M_TQ - tria ',which,' transv shear stress rec matrix in local quad coords and MYSTRAN DOF order:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '--------------------------------------------------------------------------------------------------------'
             do i=1,2
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (s3m_tq(i,j),j=1,9)
             enddo
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*)
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix S3M_QQ - quad transv shear stress recovery matrix for tria ',which,'  in quad 15 DOF coords:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '--------------------------------------------------------------------------------------------------'
             do i=1,2
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (s3m_qq(i,j,which),j=1,15)
             enddo
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*)
 
          ENDIF
 
          IF (OPT_MIN4T(4) == 'Y') THEN                              ! Calculate stiffness matrix
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix KV_TT  - triangle ',which,' stiffness matrix in local tria coords and virgin DOF order:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '---------------------------------------------------------------------------------------------'
             do i=1,9,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (kv_tt(i  ,j),j=1,9)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (kv_tt(i+1,j),j=1,9)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (kv_tt(i+2,j),j=1,9)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
             enddo
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix KM_TT  - triangle ',which,' stiffness matrix in local tria coords and MYSTRAN DOF order:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '----------------------------------------------------------------------------------------------'
             do i=1,9,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (km_tt(i  ,j),j=1,9)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (km_tt(i+1,j),j=1,9)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (km_tt(i+2,j),j=1,9)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
             enddo
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix KM_TQ - triangle ',which,' stiffness matrix in local quad coords and MYSTRAN DOF order:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '---------------------------------------------------------------------------------------------'
             do i=1,9,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (km_tq(i  ,j),j=1,9)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (km_tq(i+1,j),j=1,9)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (km_tq(i+2,j),j=1,9)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
             enddo
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix KM_QQ - quad stiffness matrix for tria ',which,' in quad 15 DOF coords:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '-----------------------------------------------------------------------------'
             do i=1,15,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (km_qq(which,i  ,j),j=1,15)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (km_qq(which,i+1,j),j=1,15)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (km_qq(which,i+2,j),j=1,15)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
             enddo
 
@@ -2084,39 +2251,63 @@ trias:DO K=1,NUM_TRIAS
 
          IF (OPT_MIN4T(5) == 'Y') THEN                              ! Calculate pressure loads
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix PPV_TT  - triangle ',which,' pressure load matrix in local tria coords and virgin DOF order:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '--------------------------------------------------------------------------------------------------'
             do i=1,9,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (ppv_tt(i  ,j),j=1,nsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (ppv_tt(i+1,j),j=1,nsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (ppv_tt(i+2,j),j=1,nsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
             enddo
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix PPM_TT  - triangle ',which,' pressure load matrix in local tria coords and MYSTRAN DOF order:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '---------------------------------------------------------------------------------------------------'
             do i=1,9,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (ppm_tt(i  ,j),j=1,nsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (ppm_tt(i+1,j),j=1,nsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (ppm_tt(i+2,j),j=1,nsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
             enddo
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix PPM_TQ - triangle ',which,' pressure load matrix in local quad coords and MYSTRAN DOF order:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '--------------------------------------------------------------------------------------------------'
             do i=1,9,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (ppm_tq(i  ,j),j=1,nsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (ppm_tq(i+1,j),j=1,nsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98761) (ppm_tq(i+2,j),j=1,nsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
             enddo
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix PPM_QQ - quad pressure load matrix for tria ',which,' in quad 15 DOF coords:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '----------------------------------------------------------------------------------'
             do i=1,15,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (ppm_qq(which,i  ,j),j=1,nsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (ppm_qq(which,i+1,j),j=1,nsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (ppm_qq(which,i+2,j),j=1,nsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
             enddo
          ENDIF
@@ -2128,32 +2319,47 @@ trias:DO K=1,NUM_TRIAS
 
       IF (WHICH == 5) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,1102)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*) 'Matrices after adding all 4 triangle matrices (for the 5 nodes):'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*) '---------------------------------------------------------------'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*) '---------------------------------------------------------------'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*)
 
          IF (OPT_MIN4T(2) == 'Y') THEN                              ! Add thermal load matrices for all 4 triangles
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix PTM_QQ_5 - quad thermal load for the 5 nodes:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '---------------------------------------------------'
             do i=1,15,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (ptm_qq_5(i  ,j),j=1,ntsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (ptm_qq_5(i+1,j),j=1,ntsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (ptm_qq_5(i+2,j),j=1,ntsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
             enddo
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix PTM_QQ_5 - quad thermal load for the 5 nodes:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '---------------------------------------------------'
             k = 0
             do i=1,15
                do j=I,ntsub
                   if (dabs(ptm_qq_5(i,j)) > 0.d0) then
                      k = k + 1
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      Write(f06,98764) i, j, k, ptm_qq_5(i,j)
                   endif
                enddo
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
             enddo
          ENDIF
@@ -2162,18 +2368,26 @@ trias:DO K=1,NUM_TRIAS
 
             do k=1,5
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) 'Matrix S2M_QQ_5 - 5 node quad bending stress recovery matrix for stress recovery point ',k,':'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) '-----------------------------------------------------------------------------------------'
                do i=1,3
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,98763) (s2m_qq_5(i,j,k),j=1,15)
                enddo
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) 'Matrix S3M_QQ_5 - 5 node quad transverse shear stress recovery matrix for stress recovery point ',k,':'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) '--------------------------------------------------------------------------------------------------'
                do i=1,2
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,98763) (s3m_qq_5(i,j,k),j=1,15)
                enddo
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
 
             enddo
@@ -2182,37 +2396,51 @@ trias:DO K=1,NUM_TRIAS
 
          IF (OPT_MIN4T(4) == 'Y') THEN                              ! Add stiffness matrices for all 4 triangles
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix KM_QQ_5 - quad stiffness for the 5 nodes:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '-----------------------------------------------'
             do i=1,15,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (km_qq_5(i  ,j),j=1,15)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (km_qq_5(i+1,j),j=1,15)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (km_qq_5(i+2,j),j=1,15)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
             enddo
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix KM_QQ_5 - quad stiffness for the 5 nodes:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '-----------------------------------------------'
             k = 0
             do i=1,15
                do j=I,15
                   if (dabs(km_qq_5(i,j)) > 0.d0) then
                      k = k + 1
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      Write(f06,98765) i, j, k, km_qq_5(i,j)
                   endif
                enddo
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
             enddo
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix KM_QQ_5 - checking symmetry:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '----------------------------------'
             k = 0
             do i=1,15
                do j=i+1,15
                   if (i /= j) then
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      Write(f06,97765) i, j, km_qq_5(i,j),km_qq_5(j,i),(km_qq_5(i,j)-km_qq_5(j,i))
                   endif
                enddo
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
             enddo
 
@@ -2220,25 +2448,35 @@ trias:DO K=1,NUM_TRIAS
 
          IF (OPT_MIN4T(5) == 'Y') THEN                              ! Add pressure load matrices for all 4 triangles
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix PPM_QQ_5 - quad pressure load for the 5 nodes:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '----------------------------------------------------'
             do i=1,15,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (ppm_qq_5(i  ,j),j=1,nsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (ppm_qq_5(i+1,j),j=1,nsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (ppm_qq_5(i+2,j),j=1,nsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
             enddo
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix PPM_QQ_5 - quad pressure loads for the 5 nodes:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '-----------------------------------------------------'
             k = 0
             do i=1,15
                do j=I,nsub
                   if (dabs(ppm_qq_5(i,j)) > 0.d0) then
                      k = k + 1
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      Write(f06,98766) i, j, k, ppm_qq_5(i,j)
                   endif
                enddo
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
             enddo
 
@@ -2251,20 +2489,31 @@ trias:DO K=1,NUM_TRIAS
 
       IF (WHICH == 7) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,1102)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*) 'Matrices after reducing 5 node quad to 4 nodes:'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*) '-----------------------------------------------'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*) '-----------------------------------------------'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*)
 
          IF (OPT_MIN4T(2) == 'Y') THEN
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix PTM_QQ_4 - quad thermal loads for the 4 nodes:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '----------------------------------------------------'
             do i=1,12,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (ptm_qq_4(i  ,j),j=1,ntsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (ptm_qq_4(i+1,j),j=1,ntsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (ptm_qq_4(i+2,j),j=1,ntsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
             enddo
 
@@ -2274,18 +2523,26 @@ trias:DO K=1,NUM_TRIAS
 
             do k=1,5
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) 'Matrix S2M_QQ_4 - 4 node quad bending stress recovery matrix for stress recovery point ',k,':'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) '-----------------------------------------------------------------------------------------'
                do i=1,3
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,98763) (s2m_qq_4(i,j,k),j=1,12)
                enddo
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) 'Matrix S3M_QQ_4 - 4 node quad transverse shear stress recovery matrix for stress recovery point ',k,':'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) '--------------------------------------------------------------------------------------------------'
                do i=1,2
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,98763) (s3m_qq_4(i,j,k),j=1,12)
                enddo
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
 
             enddo
@@ -2294,12 +2551,18 @@ trias:DO K=1,NUM_TRIAS
 
          IF (OPT_MIN4T(4) == 'Y') THEN
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix KM_QQ_4 - quad stiffness for the 4 nodes:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '-----------------------------------------------'
             do i=1,12,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (km_qq_4(i  ,j),j=1,12)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (km_qq_4(i+1,j),j=1,12)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (km_qq_4(i+2,j),j=1,12)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
             enddo
 
@@ -2307,12 +2570,18 @@ trias:DO K=1,NUM_TRIAS
 
          IF (OPT_MIN4T(5) == 'Y') THEN
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix PPM_QQ_4 - quad pressure loads for the 4 nodes:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '-----------------------------------------------------'
             do i=1,12,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (ppm_qq_4(i  ,j),j=1,nsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (ppm_qq_4(i+1,j),j=1,nsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98763) (ppm_qq_4(i+2,j),j=1,nsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
             enddo
 
@@ -2325,23 +2594,37 @@ trias:DO K=1,NUM_TRIAS
 
       IF (WHICH == 8) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,1102)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*) 'Final matrices for the 4 grid and 6 DOF/grid quad :'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*) '--------------------------------------------------'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*) '--------------------------------------------------'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,*)
 
          IF (OPT_MIN4T(2) == 'Y') THEN
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix PTE - quad thermal loads in MYSTRAN 6 DOF/grid format:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '------------------------------------------------------------'
             do i=1,24,6
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98773) (CTX%pte(i  ,j),j=1,ntsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98773) (CTX%pte(i+1,j),j=1,ntsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98773) (CTX%pte(i+2,j),j=1,ntsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98773) (CTX%pte(i+3,j),j=1,ntsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98773) (CTX%pte(i+4,j),j=1,ntsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98773) (CTX%pte(i+5,j),j=1,ntsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
             enddo
 
@@ -2349,47 +2632,72 @@ trias:DO K=1,NUM_TRIAS
 
          IF (OPT_MIN4T(3) == 'Y') THEN
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix BE2 - quad bending strain recovery matrix in MYSTRAN 6 DOF/grid format:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '------------------------------------------------------------------------------'
             do i=1,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98773) (CTX%be2(i,j,1),j=1,24)
             enddo
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*)
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix BE3 - quad transverse shear strain recovery matrix in MYSTRAN 6 DOF/grid format:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '---------------------------------------------------------------------------------------'
             do i=1,2
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98773) (CTX%be3(i,j,1),j=1,24)
             enddo
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*)
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix SE2 - quad bending stress recovery matrix in MYSTRAN 6 DOF/grid format:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '-----------------------------------------------------------------------------'
             do i=1,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98773) (CTX%se2(i,j,1),j=1,24)
             enddo
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*)
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix SE3 - quad transverse shear stress recovery matrix in MYSTRAN 6 DOF/grid format:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '--------------------------------------------------------------------------------------'
             do i=1,2
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98773) (CTX%se3(i,j,1),j=1,24)
             enddo
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*)
 
          ENDIF
 
          IF (OPT_MIN4T(4) == 'Y') THEN
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix KE - quad stiffness in MYSTRAN 6 DOF/grid format:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '-------------------------------------------------------'
             do i=1,24,6
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98773) (CTX%ke(i  ,j),j=1,24)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98773) (CTX%ke(i+1,j),j=1,24)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98773) (CTX%ke(i+2,j),j=1,24)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98773) (CTX%ke(i+3,j),j=1,24)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98773) (CTX%ke(i+4,j),j=1,24)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98773) (CTX%ke(i+5,j),j=1,24)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
             enddo
 
@@ -2397,20 +2705,30 @@ trias:DO K=1,NUM_TRIAS
 
          IF (OPT_MIN4T(5) == 'Y') THEN
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix PE - quad pressure loads in MYSTRAN 6 DOF/grid format:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '------------------------------------------------------------'
             do i=1,24,6
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98773) (CTX%ppe(i  ,j),j=1,nsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98773) (CTX%ppe(i+1,j),j=1,nsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98773) (CTX%ppe(i+2,j),j=1,nsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98773) (CTX%ppe(i+3,j),j=1,nsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98773) (CTX%ppe(i+4,j),j=1,nsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,98773) (CTX%ppe(i+5,j),j=1,nsub)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
             enddo
 
          ENDIF
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          Write(f06,3102)
 
       ENDIF
@@ -2521,168 +2839,263 @@ trias:DO K=1,NUM_TRIAS
 
          IF (REDUCTION_METH == 'STC') THEN
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,1102)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrices in the reduction of 5 to 4 nodes via the static condensation method:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '----------------------------------------------------------------------------'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '----------------------------------------------------------------------------'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*)
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) 'Matrix GOAT = KOA(t)*KOOI:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*) '-------------------------'
             do i=1,12,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,97763) (goat(i  ,j),j=1,3)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,97763) (goat(i+1,j),j=1,3)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,97763) (goat(i+2,j),j=1,3)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
             enddo
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             Write(f06,*)
 
             IF (OPT_MIN4T(2) == 'Y') THEN
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) 'Matrix PTAB (columns are for each thermal case):'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) '-----------------------------------------------'
                do i=1,12
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,95001) (ptab(i,j),j=1,ntsub)
                enddo
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) 'Matrix PTO (columns are for each thermal case):'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) '----------------------------------------------'
                do i=1,3
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,95001) (pto(i,j),j=1,ntsub)
                enddo
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) 'Matrix DUM3 = GOAT*PTO (columns are for each thermal case):'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) '----------------------------------------------------------'
                do i=1,12
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,95001) (dum3(i,j),j=1,ntsub)
                enddo
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
 
             ENDIF
 
             IF (OPT_MIN4T(3) == 'Y') THEN
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) 'Matrix S2AB:'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) '------------'
                do i=1,3
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,96001) (s2ab(i,j),j=1,12)
                enddo
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) 'Matrix S2O:'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) '-----------'
                do i=1,3
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,96001) (s2o(i,j),j=1,3)
                enddo
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) 'Matrix DUM5 = S2O*GOA:'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) '----------------------'
                do i=1,3
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,96001) (dum5(i,j),j=1,12)
                enddo
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) 'Matrix S3AB:'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) '------------'
                do i=1,2
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,96001) (s3ab(i,j),j=1,12)
                enddo
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) 'Matrix S3O:'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) '-----------'
                do i=1,2
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,96001) (s3o(i,j),j=1,3)
                enddo
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) 'Matrix DUM5 = S2O*GOA:'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) '----------------------'
                do i=1,2
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,96001) (dum6(i,j),j=1,12)
                enddo
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
 
             ENDIF
 
             IF (OPT_MIN4T(4) == 'Y') THEN
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) 'Matrix KAAB:'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) '-----------'
                do i=1,12,3
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,97763) (kaab(i  ,j),j=1,12)
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,97763) (kaab(i+1,j),j=1,12)
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,97763) (kaab(i+2,j),j=1,12)
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,*)
                enddo
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) 'Matrix KOO:'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) '----------'
                do i=1,3,3
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,97763) (koo(i  ,j),j=1,3)
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,97763) (koo(i+1,j),j=1,3)
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,97763) (koo(i+2,j),j=1,3)
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,*)
                enddo
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) 'Matrix KOA:'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) '----------'
                do i=1,3,3
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,97763) (koa(i  ,j),j=1,12)
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,97763) (koa(i+1,j),j=1,12)
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,97763) (koa(i+2,j),j=1,12)
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,*)
                enddo
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) 'Matrix KOOI:'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) '-----------'
                do i=1,3,3
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,97763) (kooi(i  ,j),j=1,3)
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,97763) (kooi(i+1,j),j=1,3)
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,97763) (kooi(i+2,j),j=1,3)
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,*)
                enddo
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) 'Matrix DUM2 = KOA(t)*KOOI*KOA:'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) '-----------------------------'
                do i=1,12,3
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,97763) (dum2(i  ,j),j=1,12)
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,97763) (dum2(i+1,j),j=1,12)
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,97763) (dum2(i+2,j),j=1,12)
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,*)
                enddo
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
 
             ENDIF
 
             IF (OPT_MIN4T(5) == 'Y') THEN
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) 'Matrix PPAB (columns are for each subcase):'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) '------------------------------------------'
                do i=1,12
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,98001) (ppab(i,j),j=1,nsub)
                enddo
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) 'Matrix PPO (columns are for each subcase):'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) '-----------------------------------------'
                do i=1,3
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,98001) (ppo(i,j),j=1,nsub)
                enddo
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) 'Matrix DUM4 = GOAT*PPO (columns are for each subcase):'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*) '-----------------------------------------------------'
                do i=1,12
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   Write(f06,98001) (dum4(i,j),j=1,nsub)
                enddo
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                Write(f06,*)
 
             ENDIF

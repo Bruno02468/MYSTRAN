@@ -26,6 +26,7 @@
 
    MODULE ELEMENT_DATA_GATHERING
 
+      USE ELEMENT_WORKSPACE, ONLY : DEFER_ELEMENT_DIAGNOSTIC
    USE ELEMENT_LOOKUPS, ONLY :  GET_ELEM_AGRID_BGRID, GET_ELGP
 
    IMPLICIT NONE
@@ -135,6 +136,7 @@
 ! ELGP is the number of G.P.'s for this elem. Call GET_ELGP to find out how many grids there are for elem type TYPE
 
       CALL GET_ELGP ( CTX, INT_ELEM_ID )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
 
 ! Make sure that NUM_SEi < ELGP+1 (for all but USERIN). This required in LINK9 where stresses are output with element corner values
@@ -143,9 +145,13 @@
          DO J=1,METYPE
             IF (ELMTYP(J) == CTX%TYPE) THEN
                IF (NUM_SEi(J) > (CTX%ELGP + 1)) THEN
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(ERR,1957) SUBR_NAME, CTX%TYPE, NUM_SEi(J), CTX%ELGP
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(F06,1957) SUBR_NAME, CTX%TYPE, NUM_SEi(J), CTX%ELGP
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   FATAL_ERR = FATAL_ERR + 1
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   CALL OUTA_HERE ( 'Y' )
                ENDIF
             ENDIF
@@ -163,9 +169,13 @@
       ENDIF
 
       IF ((CTX%CAN_ELEM_TYPE_OFFSET == 'Y') .AND. (CTX%ELGP > MOFFSET)) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,1954) SUBR_NAME, MOFFSET, CTX%ELGP, CTX%TYPE
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1954) SUBR_NAME, MOFFSET, CTX%ELGP, CTX%TYPE
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          FATAL_ERR = FATAL_ERR + 1
       ENDIF
 
@@ -173,6 +183,7 @@
 ! AGRID/BGRID contain the G.P. no's (actual/internal) for points that the elem connects to (not for the v vector)
 
       CALL GET_ELEM_AGRID_BGRID ( CTX, INT_ELEM_ID, 'Y' )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
 ! ELDOF are the number of DOF's for this elem
 
@@ -203,9 +214,13 @@
 !xx         IF (DXI*DXI + DYI*DYI + DZI*DZI < ONEPM6) THEN
             IF ((DABS(DXI) < ONEPM4) .AND. (DABS(DYI) < ONEPM4) .AND. (DABS(DZI) < ONEPM4)) THEN
                IF (CTX%BUSH_CID < 0) THEN
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   FATAL_ERR = FATAL_ERR + 1
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS +1
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(ERR,1960) CTX%TYPE, CTX%EID, CTX%BUSH_CID
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(F06,1960) CTX%TYPE, CTX%EID, CTX%BUSH_CID
                ENDIF
             ENDIF
@@ -245,9 +260,13 @@
 
                CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, VVEC_FLAG, IGID_V )
                IF (IGID_V == -1) THEN
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(ERR,1900) CTX%AGRID(I),CTX%EID,CTX%TYPE
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(F06,1900) CTX%AGRID(I),CTX%EID,CTX%TYPE
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   FATAL_ERR = FATAL_ERR + 1
                ELSE
                   VVEC_DEFINED = 'Y'
@@ -303,19 +322,27 @@
       ENDIF
 
       IF ((CTX%TYPE == 'BUSH    ') .AND. (DEBUG(110) > 0)) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          write(f06,*) ' ==================================================================='
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          write(f06,*) ' DEBUG(110) for subr DEBUG_ELMDAT1_FOR_BUSH needs rewrite 2021-08-28'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          write(f06,*) ' ==================================================================='
          CALL DEBUG_ELMDAT1_FOR_BUSH
+         IF (CTX%REQUIRES_SERIAL) RETURN
       ENDIF
 
 ! If BAR, BEAM elem, make sure a V vector was specified.
 
       IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .AND. (GET_VVEC == 'Y')) THEN
          IF (VVEC_DEFINED /= 'Y') THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1902) CTX%TYPE, CTX%EID
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1902) CTX%TYPE, CTX%EID
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR = FATAL_ERR + 1
          ENDIF
       ENDIF
@@ -354,9 +381,13 @@
                ENDDO
                IF ((ABS(K_BUSH(2)) > 0) .OR. (ABS(K_BUSH(3)) > 0) .OR. (ABS(K_BUSH(5)) > 0) .OR. (ABS(K_BUSH(6)) > 0) .OR.         &
                    (ABS(B_BUSH(2)) > 0) .OR. (ABS(B_BUSH(3)) > 0) .OR. (ABS(B_BUSH(5)) > 0) .OR. (ABS(B_BUSH(6)) > 0)) THEN
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(ERR,1902) CTX%TYPE, CTX%EID
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(F06,1902) CTX%TYPE, CTX%EID
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   FATAL_ERR = FATAL_ERR + 1
                ENDIF
             ENDIF
@@ -423,9 +454,13 @@
 
             CTX%EPROP(1) = THICK_AVG
             IF (DABS(THICK_AVG) < DABS(EPS1)) THEN         ! Membrane thickness cannot be zero
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(ERR,1949) CTX%TYPE, CTX%EID, THICK_AVG
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,1949) CTX%TYPE, CTX%EID, THICK_AVG
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                FATAL_ERR          = FATAL_ERR + 1
             ENDIF
 
@@ -460,9 +495,13 @@
 
       IF ((CTX%TYPE == 'HEXA20') .OR. (CTX%TYPE(1:5) == 'PENTA') .OR. (CTX%TYPE(1:5) == 'TETRA')) THEN
          IF (CTX%ISOLID(4) == 0) THEN                          ! IN = BUBBLE is only meaningful for HEXA8
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1965) "IN","BUBBLE",CTX%TYPE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1965) "IN","BUBBLE",CTX%TYPE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR = FATAL_ERR + 1
          ENDIF
       ENDIF
@@ -474,9 +513,13 @@
         ELSE IF (CTX%TYPE == 'HEXA20' ) THEN
             CTX%ISOLID(4) = 3
         ELSE IF (CTX%TYPE == 'PENTA6' ) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1964) CTX%TYPE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1964) CTX%TYPE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR = FATAL_ERR + 1
         ELSE IF (CTX%TYPE == 'PENTA15') THEN
             CTX%ISOLID(4) = 3
@@ -485,18 +528,26 @@
         ELSE IF (CTX%TYPE == 'TETRA10') THEN
             CTX%ISOLID(4) = 3
         ELSE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1967) SUBR_NAME
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1967) SUBR_NAME
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR = FATAL_ERR + 1
         ENDIF
 
       ELSE IF (CTX%ISOLID(4) == 2) THEN
 
         IF (CTX%TYPE == 'TETRA10') THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1965) "IN","TWO",CTX%TYPE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1965) "IN","TWO",CTX%TYPE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR = FATAL_ERR + 1
         END IF
 
@@ -509,14 +560,22 @@
         IF ((CTX%TYPE == 'HEXA8'  ) .OR. (CTX%TYPE == 'HEXA20' ) .OR. (CTX%TYPE == 'PENTA6' ) .OR. (CTX%TYPE == 'PENTA15')) THEN
           CTX%ISOLID(6) = 1
         ELSE IF ((CTX%TYPE == 'TETRA4' ) .OR. (CTX%TYPE == 'TETRA10')) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1965) "ISOP","1",CTX%TYPE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1965) "ISOP","1",CTX%TYPE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR = FATAL_ERR + 1
         ELSE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1967) SUBR_NAME
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1967) SUBR_NAME
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR = FATAL_ERR + 1
         ENDIF
 
@@ -525,14 +584,22 @@
         IF ((CTX%TYPE == 'HEXA8'  ) .OR. (CTX%TYPE == 'HEXA20' ) .OR. (CTX%TYPE == 'PENTA6' ) .OR. (CTX%TYPE == 'PENTA15')) THEN
           CTX%ISOLID(6) = 0
         ELSE IF ((CTX%TYPE == 'TETRA4' ) .OR. (CTX%TYPE == 'TETRA10')) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1965) "ISOP","0",CTX%TYPE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1965) "ISOP","0",CTX%TYPE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR = FATAL_ERR + 1
         ELSE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1967) SUBR_NAME
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1967) SUBR_NAME
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR = FATAL_ERR + 1
         ENDIF
 
@@ -543,18 +610,26 @@
         ELSE IF ((CTX%TYPE == 'TETRA4' ) .OR. (CTX%TYPE == 'TETRA10')) THEN
           CTX%ISOLID(6) = 1
         ELSE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1967) SUBR_NAME
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1967) SUBR_NAME
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR = FATAL_ERR + 1
         ENDIF
 
       ELSE IF (CTX%ISOLID(6) == 0) then ! 0 means ISOP = REDUCED
 
         IF ((CTX%TYPE == 'TETRA4' ) .OR. (CTX%TYPE == 'TETRA10')) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1965) "ISOP","REDUCED",CTX%TYPE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1965) "ISOP","REDUCED",CTX%TYPE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR = FATAL_ERR + 1
         ENDIF
 
@@ -584,9 +659,13 @@
          CTX%INTL_MID(1)  = PBAR(CTX%INTL_PID,2)
          CTX%MTRL_TYPE(1) = MATL(CTX%INTL_MID(1),2)
          IF (CTX%MTRL_TYPE(1) /= 1) THEN                       ! Must be MAT1 for BAR
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1915) CTX%TYPE, CTX%EID
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1915) CTX%TYPE, CTX%EID
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR = FATAL_ERR + 1
          ENDIF
          NUMMAT = 1
@@ -596,9 +675,13 @@
          CTX%INTL_MID(1)  = PBEAM(CTX%INTL_PID,2)
          CTX%MTRL_TYPE(1) = MATL(CTX%INTL_MID(1),2)
          IF (CTX%MTRL_TYPE(1) /= 1) THEN                       ! Must be MAT1 for BEAM
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1915) CTX%TYPE, CTX%EID
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1915) CTX%TYPE, CTX%EID
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR = FATAL_ERR + 1
          ENDIF
          NUMMAT = 1
@@ -608,9 +691,13 @@
          CTX%INTL_MID(1) = PSOLID(CTX%INTL_PID,2)
          CTX%MTRL_TYPE(1) = MATL(CTX%INTL_MID(1),2)                ! Must be MAT1 or MAT9 for solids
          IF ((CTX%MTRL_TYPE(1) /= 1) .AND. (CTX%MTRL_TYPE(1) /= 9)) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1958) CTX%TYPE, CTX%EID
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1958) CTX%TYPE, CTX%EID
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR = FATAL_ERR + 1
          ENDIF
          NUMMAT = 1
@@ -620,9 +707,13 @@
          CTX%INTL_MID(1) = PROD(CTX%INTL_PID,2)
          CTX%MTRL_TYPE(1) = MATL(CTX%INTL_MID(1),2)
          IF (CTX%MTRL_TYPE(1) /= 1) THEN                       ! Must be MAT1 for ROD
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1915) CTX%TYPE, CTX%EID
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1915) CTX%TYPE, CTX%EID
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR = FATAL_ERR + 1
          ENDIF
          NUMMAT = 1
@@ -632,9 +723,13 @@
          CTX%INTL_MID(1)  = PSHEAR(CTX%INTL_PID,2)
          CTX%MTRL_TYPE(1) = MATL(CTX%INTL_MID(1),2)
          IF (CTX%MTRL_TYPE(1) /= 1) THEN                       ! Must be MAT1 for SHEAR
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1915) CTX%TYPE, CTX%EID
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1915) CTX%TYPE, CTX%EID
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR = FATAL_ERR + 1
          ENDIF
          NUMMAT = 1
@@ -667,9 +762,13 @@
             DO I=1,NUMMAT                                  ! Must be MAT1, MAT2 or MAT8 for plate elems
                IF (CTX%MTRL_TYPE(I) /= 0) THEN                 ! as long as a material was defined
                   IF ((CTX%MTRL_TYPE(I) /= 1) .AND. (CTX%MTRL_TYPE(I) /= 2) .AND. (CTX%MTRL_TYPE(I) /= 8)) THEN
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(ERR,1920) CTX%TYPE, CTX%EID
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(F06,1920) CTX%TYPE, CTX%EID
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      FATAL_ERR = FATAL_ERR + 1
                   ENDIF
                ENDIF
@@ -692,9 +791,13 @@
 
          DO I=1,NUMMAT                                     ! Must be MAT1 or MAT8 for USER1 elements
             IF ((CTX%MTRL_TYPE(I) /= 1) .AND. (CTX%MTRL_TYPE(I) /= 8)) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(ERR,1920) CTX%TYPE, CTX%EID
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,1920) CTX%TYPE, CTX%EID
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                FATAL_ERR = FATAL_ERR + 1
             ENDIF
          ENDDO
@@ -749,9 +852,13 @@
 
          IF (CTX%ELGP > 2) THEN                                ! IPIN is only dimensioned to 2 so set error
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1953) SUBR_NAME, CTX%ELGP,CTX%TYPE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1953) SUBR_NAME, CTX%ELGP,CTX%TYPE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR = FATAL_ERR + 1
 
          ELSE
@@ -762,9 +869,13 @@
                   IREM    = MOD(IPIN(I),10)                ! e.g., if IPIN(I) = 136 then IREM = 6
                   IPIN(I) = FLOOR(DBLE(IPIN(I)/10))        ! e.g., if IPIN(I) = 136 then IPIN(I) is changed to 13
                   IF ((IREM < 0) .OR. (IREM > 6)) THEN
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(ERR,1901) CTX%EID,CTX%TYPE
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(F06,1901) CTX%EID,CTX%TYPE
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      FATAL_ERR = FATAL_ERR + 1
                   ENDIF
                   IF (IREM > 0) THEN
@@ -774,7 +885,9 @@
                ENDDO
             ENDDO
             IF ((DEBUG(9) > 0) .AND. (NFLAG > 0)) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,*) 'In ELMDAT1: DOFPIN for ',CTX%type,CTX%eid,' is = ',(CTX%dofpin(i),i=1,nflag)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,*)
             ENDIF
 
@@ -865,9 +978,13 @@
                   CTX%OFFDIS(3,3) = CTX%ZOFFS
                ELSE                                        ! This elem has PCOMP props so not OK to have offset
                   IF (DABS(CTX%ZOFFS) > 0.D0) THEN
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(ERR,1945) CTX%TYPE, CTX%EID, CTX%ZOFFS, PCOMP(CTX%INTL_PID,1)
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(F06,1945) CTX%TYPE, CTX%EID, CTX%ZOFFS, PCOMP(CTX%INTL_PID,1)
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      FATAL_ERR = FATAL_ERR + 1
                   ENDIF
                ENDIF
@@ -886,9 +1003,13 @@
                   CTX%OFFDIS(1:6,3) = CTX%ZOFFS
                ELSE                                        ! This elem has PCOMP props so not OK to have offset
                   IF (DABS(CTX%ZOFFS) > 0.D0) THEN
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(ERR,1945) CTX%TYPE, CTX%EID, CTX%ZOFFS, PCOMP(CTX%INTL_PID,1)
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(F06,1945) CTX%TYPE, CTX%EID, CTX%ZOFFS, PCOMP(CTX%INTL_PID,1)
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      FATAL_ERR = FATAL_ERR + 1
                   ENDIF
                ENDIF
@@ -910,9 +1031,13 @@
                   CTX%OFFDIS(4,3) = CTX%ZOFFS
                ELSE                                        ! This elem has PCOMP props so not OK to have offset
                   IF (DABS(CTX%ZOFFS) > 0.D0) THEN
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(ERR,1945) CTX%TYPE, CTX%EID, CTX%ZOFFS, PCOMP(CTX%INTL_PID,1)
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(F06,1945) CTX%TYPE, CTX%EID, CTX%ZOFFS, PCOMP(CTX%INTL_PID,1)
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      FATAL_ERR = FATAL_ERR + 1
                   ENDIF
                ENDIF
@@ -931,9 +1056,13 @@
                   CTX%OFFDIS(1:8,3) = CTX%ZOFFS                    ! Turned into the normal at each grid by subr MITC8_OFFSET_NORMALS
                ELSE                                        ! This elem has PCOMP props so not OK to have offset
                   IF (DABS(CTX%ZOFFS) > 0.D0) THEN
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(ERR,1945) CTX%TYPE, CTX%EID, CTX%ZOFFS, PCOMP(CTX%INTL_PID,1)
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(F06,1945) CTX%TYPE, CTX%EID, CTX%ZOFFS, PCOMP(CTX%INTL_PID,1)
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      FATAL_ERR = FATAL_ERR + 1
                   ENDIF
                ENDIF
@@ -978,10 +1107,14 @@
             IF (CTX%ELAS_COMP(I) == 0) THEN
                CALL GET_GRID_NUM_COMPS ( CTX%BGRID(I), NUM_COMPS, SUBR_NAME )
                IF (NUM_COMPS > 1) THEN
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   CTX%NUM_EMG_FATAL_ERRS  = CTX%NUM_EMG_FATAL_ERRS + 1
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   FATAL_ERR = FATAL_ERR + 1
                   IERROR    = IERROR + 1
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(ERR,1950) CTX%TYPE, CTX%EID
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(F06,1950) CTX%TYPE, CTX%EID
                ELSE
                   CTX%ELAS_COMP(I) = 1
@@ -989,6 +1122,7 @@
             ENDIF
          ENDDO
          IF (IERROR > 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CALL OUTA_HERE ( 'Y' )
          ENDIF
 
@@ -1100,9 +1234,13 @@
       CHARACTER(17*BYTE)              :: CBUSH_MSG(9)
 
 ! **********************************************************************************************************************************
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,*)
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,98720)
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,'(A,A,I8,A,I4,A)') ' In ELMDAT1 for ', CTX%type, CTX%eid, ' (EPNTK = ',epntk,')'
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,*) '----------------------------------------------'
       CBUSH_MSG(1) = '  elem ID'
       CBUSH_MSG(2) = '  prop ID'
@@ -1114,28 +1252,43 @@
       CBUSH_MSG(8) = '  offset flag'
       CBUSH_MSG(9) = '  Location flag'
       DO I=1,2
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,'(A,I2,A,I8,A)') '    EDAT(EPNTK+',I-1,') = ',EDAT(EPNTK+I-1), CBUSH_MSG(I)
       ENDDO
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,'(A,I2,A,I8,A,3(1ES14.6))') '    EDAT(EPNTK+',2,') = ',EDAT(EPNTK+2), CBUSH_MSG(3), (RGRID(CTX%BGRID(1),J),J=1,3)
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,'(A,I2,A,I8,A,3(1ES14.6))') '    EDAT(EPNTK+',3,') = ',EDAT(EPNTK+3), CBUSH_MSG(4), (RGRID(CTX%BGRID(2),J),J=1,3)
       DO I=5,8
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,'(A,I2,A,I8,A)') '    EDAT(EPNTK+',I-1,') = ',EDAT(EPNTK+I-1), CBUSH_MSG(I)
       ENDDO
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,*)
 
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,'(A,2I14,A14)') '    VVEC_FLAG, CID, GET_VVEC                = ', VVEC_FLAG, ACID, GET_VVEC
 
       IF (VVEC_FLAG < 0) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,'(A,I8,A,3(1ES14.6))') '    VVEC in input coord system ',acid,'     = ', (VVEC(IVVEC,J),J=1,3)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,'(A,3(1ES14.6))') '    VVEC in basic coords                    = ', (VV(J),J=1,3)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,'(A,3(1ES14.6))') '    XEB basic sys coords of origin of VVEC  = ', (CTX%XEB(1     ,J),j=1,3)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,'(A,3(1ES14.6))') '    XEB basic sys coords of end    of VVEC  = ', (CTX%XEB(CTX%ELGP+1,J),j=1,3)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
       ENDIF
 
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,*)
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,98799)
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,*)
 
 ! **********************************************************************************************************************************
@@ -1194,6 +1347,7 @@
 ! ELGP is the number of G.P.'s for this elem. Call GET_ELGP to find out how many grids there are for elem type TYPE
 
       CALL GET_ELGP ( CTX, INT_ELEM_ID )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
 ! **********************************************************************************************************************************
 ! Generate DT temp array for this elem if OPT(2) or OPT(3) says to. Need to calc DT for OPT(3) since SEi stress arrays use DT

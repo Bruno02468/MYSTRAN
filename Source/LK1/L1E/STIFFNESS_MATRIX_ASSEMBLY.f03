@@ -29,6 +29,8 @@
    USE ELEMENT_TRANSFORMATIONS, ONLY:  ELEM_TRANSFORM_LBG
    USE PENTIUM_II_KIND, ONLY:  SPARSE_INDEX
    USE STF_ARRAYS, ONLY:  STF_CRS_COUNT_FITS
+   USE PARALLEL_ELEMENT_ASSEMBLY, ONLY : GET_ASSEMBLY_WORKERS, BUILD_PARALLEL_GSET
+   USE SPARSE_ASSEMBLY, ONLY : ACCUM_MERGE_FILL
    USE SPARSE_ASSEMBLY, ONLY:  SPARSE_ACCUMULATOR, ACCUM_INIT, ACCUM_ADD, ACCUM_NTERM, ACCUM_FILL, COMPACT_CSR
 
    IMPLICIT NONE
@@ -106,6 +108,9 @@
       INTEGER(LONG)                   :: TDOF_ROW_NUM      ! Row number in array TDOF
       INTEGER(SPARSE_INDEX)           :: POS               ! Position of a term within the accumulator row
       TYPE(SPARSE_ACCUMULATOR)         :: ACCUM
+      TYPE(SPARSE_ACCUMULATOR), ALLOCATABLE :: WORKERS(:)
+      INTEGER(LONG), ALLOCATABLE :: ROW_LENGTHS(:)
+      INTEGER(LONG) :: NWORKERS
       REAL(DOUBLE)                    :: TERM_SUM
 
       LOGICAL                         :: KGGD_MODE         ! .TRUE. if assembling KGGD (BUCKLING step 2)
@@ -154,6 +159,15 @@
          OPT(4) = 'Y'                                      ! OPT(4) is for calc of KE-linear
          OPT(6) = 'N'                                      ! OPT(6) is for calc of KE-nonlinear
       ENDIF
+
+      NWORKERS=GET_ASSEMBLY_WORKERS()
+      IF (NWORKERS>1) THEN
+         IF (KGGD_MODE) THEN
+            CALL BUILD_PARALLEL_GSET(OPT,'KED',NWORKERS,WORKERS,ROW_LENGTHS,NTERM)
+         ELSE
+            CALL BUILD_PARALLEL_GSET(OPT,'KE',NWORKERS,WORKERS,ROW_LENGTHS,NTERM)
+         ENDIF
+      ELSE
 
 ! Initialise the sparse accumulator (no symbolic element pass)
 
@@ -344,18 +358,27 @@ kgg_cols:   DO K = KSTART,SERIAL_ELEMENT%ELDOF
 ! The final number of distinct (unpruned) terms is now known. Allocate and consume the accumulator.
 
       NTERM = ACCUM_NTERM ( ACCUM )
+      ENDIF ! serial assembly
       IF (KGGD_MODE) THEN
          LTERM_KGGD = NTERM
          WRITE(ERR,3) 'KGGD', NTERM
          IF (SUPINFO == 'N') WRITE(F06,3) 'KGGD', NTERM
          CALL ALLOCATE_SPARSE_MAT ( 'KGGD', NDOFG, NTERM, SUBR_NAME )
+         IF (NWORKERS>1) THEN
+            CALL ACCUM_MERGE_FILL(WORKERS,ROW_LENGTHS,I_KGGD,J_KGGD,KGGD,NWORKERS)
+         ELSE
          CALL ACCUM_FILL ( ACCUM, I_KGGD, J_KGGD, KGGD )
+         ENDIF
       ELSE
          LTERM_KGG = NTERM
          WRITE(ERR,3) 'KGG ', NTERM
          IF (SUPINFO == 'N') WRITE(F06,3) 'KGG ', NTERM
          CALL ALLOCATE_SPARSE_MAT ( 'KGG', NDOFG, NTERM, SUBR_NAME )
+         IF (NWORKERS>1) THEN
+            CALL ACCUM_MERGE_FILL(WORKERS,ROW_LENGTHS,I_KGG,J_KGG,KGG,NWORKERS)
+         ELSE
          CALL ACCUM_FILL ( ACCUM, I_KGG, J_KGG, KGG )
+         ENDIF
       ENDIF
 
 ! Print out TEMPLATE which shows where the nonzero values are in the upper triangle of the stiffness matrix

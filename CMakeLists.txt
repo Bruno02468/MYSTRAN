@@ -9,6 +9,7 @@ include(CheckFunctionExists)
 project(Mystran)
 enable_language(Fortran)
 
+option(MYSTRAN_ENABLE_SMP_ASSEMBLY "Parallel element matrix generation and assembly using OpenMP" ON)
 option(MYSTRAN_ILP64 "Experimental: use wide sparse indices in LDLT and SuperLU" OFF)
 if(MYSTRAN_ILP64)
   if(NOT CMAKE_Fortran_COMPILER_ID STREQUAL "GNU" OR NOT CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
@@ -536,12 +537,16 @@ set(_MYSTRAN_FORWARDED_TPL_BLAS "${TPL_BLAS_LIBRARIES}" CACHE INTERNAL "BLAS lib
 option(MYSTRAN_ENABLE_LDLT "Build the optional symmetric LDLT solver" ON)
 option(MYSTRAN_ENABLE_AMGCL "Build the optional AMGCL iterative solver" ON)
 
-if(WIN32 AND (USE_SUPERLU_MT OR MYSTRAN_ENABLE_LDLT OR MYSTRAN_ENABLE_AMGCL))
+if(WIN32 AND (USE_SUPERLU_MT OR MYSTRAN_ENABLE_LDLT OR MYSTRAN_ENABLE_AMGCL OR MYSTRAN_ENABLE_SMP_ASSEMBLY))
   # Prefer the static OpenMP runtime for portable Windows binaries.
   set(CMAKE_FIND_LIBRARY_SUFFIXES_BACKUP ${CMAKE_FIND_LIBRARY_SUFFIXES})
   set(CMAKE_FIND_LIBRARY_SUFFIXES ".a")
   set(OpenMP_C_FLAGS "-fopenmp" CACHE STRING "" FORCE)
   set(OpenMP_C_LIB_NAMES "gomp" CACHE STRING "" FORCE)
+  if(MYSTRAN_ENABLE_SMP_ASSEMBLY)
+    set(OpenMP_Fortran_FLAGS "-fopenmp" CACHE STRING "" FORCE)
+    set(OpenMP_Fortran_LIB_NAMES "gomp" CACHE STRING "" FORCE)
+  endif()
   if(MYSTRAN_ENABLE_AMGCL)
     set(OpenMP_CXX_FLAGS "-fopenmp" CACHE STRING "" FORCE)
     set(OpenMP_CXX_LIB_NAMES "gomp" CACHE STRING "" FORCE)
@@ -682,6 +687,11 @@ endif()
 
 # determine which superlu variant to link against
 target_link_libraries(mystran ${_SLU_TARGET})
+if(MYSTRAN_ENABLE_SMP_ASSEMBLY)
+  find_package(OpenMP REQUIRED COMPONENTS Fortran)
+  target_link_libraries(mystran OpenMP::OpenMP_Fortran)
+  target_compile_definitions(mystran PRIVATE MYSTRAN_SMP_ASSEMBLY)
+endif()
 if(USE_SUPERLU_MT)
   target_compile_definitions(mystran PRIVATE USE_SUPERLU_MT)
 

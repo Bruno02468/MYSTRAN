@@ -512,6 +512,7 @@ j_do_2:  DO J=1,NCORD
       ELSE
          Write(err,*) ' *ERROR      : Code not written in subr PARAM_CORDS_ACT_CORDS for', SERIAL_ELEMENT%type
          Write(f06,*) ' *ERROR      : Code not written in subr PARAM_CORDS_ACT_CORDS for', SERIAL_ELEMENT%type
+       !$OMP ATOMIC UPDATE
        fatal_err = fatal_err + 1
          call outa_here ( 'y' )
       ENDIF
@@ -821,6 +822,7 @@ j_do_2:  DO J=1,NCORD
 ! Make sure that we have not requested an impossible situation with NUM_COEFFS
 
       IF ((NUM_COEFFS < 1) .OR. (NUM_COEFFS > MAX_COEFFS)) THEN
+         !$OMP ATOMIC UPDATE
          FATAL_ERR = FATAL_ERR + 1
          WRITE(OUNT(1),958) SUBR_NAME, NUM_COEFFS, MAX_COEFFS
          IF (OUNT(2) /= OUNT(1)) THEN

@@ -26,6 +26,7 @@
 
    MODULE EMG_MOD
 
+      USE ELEMENT_WORKSPACE, ONLY : DEFER_ELEMENT_DIAGNOSTIC
    IMPLICIT NONE
 
    PRIVATE
@@ -65,9 +66,13 @@
             ENDIF
          ENDDO
          IF (ICID == 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR = FATAL_ERR + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1822) ACID, CTX%TYPE, CTX%EID
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1822) ACID, CTX%TYPE, CTX%EID
             RETURN
          ENDIF
@@ -201,14 +206,20 @@
           (CTX%TYPE == 'SHEAR   ') .OR. (CTX%TYPE(1:5) == 'TRIA3') .OR. (CTX%TYPE(1:5) == 'QUAD4'   ) .OR. (CTX%TYPE(1:5) == 'QUAD8'   ) .OR.    &
           (CTX%TYPE == 'TRIA6   ')) THEN
          CALL ELMDAT1 ( CTX, INT_ELEM_ID, WRITE_WARN )
+         IF (CTX%REQUIRES_SERIAL) RETURN
       ELSE
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,1916) SUBR_NAME,CTX%EID,CTX%TYPE
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1916) SUBR_NAME,CTX%EID,CTX%TYPE
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          FATAL_ERR = FATAL_ERR + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CALL OUTA_HERE ( 'Y' )                            ! Coding error, so quit
       ENDIF
 
       IF (CTX%NUM_EMG_FATAL_ERRS > 0)   CALL EMG_QUIT
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
 ! **********************************************************************************************************************************
 ! For all elements but ELASi, USERIN, get routine to check element geometry, get element grid point coords in local elem
@@ -221,6 +232,7 @@
                (CTX%TYPE      == 'PENTA6  ') .OR. (CTX%TYPE == 'PENTA15 ') .OR.                                                            &
                (CTX%TYPE      == 'TETRA4  ') .OR. (CTX%TYPE == 'TETRA10 ')) THEN
          CALL ELMGM1 ( CTX, INT_ELEM_ID, WRITE_WARN )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          FIX_EDAT = 'N'
 
          IF (CTX%TYPE(1:5) == 'PENTA') THEN
@@ -234,13 +246,13 @@
          ENDIF
 
          IF (FIX_EDAT == 'Y') THEN
-            IF (CTX%PRIVATE_WORKSPACE) THEN
-               CTX%REQUIRES_SERIAL = .TRUE.
-               RETURN
-            ENDIF
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CALL EDAT_FIXUP
+            IF (CTX%REQUIRES_SERIAL) RETURN
             CALL ELMDAT1 ( CTX, INT_ELEM_ID, WRITE_WARN )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             CALL ELMGM1 ( CTX, INT_ELEM_ID, WRITE_WARN )
+            IF (CTX%REQUIRES_SERIAL) RETURN
          ENDIF
 
          IF (CTX%TYPE == 'TRIA6   ') THEN                      ! CTRIA6 offsets are along the surface normal at each grid
@@ -249,15 +261,18 @@
 
       ELSE IF (CTX%TYPE == 'BUSH    ') THEN
          CALL ELMGM1_BUSH ( CTX, INT_ELEM_ID, WRITE_WARN )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
       ELSE IF ((CTX%TYPE == 'QUAD4   ') .OR. (CTX%TYPE == 'QUAD4K  ') .OR. (CTX%TYPE == 'QUAD8   ') .OR. (CTX%TYPE == 'SHEAR   ')) THEN
          CALL ELMGM2 ( CTX, WRITE_WARN )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          IF (CTX%TYPE == 'QUAD8   ') THEN                      ! CQUAD8 offsets are along the surface normal at each grid
             CALL MITC8_OFFSET_NORMALS ( CTX )
          ENDIF
 
       ELSE IF ((CTX%TYPE == 'HEXA8   ') .OR. (CTX%TYPE == 'HEXA20  ')) THEN
          CALL ELMGM3 ( CTX, WRITE_WARN )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          FIX_EDAT = 'N'
 
          IF      (CTX%TYPE(1:4) == 'HEXA') THEN                ! See if we need to reorder grids to get local z in proper direction
@@ -267,13 +282,13 @@
          ENDIF
 
          IF (FIX_EDAT == 'Y') THEN
-            IF (CTX%PRIVATE_WORKSPACE) THEN
-               CTX%REQUIRES_SERIAL = .TRUE.
-               RETURN
-            ENDIF
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CALL EDAT_FIXUP
+            IF (CTX%REQUIRES_SERIAL) RETURN
             CALL ELMDAT1 ( CTX, INT_ELEM_ID, WRITE_WARN )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             CALL ELMGM3 ( CTX, WRITE_WARN )
+            IF (CTX%REQUIRES_SERIAL) RETURN
          ENDIF
 
       ELSE IF  (CTX%TYPE(1:4) == 'ELAS') THEN
@@ -285,6 +300,7 @@
       ENDIF
 
       IF (CTX%NUM_EMG_FATAL_ERRS > 0)   CALL EMG_QUIT
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
 ! **********************************************************************************************************************************
 ! Generate element material matrices. Material matrices for shell elements with PCOMP props are generated elsewhere.
@@ -308,10 +324,12 @@
                ELSE IF (INT41 <  0) THEN                   ! Angle is defined by a coord sys ID whose value is -INT41
                   LOC = '#2'
                   CALL GET_MATANGLE_FROM_CID ( CTX, -INT41 )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                ELSE IF (INT41 ==  0) THEN                  ! Angle is either specified as defined by basic coord sys or angle is 0.
                   IF      (INT42 == 1) THEN
                      LOC = '#3'
                      CALL GET_MATANGLE_FROM_CID ( CTX, 0 )
+                     IF (CTX%REQUIRES_SERIAL) RETURN
                   ELSE IF (INT42 == 0) THEN
                      LOC = '#4'
                      CTX%THETAM = ZERO
@@ -332,10 +350,12 @@
                ELSE IF (INT41 <  0) THEN                   ! Angle is defined by a coord sys ID whose value is -INT41
                   LOC = '#2'
                   CALL GET_MATANGLE_FROM_CID ( CTX, -INT41 )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                ELSE IF (INT41 ==  0) THEN                  ! Angle is either specified as defined by basic coord sys or angle is 0.
                   IF      (INT42 == 1) THEN
                      LOC = '#3'
                      CALL GET_MATANGLE_FROM_CID ( CTX, 0 )
+                     IF (CTX%REQUIRES_SERIAL) RETURN
                   ELSE IF (INT42 == 0) THEN
                      LOC = '#4'
                      CTX%THETAM = ZERO
@@ -351,6 +371,7 @@
                ELSE IF ((INT41 < 0) .OR. ((INT41 == 0) .AND. (INT42 == 1))) THEN
                   LOC = '#2'
                   CALL Q8_MCID_AXIS ( CTX, -INT41 )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                   CTX%THETAM = ZERO
                ENDIF
 
@@ -359,14 +380,18 @@
 !                                                            this will allow THETAM to be printed out in only 1 call to EMG
             IF ((DEBUG(112) > 0) .AND. (WRITE_WARN == 'Y')) THEN
                IF (INT41 > 0) THEN
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(F06,1001) CTX%TYPE, CTX%EID, CONV_RAD_DEG*CTX%THETAM, LOC, INT41, INT42
                ELSE
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(F06,1002) CTX%TYPE, CTX%EID, CONV_RAD_DEG*CTX%THETAM, LOC, INT41, INT42
                ENDIF
             ENDIF
 
             CALL MATERIAL_PROPS_2D ( CTX, WRITE_WARN )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             CALL ROT_AXES_MATL_TO_LOC ( CTX, WRITE_WARN )
+            IF (CTX%REQUIRES_SERIAL) RETURN
 
          ELSE
 
@@ -390,15 +415,19 @@
                INT42 = EDAT(EPNTK+DEDAT_Q8_MATANG_KEY+1)
                IF ((INT41 < 0) .OR. ((INT41 == 0) .AND. (INT42 == 1))) THEN
                   CALL Q8_MCID_AXIS ( CTX, -INT41 )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                ENDIF
             ENDIF
 
             IF ((WRITE_WARN == 'Y') .AND. (CTX%TYPE /= 'QUAD8   ')) THEN
                IF ((INT41 /= 0) .OR. (INT42 /= 0)) THEN
 
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   CALL ELEMENT_WARNING ( CTX )
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(ERR,1003) CTX%TYPE, CTX%EID
                   IF (SUPWARN == 'N') THEN
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(F06,1003) CTX%TYPE, CTX%EID
                   ENDIF
                ENDIF
@@ -412,7 +441,9 @@
           (CTX%TYPE == 'PENTA6  ') .OR. (CTX%TYPE == 'PENTA15 ') .OR.                                                                      &
           (CTX%TYPE == 'TETRA4  ') .OR. (CTX%TYPE == 'TETRA10 ')) THEN
          CALL MATERIAL_PROPS_3D ( CTX, WRITE_WARN )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          CALL ROT_AXES_MATL_TO_LOC ( CTX, WRITE_WARN )
+         IF (CTX%REQUIRES_SERIAL) RETURN
       ENDIF
 
 ! Call ELMOUT to output element data for item 0, 1
@@ -424,11 +455,13 @@
          ENDDO
          DUM_BUG(0) = 1
          CALL ELMOUT ( CTX, INT_ELEM_ID, DUM_BUG, CASE_NUM, OPT )
+         IF (CTX%REQUIRES_SERIAL) RETURN
       ENDIF
 
       IF ((CTX%TYPE(1:5) == 'TRIA3') .OR. (CTX%TYPE(1:5) == 'QUAD4') .OR. (CTX%TYPE(1:5) == 'QUAD8') .OR. (CTX%TYPE(1:6) == 'SHEAR') .OR.          &
           (CTX%TYPE == 'USER1   ') .OR. (CTX%TYPE == 'TRIA6   ')) THEN
          CALL SHELL_ABD_MATRICES ( CTX, INT_ELEM_ID, WRITE_WARN )
+         IF (CTX%REQUIRES_SERIAL) RETURN
       ENDIF
 
       IF (CTX%WRT_BUG(1) > 0) THEN
@@ -438,6 +471,7 @@
          ENDDO
          DUM_BUG(1) = 1
          CALL ELMOUT ( CTX, INT_ELEM_ID, DUM_BUG, CASE_NUM, OPT )
+         IF (CTX%REQUIRES_SERIAL) RETURN
       ENDIF
 
 ! Quick return if all OPT are 'N' (if we only need ELMDAT, ELMGMi called, and not all the other subr's which generate elem matrices
@@ -457,9 +491,11 @@
           (CTX%TYPE      == 'PENTA6  ') .OR. (CTX%TYPE      == 'PENTA15 ') .OR.                                                            &
           (CTX%TYPE      == 'TETRA4  ') .OR. (CTX%TYPE      == 'TETRA10 ')) THEN
          CALL ELMDAT2 ( CTX, INT_ELEM_ID, OPT, WRITE_WARN )
+         IF (CTX%REQUIRES_SERIAL) RETURN
       ENDIF
 
       IF (CTX%NUM_EMG_FATAL_ERRS > 0)   CALL EMG_QUIT
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
 ! **********************************************************************************************************************************
 ! Now get the individual elem routines to calc the required elem matrices: ME and/or PTE and/or (SE1, SE2, STE1,STE2)
@@ -470,37 +506,52 @@
 
       ELSE IF ((CTX%TYPE == 'ROD     ') .OR. (CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ')) THEN
          CALL BREL1 ( CTX, OPT, WRITE_WARN )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          IF (CTX%NUM_EMG_FATAL_ERRS > 0)   CALL EMG_QUIT
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
       ELSE IF (CTX%TYPE(1:4) == 'BUSH') THEN
          CALL BUSH ( CTX, INT_ELEM_ID, OPT, WRITE_WARN )
          IF (CTX%NUM_EMG_FATAL_ERRS > 0)   CALL EMG_QUIT
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
       ELSE IF ((CTX%TYPE == 'TRIA3   ') .AND. (TRIA3TYP == 'MITC3+')) THEN
          CALL MITC3 ( CTX, OPT, INT_ELEM_ID )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          IF (CTX%NUM_EMG_FATAL_ERRS > 0)   CALL EMG_QUIT
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
       ELSE IF (CTX%TYPE == 'TRIA6   ') THEN
          CALL MITC6 ( CTX, OPT, INT_ELEM_ID )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          IF (CTX%NUM_EMG_FATAL_ERRS > 0)   CALL EMG_QUIT
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
       ELSE IF (CTX%TYPE(1:5) == 'TRIA3') THEN
          CALL TREL1 ( CTX, OPT, WRITE_WARN )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          IF (CTX%NUM_EMG_FATAL_ERRS > 0)   CALL EMG_QUIT
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
       ELSE IF (((CTX%TYPE == 'QUAD4   ') .AND. ((QUAD4TYP == 'MIN4  ') .OR. (QUAD4TYP == 'MIN4T '))) .OR.                              &
                 (CTX%TYPE == 'QUAD4K  ') .OR.                                                                                          &
                 (CTX%TYPE == 'SHEAR   ')) THEN
          CALL QDEL1 ( CTX, OPT, INT_ELEM_ID, WRITE_WARN )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          IF (CTX%NUM_EMG_FATAL_ERRS > 0)   CALL EMG_QUIT
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
       ELSE IF ((CTX%TYPE == 'QUAD4   ') .AND. (QUAD4TYP == 'MITC4+')) THEN
          CALL MITC4 ( CTX, OPT, INT_ELEM_ID )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          IF (CTX%NUM_EMG_FATAL_ERRS > 0)   CALL EMG_QUIT
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
       ELSE IF (CTX%TYPE(1:5) == 'QUAD8') THEN
          CALL MITC8 ( CTX, OPT, INT_ELEM_ID )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          IF (CTX%NUM_EMG_FATAL_ERRS > 0)   CALL EMG_QUIT
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
       ELSE IF ((CTX%TYPE == 'HEXA8   ') .OR. (CTX%TYPE == 'HEXA20  ') .OR.                                                                 &
                (CTX%TYPE == 'PENTA6  ') .OR. (CTX%TYPE == 'PENTA15 ') .OR.                                                                 &
@@ -521,6 +572,7 @@
                BUBBLE    = 'N'
             ENDIF
             CALL HEXA ( CTX, OPT, INT_ELEM_ID, INT_ORDER, RED_INT_SHEAR, BUBBLE, WRITE_WARN )
+            IF (CTX%REQUIRES_SERIAL) RETURN
          ELSE IF ((CTX%TYPE == 'PENTA6  ') .OR. (CTX%TYPE == 'PENTA15 ')) THEN
             IF (CTX%ISOLID(4) == 2) THEN                       ! Integration order
                IORD_K  = 2
@@ -530,6 +582,7 @@
                IORD_IJ = 7
             ENDIF
             CALL PENTA ( CTX, OPT, INT_ELEM_ID, IORD_IJ, IORD_K, RED_INT_SHEAR, WRITE_WARN )
+            IF (CTX%REQUIRES_SERIAL) RETURN
          ELSE IF ((CTX%TYPE == 'TETRA4  ') .OR. (CTX%TYPE == 'TETRA10 ')) THEN
             IF (CTX%ISOLID(4) == 2) THEN                       ! Integration order
                INT_ORDER  = 1
@@ -537,14 +590,17 @@
                INT_ORDER  = 4
             ENDIF
             CALL TETRA ( CTX, OPT, INT_ELEM_ID, INT_ORDER, RED_INT_SHEAR, WRITE_WARN )
+            IF (CTX%REQUIRES_SERIAL) RETURN
          ENDIF
 
 
       ELSE IF (CTX%TYPE == 'USER1   ') THEN
          CALL KUSER1 ( CTX, OPT, WRITE_WARN )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
       ELSE IF (CTX%TYPE == 'USERIN  ') THEN
          CALL USERIN ( CTX, INT_ELEM_ID, OPT, CALLING_SUBR, WRITE_WARN )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
       ENDIF
 
@@ -555,6 +611,7 @@
       IF ((CTX%TYPE(1:5) == 'TRIA3') .OR. (CTX%TYPE(1:5) == 'QUAD4')) THEN
 
          CALL ELMOFF ( CTX, OPT, WRITE_WARN )
+         IF (CTX%REQUIRES_SERIAL) RETURN
                                                            ! Drilling stiffness after the offset transformation, as in MSC Nastran
          IF (OPT(4) == 'Y') THEN                           ! (an offset CTRIA3 matches MSC's stiffness to 2e-7 in this order)
             CALL CALC_K6ROT(CTX)
@@ -566,12 +623,14 @@
          OFFSET_OPT = OPT
          OFFSET_OPT(5) = 'N'                               ! Pressure is already expressed at the grids.
          CALL ELMOFF ( CTX, OFFSET_OPT, WRITE_WARN )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
       ELSE IF (CTX%TYPE == 'QUAD8   ') THEN
 
          OFFSET_OPT = OPT
          OFFSET_OPT(5) = 'N'
          CALL ELMOFF ( CTX, OFFSET_OPT, WRITE_WARN )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
       ENDIF
 
@@ -590,6 +649,7 @@
             DUM_BUG(4) = CTX%WRT_BUG(4)
             DUM_BUG(5) = CTX%WRT_BUG(5)
             CALL ELMOUT ( CTX, INT_ELEM_ID, DUM_BUG, CASE_NUM, OPT )
+            IF (CTX%REQUIRES_SERIAL) RETURN
          ENDIF
 
       ENDIF
@@ -801,8 +861,10 @@
          EDAT(EPNTK+7) = DUM_AGRID(2)
          EDAT(EPNTK+8) = DUM_AGRID(3)
          EDAT(EPNTK+9) = DUM_AGRID(4)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,9902) CTX%TYPE, CTX%EID, (EDAT(EPNTK+I+1),I=1,8)
          IF (SUPINFO == 'N') THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,9902) CTX%TYPE, CTX%EID, (EDAT(EPNTK+I+1),I=1,8)
          ENDIF
 
@@ -848,8 +910,11 @@
       IMPLICIT NONE
 
 ! **********************************************************************************************************************************
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(ERR,9999) CTX%NUM_EMG_FATAL_ERRS
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,9999) CTX%NUM_EMG_FATAL_ERRS
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       CALL OUTA_HERE ( 'Y' )
 
 ! **********************************************************************************************************************************

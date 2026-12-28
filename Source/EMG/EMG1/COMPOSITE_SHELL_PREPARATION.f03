@@ -26,6 +26,7 @@
 
    MODULE COMPOSITE_SHELL_PREPARATION
 
+      USE ELEMENT_WORKSPACE, ONLY : DEFER_ELEMENT_DIAGNOSTIC
    USE ELEMENT_LOOKUPS, ONLY :  GET_MATANGLE_FROM_CID
 
    IMPLICIT NONE
@@ -128,9 +129,13 @@
 
       IF ((CTX%TYPE(1:5) /= 'TRIA3') .AND. (CTX%TYPE(1:5) /= 'QUAD4') .AND. (CTX%TYPE(1:5) /= 'QUAD8') .AND. (CTX%TYPE(1:5) /= 'SHEAR') .AND.     &
           (CTX%TYPE(1:5) /= 'TRIA6')) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          FATAL_ERR = FATAL_ERR + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,1946) CTX%TYPE, SUBR_NAME
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1946) CTX%TYPE, SUBR_NAME
          RETURN
       ENDIF
@@ -197,9 +202,13 @@ pcom0:IF (CTX%PCOMP_PROPS == 'N') THEN                         ! Element is not 
             IF (.NOT. (((CTX%TYPE == 'QUAD4   ') .AND. (QUAD4TYP == 'MITC4+')) .OR.                      &
                        ((CTX%TYPE == 'TRIA3   ') .AND. (TRIA3TYP == 'MITC3+')) .OR. (CTX%TYPE == 'TRIA6   ') .OR.        &
                        (CTX%TYPE == 'QUAD8   '))) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                FATAL_ERR = FATAL_ERR + 1
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(ERR,1966) CTX%TYPE, CTX%EID
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,1966) CTX%TYPE, CTX%EID
             ENDIF
          ENDIF
@@ -285,9 +294,12 @@ pcom0:IF (CTX%PCOMP_PROPS == 'N') THEN                         ! Element is not 
             CTX%SHELL_MB_COUPLING = 'Y'
             IF ((CTX%TYPE(1:6) == 'QUAD4 ') .AND. (QUAD4TYP == 'MIN4T ')) THEN
                IF (IORQ1M /= 2) THEN
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   CALL ELEMENT_WARNING ( CTX )
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(ERR, 1948) 'IORQ1M', IORQ1M
                   IF (SUPWARN == 'N') THEN
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(F06, 1948) 'IORQ1M', IORQ1M
                   ENDIF
                ENDIF
@@ -299,9 +311,11 @@ pcom0:IF (CTX%PCOMP_PROPS == 'N') THEN                         ! Element is not 
          ENDDO
 
          CALL GET_ELEM_NUM_PLIES ( CTX, INT_ELEM_ID )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          IF (CTX%WRT_BUG(1) > 0) THEN
             CALL BUG_SHELL_ABD_MATRICES ( 0, 20 )
+            IF (CTX%REQUIRES_SERIAL) RETURN
          ENDIF
 
          DO I=1,3
@@ -406,6 +420,7 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
             CTX%EMAT(MRMATLC+1,3) = SB                         ! SB is the allowable interlaminar shear stress (on PCOMP B.D. entry)
             CTX%EMAT(MRMATLC+2,3) = SB
             CALL MATERIAL_PROPS_2D ( CTX, WRITE_WARN )
+            IF (CTX%REQUIRES_SERIAL) RETURN
                                                            ! Ply mass, after MATERIAL_PROPS_2D has set RHO(1) for this ply
             IF      ((CTX%TYPE == 'QDMEM   ') .OR. (CTX%TYPE == 'QUAD4K  ') .OR. (CTX%TYPE == 'QUAD4   ') .OR.                                 &
                      (CTX%TYPE == 'TRMEM   ') .OR. (CTX%TYPE == 'TRIA3K  ') .OR. (CTX%TYPE == 'TRIA3   ') .OR. (CTX%TYPE == 'TRIA6   ') .OR.  &
@@ -423,9 +438,11 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
 
             IF (CTX%WRT_BUG(1) > 0) THEN
                CALL BUG_SHELL_ABD_MATRICES ( K, 21 )
+               IF (CTX%REQUIRES_SERIAL) RETURN
             ENDIF
 
             CALL ROT_COMP_ELEM_AXES ( CTX, INT_ELEM_ID, K, CTX%THETA_PLY, '1-2' )
+            IF (CTX%REQUIRES_SERIAL) RETURN
 
             ZTK = ZBK + CTX%TPLY    ;    ZTK2 = ZTK*ZTK    ;    ZTK3 = ZTK2*ZTK    ;    ZBK2 = ZBK*ZBK    ;    ZBK3 = ZBK2*ZBK
 
@@ -500,6 +517,7 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
 
             IF (CTX%WRT_BUG(1) > 0) THEN
                CALL BUG_SHELL_ABD_MATRICES ( K, 22 )
+               IF (CTX%REQUIRES_SERIAL) RETURN
             ENDIF
 
             ZBK = ZTK
@@ -514,6 +532,7 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
 
          IF (CTX%WRT_BUG(1) > 0) THEN
             CALL BUG_SHELL_ABD_MATRICES ( 0, 23 )
+            IF (CTX%REQUIRES_SERIAL) RETURN
          ENDIF
 
          CTX%FCONV(1)  =  PCOMP_TM
@@ -523,8 +542,11 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
          IF ((PCOMPEQ > 0) .AND. (PCOMP(CTX%INTL_PID,6) == 0)) THEN
             IF ((PCOMP_TM > EPS1) .AND. (PCOMP_IB > EPS1) .AND. (PCOMP_TS > EPS1)) THEN
                CALL WRITE_PCOMP_EQUIV ( CTX, PCOMP_TM, PCOMP_IB, PCOMP_TS )
+               IF (CTX%REQUIRES_SERIAL) RETURN
             ELSE
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(ERR,9800) PCOMP(CTX%INTL_PID,1), PCOMP_TM, PCOMP_IB, PCOMP_TS
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,9800) PCOMP(CTX%INTL_PID,1), PCOMP_TM, PCOMP_IB, PCOMP_TS
             ENDIF
          ENDIF
@@ -539,6 +561,7 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
          CTX%SHELL_T(2,2) = CTX%SHELL_T(1,1)
          CTX%SHELL_T(1,2) = ZERO
          CTX%SHELL_T(2,1) = ZERO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,9801) CTX%EID, CTX%SHELL_T(1,1), CTX%SHELL_T(2,2)
 !        WRITE(F06,9801) EID, SHELL_T(1,1), SHELL_T(2,2)
          CTX%SHELL_T_MOD = 'Y'
@@ -611,68 +634,95 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
 ! **********************************************************************************************************************************
       IF      (WHAT == 13) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,91301)
 
          DO I=1,3                                         ! Write final result, SHELL_A
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,91302) I, (CTX%SHELL_A(I,J),J=1,3)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
          DO I=1,3                                         ! Write final result, SHELL_B
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,91303) I, (CTX%SHELL_B(I,J),J=1,3)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
          DO I=1,3                                         ! Write final result, SHELL_D
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,91304) I, (CTX%SHELL_D(I,J),J=1,3)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
          DO I=1,2                                         ! Write final result, SHELL_T
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,91305) I, (CTX%SHELL_T(I,J),J=1,2)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
       ELSE IF (WHAT == 20) THEN
 
          PCOMP_PLIES = PCOMP(CTX%INTL_PID,5)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,92001) CTX%EID, PCOMP(CTX%INTL_PID,1), PCOMP_PLIES, PCOMP_PLIES, PCOMP(CTX%INTL_PID,1)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,92003) 'ZO        = ', RPCOMP(CTX%INTL_PID,1),'  z coord of bottom of ply 1'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,92003) 'NSM       = ', RPCOMP(CTX%INTL_PID,2),'  nonstructural mass'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,92003) 'SB        = ', RPCOMP(CTX%INTL_PID,3),'  interlaminar allowable shear stress'
 
          IF      (CTX%FAILURE_THEORY == 'NONE') THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,92002) 'FT        = ', FT, '  no failure theory specified'
          ELSE IF (CTX%FAILURE_THEORY == 'HILL') THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,92002) 'FT        = ', FT, '  use HILL failure theory'
          ELSE IF (CTX%FAILURE_THEORY == 'HOFF') THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,92002) 'FT        = ', FT, '  use HOFF failure theory'
          ELSE IF (CTX%FAILURE_THEORY == 'TSAI') THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,92002) 'FT        = ', FT, '  use TSAI failure theory'
          ELSE IF (CTX%FAILURE_THEORY == 'STRN') THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,92002) 'FT        = ', FT, '  use STRN (max strain) failure theory'
          ELSE IF (CTX%FAILURE_THEORY == 'STRE') THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,92002) 'FT        = ', FT, '  use STRE (max stress) failure theory'
          ENDIF
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,92003) 'TREF      = ', RPCOMP(CTX%INTL_PID,4),'  reference temperature'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,92003) 'GE        = ', RPCOMP(CTX%INTL_PID,5),'  damping coefficient'
 
          IF      (PCOMP(CTX%INTL_PID,4) == 0) THEN
             LAM = 'NON'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,92002) 'LAM       = ', PCOMP(CTX%INTL_PID,4),'  laminate is not a symmetric layup'
          ELSE IF (PCOMP(CTX%INTL_PID,4) == 1) THEN
             LAM = 'SYM'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,92002) 'LAM       = ', PCOMP(CTX%INTL_PID,4),'  laminate is a symmetric layup'
          ENDIF
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
          IF (LAM(1:3) == 'NON') THEN
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,92004)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,92006)
             DO J=1,PCOMP_PLIES
                IICOL = MPCOMP0  + MPCOMP_PLIES*(J - 1)  + 1
@@ -680,17 +730,23 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
                J1 = MPCOMP0 + MPCOMP_PLIES*(J-1) + 1
                J2 = MRPCOMP0 + MRPCOMP_PLIES*(J-1) + 1
                IF (PCOMP(CTX%INTL_PID,J1+1) == 0) THEN
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,92008) J, MATL(IIROW,1), RPCOMP(CTX%INTL_PID,J2), RPCOMP(CTX%INTL_PID,J2+1), '0 (NO )', RPCOMP(CTX%INTL_PID,J2+2)
                ELSE
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,92008) J, MATL(IIROW,1), RPCOMP(CTX%INTL_PID,J2), RPCOMP(CTX%INTL_PID,J2+1), '0 (YES)', RPCOMP(CTX%INTL_PID,J2+2)
                ENDIF
             ENDDO
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,92007) RPCOMP(CTX%INTL_PID,6)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
 
          ELSE
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,92005)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,92006)
             DO J=1,PCOMP_PLIES/2
                IICOL = MPCOMP0  + MPCOMP_PLIES*(J - 1)  + 1
@@ -698,11 +754,14 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
                J1 = MPCOMP0 + MPCOMP_PLIES*(J-1) + 1
                J2 = MRPCOMP0 + MRPCOMP_PLIES*(J-1) + 1
                IF (PCOMP(CTX%INTL_PID,J1+1) == 0) THEN
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,92008) J, MATL(IIROW,1), RPCOMP(CTX%INTL_PID,J2), RPCOMP(CTX%INTL_PID,J2+1), '0 (NO )', RPCOMP(CTX%INTL_PID,J2+2)
                ELSE
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,92008) J, MATL(IIROW,1), RPCOMP(CTX%INTL_PID,J2), RPCOMP(CTX%INTL_PID,J2+1), '0 (YES)', RPCOMP(CTX%INTL_PID,J2+2)
                ENDIF
             ENDDO
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
 
             DO J=PCOMP_PLIES/2 + 1,PCOMP_PLIES
@@ -711,12 +770,16 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
                J1 = MPCOMP0 + MPCOMP_PLIES*(J-1) + 1
                J2 = MRPCOMP0 + MRPCOMP_PLIES*(J-1) + 1
                IF (PCOMP(CTX%INTL_PID,J1+1) == 0) THEN
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,92008) J, MATL(IIROW,1), RPCOMP(CTX%INTL_PID,J2), RPCOMP(CTX%INTL_PID,J2+1), '0 (NO )', RPCOMP(CTX%INTL_PID,J2+2)
                ELSE
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,92008) J, MATL(IIROW,1), RPCOMP(CTX%INTL_PID,J2), RPCOMP(CTX%INTL_PID,J2+1), '0 (YES)', RPCOMP(CTX%INTL_PID,J2+2)
                ENDIF
             ENDDO
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,92007) RPCOMP(CTX%INTL_PID,6)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
 
          ENDIF
@@ -732,90 +795,130 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
             MTRL_NAME = 'MAT8'
          ENDIF
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,92101) JPLY, CTX%TPLY, CTX%THETA_PLY, MTRL_NAME, MTRL_ACT_ID(1), CTX%INTL_MID(1)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,92102)
          DO I=1,2                                          ! Write EM, ET ORIG material matrices
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,92103) I, (CTX%EM(I,J),J=1,3), I, (CTX%ET(I,J),J=1,2)
          ENDDO
          DO I=3,3
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,92104) I, (CTX%EM(I,J),J=1,3)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,92105)                                  ! Write stress/strain allowables
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,92106) CTX%ULT_STRE(1,1), CTX%ULT_STRE(2,1), CTX%ULT_STRE(7,1), CTX%ULT_STRE(8,3), CTX%ULT_STRE(9,3)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,92107) CTX%ULT_STRE(3,1), CTX%ULT_STRE(4,1), CTX%ULT_STRE(7,1)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,92108) CTX%ULT_STRN(1,1), CTX%ULT_STRN(2,1), CTX%ULT_STRN(7,1), CTX%ULT_STRN(8,3), CTX%ULT_STRN(9,3)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,92109) CTX%ULT_STRN(3,1), CTX%ULT_STRN(4,1), CTX%ULT_STRN(7,1)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
       ELSE IF (WHAT == 22) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,92201)
          DO I=1,2                                          ! Write T1M and T1T
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,92202) I, (CTX%T1M(I,J),J=1,3), I, (CTX%T1T(I,J),J=1,2)
          ENDDO
          DO I=3,3
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,92203) I, (CTX%T1M(I,J),J=1,3)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,92204)
          DO I=1,2                                          ! Write transformed material matrices, EM, ET
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,92205) I, (CTX%EM(I,J),J=1,3), I, (CTX%ET(I,J),J=1,2)
          ENDDO
          DO I=3,3
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,92206) I, (CTX%EM(I,J),J=1,3)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,92207) JPLY, ZBK, ZTK
          DO I=1,3                                         ! Write ply A matrix
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,92208) I, (PLY_A(I,J),J=1,3)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
          DO I=1,3                                          ! Write ply B matrix
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,92209) I, (PLY_B(I,J),J=1,3)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
          DO I=1,3                                          ! Write ply D matrix
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,92210) I, (PLY_D(I,J),J=1,3)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
          DO I=1,2                                          ! Write ply T matrix
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,92211) I, (PLY_T(I,J),J=1,2)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
       ELSE IF (WHAT == 23) THEN
 
          PCOMP_PLIES = PCOMP(CTX%INTL_PID,5)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,92301) PCOMP(CTX%INTL_PID,1), PCOMP_PLIES
 
          DO I=1,3                                         ! Write final result, SHELL_A
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,92302) I, (CTX%SHELL_A(I,J),J=1,3)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,99991)
 
          DO I=1,3                                         ! Write final result, SHELL_B
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,92303) I, (CTX%SHELL_B(I,J),J=1,3)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,99991)
 
          DO I=1,3                                         ! Write final result, SHELL_D
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,92304) I, (CTX%SHELL_D(I,J),J=1,3)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,99991)
 
          DO I=1,2                                         ! Write final result, SHELL_T
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,92305) I, (CTX%SHELL_T(I,J),J=1,2)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,99991)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,99992)
 
       ENDIF
@@ -1137,10 +1240,12 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
          ELSE IF (INT41 <  0) THEN                   ! Angle is defined by a coord sys ID whose value is -INT41
             LOC = '#2'
             CALL GET_MATANGLE_FROM_CID ( CTX, -INT41 )
+            IF (CTX%REQUIRES_SERIAL) RETURN
          ELSE IF (INT41 ==  0) THEN                  ! Angle is either specified as defined by basic coord sys or angle is 0.
             IF      (INT42 == 1) THEN
                LOC = '#3'
                CALL GET_MATANGLE_FROM_CID ( CTX, 0 )
+               IF (CTX%REQUIRES_SERIAL) RETURN
             ELSE IF (INT42 == 0) THEN
                LOC = '#4'
                CTX%THETAM = ZERO
@@ -1161,10 +1266,12 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
          ELSE IF (INT41 <  0) THEN                   ! Angle is defined by a coord sys ID whose value is -INT41
             LOC = '#2'
             CALL GET_MATANGLE_FROM_CID ( CTX, -INT41 )
+            IF (CTX%REQUIRES_SERIAL) RETURN
          ELSE IF (INT41 ==  0) THEN                  ! Angle is either specified as defined by basic coord sys or angle is 0.
             IF      (INT42 == 1) THEN
                LOC = '#3'
                CALL GET_MATANGLE_FROM_CID ( CTX, 0 )
+               IF (CTX%REQUIRES_SERIAL) RETURN
             ELSE IF (INT42 == 0) THEN
                LOC = '#4'
                CTX%THETAM = ZERO
@@ -1190,9 +1297,13 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
          MATL_AXES_ROTATE = CTX%THETAM
 
       ELSE
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          FATAL_ERR = FATAL_ERR + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,*) ' *ERROR  9991: UNSUPPORTED ELEMENT TYPE IN ', SUBR_NAME, ': ', CTX%TYPE
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' *ERROR  9991: UNSUPPORTED ELEMENT TYPE IN ', SUBR_NAME, ': ', CTX%TYPE
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CALL OUTA_HERE ( 'Y' )
          RETURN
       ENDIF
@@ -1365,9 +1476,13 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
 
       ELSE
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          FATAL_ERR = FATAL_ERR
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,1962) SUBR_NAME, DIRECTION
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1962) SUBR_NAME, DIRECTION
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CALL OUTA_HERE ( 'Y' )
 
       ENDIF
@@ -1631,19 +1746,24 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
 
       CALL SOLVE_SHELL_ALP ( CTX, IERR )                         ! Solve for equiv CTE's for this PCOMP
 
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,9900)
       DO I=1,4
          IF      (IERR(I) == 1) THEN
             IF (FINITE_MAT_PROPS(I) == 'Y') THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(ERR,9801) NAME1(I), PCOMP(CTX%INTL_PID,1), NAME2(I)
                IF (SUPINFO == 'N') THEN
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(F06,9801) NAME1(I), PCOMP(CTX%INTL_PID,1), NAME2(I)
                ENDIF
             ENDIF
          ELSE IF (IERR(I) == 2) THEN
             IF (FINITE_MAT_PROPS(I) == 'Y') THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(ERR,9802) NAME1(I), PCOMP(CTX%INTL_PID,1), NAME2(I)
                IF (SUPINFO == 'N') THEN
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(F06,9802) NAME1(I), PCOMP(CTX%INTL_PID,1), NAME2(I)
                ENDIF
             ENDIF
@@ -1652,8 +1772,10 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
 
       PCOMP_IBP  = TWELVE*PCOMP_IB/(PCOMP_TM*PCOMP_TM*PCOMP_TM)
       PCOMP_TSTM = PCOMP_TS/PCOMP_TM
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,9901) PCOMP(CTX%INTL_PID,1), PCOMP_TM, PCOMP_IBP, PCOMP_TSTM
       IF (SUPINFO == 'N') THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,9901) PCOMP(CTX%INTL_PID,1), PCOMP_TM, PCOMP_IBP, PCOMP_TSTM
       ENDIF
 
@@ -1681,15 +1803,18 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
       IF (PCOMPEQ > 1) THEN
 
          IF ((IERR(1) == 0) .OR. (IERR(2) == 0) .OR. (IERR(3) == 0) .OR. (IERR(4) == 0)) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,9902)
          ENDIF
 
          IF (FINITE_MAT_PROPS(1) == 'Y') THEN
             IF (IERR(1) == 0) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,9903) MID1_PCOMP_EQ, PCOMP_MEM_MAT2(1,1), PCOMP_MEM_MAT2(1,2), PCOMP_MEM_MAT2(1,3),                       &
                                               PCOMP_MEM_MAT2(2,2), PCOMP_MEM_MAT2(2,3), PCOMP_MEM_MAT2(3,3),                       &
                                               CTX%SHELL_ALP(1,1), CTX%SHELL_ALP(2,1), CTX%SHELL_ALP(3,1)
             ELSE
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,9903) MID1_PCOMP_EQ, PCOMP_MEM_MAT2(1,1), PCOMP_MEM_MAT2(1,2), PCOMP_MEM_MAT2(1,3),                       &
                                               PCOMP_MEM_MAT2(2,2), PCOMP_MEM_MAT2(2,3), PCOMP_MEM_MAT2(3,3)
             ENDIF
@@ -1697,10 +1822,12 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
 
          IF (FINITE_MAT_PROPS(2) == 'Y') THEN
             IF (IERR(2) == 0) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,9904) MID2_PCOMP_EQ, PCOMP_BEN_MAT2(1,1), PCOMP_BEN_MAT2(1,2), PCOMP_BEN_MAT2(1,3),                       &
                                               PCOMP_BEN_MAT2(2,2), PCOMP_BEN_MAT2(2,3), PCOMP_BEN_MAT2(3,3),                       &
                                               CTX%SHELL_ALP(1,2), CTX%SHELL_ALP(2,2), CTX%SHELL_ALP(3,2)
             ELSE
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,9904) MID2_PCOMP_EQ, PCOMP_BEN_MAT2(1,1), PCOMP_BEN_MAT2(1,2), PCOMP_BEN_MAT2(1,3),                       &
                                               PCOMP_BEN_MAT2(2,2), PCOMP_BEN_MAT2(2,3), PCOMP_BEN_MAT2(3,3)
             ENDIF
@@ -1708,24 +1835,29 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
 
          IF (FINITE_MAT_PROPS(3) == 'Y') THEN
             IF (IERR(3) == 0) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,9905) MID3_PCOMP_EQ, PCOMP_TSH_MAT2(1,1), PCOMP_TSH_MAT2(1,2), PCOMP_TSH_MAT2(2,2),                       &
                                               CTX%SHELL_ALP(5,3), CTX%SHELL_ALP(6,3)
             ELSE
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,9905) MID3_PCOMP_EQ, PCOMP_TSH_MAT2(1,1), PCOMP_TSH_MAT2(1,2), PCOMP_TSH_MAT2(2,2)
             ENDIF
          ENDIF
 
          IF (FINITE_MAT_PROPS(4) == 'Y') THEN
             IF (IERR(4) == 0) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,9906) MID4_PCOMP_EQ, PCOMP_MBC_MAT2(1,1), PCOMP_MBC_MAT2(1,2), PCOMP_MBC_MAT2(1,3),                       &
                                               PCOMP_MBC_MAT2(2,2), PCOMP_MBC_MAT2(2,3), PCOMP_MBC_MAT2(3,3),                       &
                                               CTX%SHELL_ALP(1,4), CTX%SHELL_ALP(2,4), CTX%SHELL_ALP(3,4)
             ELSE
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,9906) MID4_PCOMP_EQ, PCOMP_MBC_MAT2(1,1), PCOMP_MBC_MAT2(1,2), PCOMP_MBC_MAT2(1,3),                       &
                                               PCOMP_MBC_MAT2(2,2), PCOMP_MBC_MAT2(2,3), PCOMP_MBC_MAT2(3,3)
             ENDIF
          ENDIF
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
 
       ENDIF
@@ -1735,9 +1867,11 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
 ! Write PSHELL
 
       IF (IERR(4) == 0) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,9912) PCOMP(CTX%INTL_PID,1), MID1_PCOMP_EQ, C8FLD_TM, MID2_PCOMP_EQ, MID3_PCOMP_EQ,ICONT,                           &
                          ICONT, C8FLD_ZS(2), C8FLD_ZS(2), MID4_PCOMP_EQ
       ELSE
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,9913) PCOMP(CTX%INTL_PID,1), MID1_PCOMP_EQ, C8FLD_TM, MID2_PCOMP_EQ, MID3_PCOMP_EQ,ICONT,                           &
                             ICONT, C8FLD_ZS(1), C8FLD_ZS(2)
       ENDIF
@@ -1747,10 +1881,12 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
       IF (FINITE_MAT_PROPS(1) == 'Y') THEN
          IF (IERR(1) == 0) THEN
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,9922) MID1_PCOMP_EQ, C8FLD_GIJ(1,1,1), C8FLD_GIJ(1,2,1), C8FLD_GIJ(1,3,1),                                   &
                                            C8FLD_GIJ(2,2,1), C8FLD_GIJ(2,3,1), C8FLD_GIJ(3,3,1), C8FLD_RHO(1),ICONT+1,             &
                                            ICONT+1, C8FLD_ALP(1,1), C8FLD_ALP(2,1), C8FLD_ALP(3,1), C8FLD_TREF(1)
          ELSE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,9923) MID1_PCOMP_EQ, C8FLD_GIJ(1,1,1), C8FLD_GIJ(1,2,1), C8FLD_GIJ(1,3,1),                                   &
                                            C8FLD_GIJ(2,2,1), C8FLD_GIJ(2,3,1), C8FLD_GIJ(3,3,1), C8FLD_RHO(1),ICONT+1,             &
                                            ICONT+1, C8FLD_TREF(1)
@@ -1761,11 +1897,13 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
 
       IF (FINITE_MAT_PROPS(2) == 'Y') THEN
          IF (IERR(2) == 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,9922) MID2_PCOMP_EQ, C8FLD_GIJ(1,1,2), C8FLD_GIJ(1,2,2), C8FLD_GIJ(1,3,2),                                   &
                                            C8FLD_GIJ(2,2,2), C8FLD_GIJ(2,3,2), C8FLD_GIJ(3,3,2), C8FLD_RHO(2),ICONT+2,             &
                                            ICONT+2, C8FLD_ALP(1,2), C8FLD_ALP(2,2), C8FLD_ALP(3,2), C8FLD_TREF(1)
          ELSE
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,9923) MID2_PCOMP_EQ, C8FLD_GIJ(1,1,2), C8FLD_GIJ(1,2,2), C8FLD_GIJ(1,3,2),                                   &
                                            C8FLD_GIJ(2,2,2), C8FLD_GIJ(2,3,2), C8FLD_GIJ(3,3,2), C8FLD_RHO(2),ICONT+2,             &
                                            ICONT+2, C8FLD_TREF(1)
@@ -1776,11 +1914,13 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
 
       IF (FINITE_MAT_PROPS(3) == 'Y') THEN
          IF (IERR(3) == 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,9932) MID3_PCOMP_EQ, C8FLD_GIJ(1,1,3), C8FLD_GIJ(1,2,3), '0.0000+0'      ,                                   &
                                            C8FLD_GIJ(2,2,3), '0.0000+0'      , '0.0000+0', C8FLD_RHO(3), ICONT+3,                  &
                                            ICONT+3, C8FLD_ALP(5,3), C8FLD_ALP(6,3), C8FLD_TREF(1)
          ELSE
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,9933) MID3_PCOMP_EQ, C8FLD_GIJ(1,1,3), C8FLD_GIJ(1,2,3), '0.0000+0'      ,                                   &
                                            C8FLD_GIJ(2,2,3), '0.0000+0'      , '0.0000+0', C8FLD_RHO(3), ICONT+3,                  &
                                            ICONT+3, C8FLD_TREF(1)
@@ -1791,11 +1931,13 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
 
       IF (FINITE_MAT_PROPS(4) == 'Y') THEN
          IF (IERR(4) == 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,9922) MID4_PCOMP_EQ, C8FLD_GIJ(1,1,4), C8FLD_GIJ(1,2,4), C8FLD_GIJ(1,3,4),                                   &
                                            C8FLD_GIJ(2,2,4), C8FLD_GIJ(2,3,4), C8FLD_GIJ(3,3,4), C8FLD_RHO(4),ICONT+4,             &
                                            ICONT+4, C8FLD_ALP(1,4), C8FLD_ALP(2,4), C8FLD_ALP(3,4), C8FLD_TREF(1)
          ELSE
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,9923) MID4_PCOMP_EQ, C8FLD_GIJ(1,1,4), C8FLD_GIJ(1,2,4), C8FLD_GIJ(1,3,4),                                   &
                                            C8FLD_GIJ(2,2,4), C8FLD_GIJ(2,3,4), C8FLD_GIJ(3,3,4), C8FLD_RHO(4),ICONT+4,             &
                                            ICONT+4, C8FLD_TREF(1)
@@ -1805,12 +1947,15 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
 ! Write message if we have changed SHELL_T to reflect approx zero transverse shear flex
 
       IF (CTX%SHELL_T_MOD == 'Y') THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,9995) MID3_PCOMP_EQ
          IF (SUPINFO == 'N') THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,9995) MID3_PCOMP_EQ
          ENDIF
       ENDIF
 
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,9900)
 
       PCOMP(CTX%INTL_PID,6) = 1                                 ! Lets future calls to this subr know that PSHELL, MAT2 were written
@@ -2015,9 +2160,13 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
          ELSE IF (CTX%TYPE == 'QUAD8   ') THEN
              I1 = DEDAT_Q8_SHELL_KEY
          ELSE
+             IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
              FATAL_ERR = FATAL_ERR + 1
+             IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
              WRITE(ERR,*) ' *ERROR  9991: UNSUPPORTED ELEMENT TYPE IN ', SUBR_NAME, ': ', CTX%TYPE
+             IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
              WRITE(F06,*) ' *ERROR  9991: UNSUPPORTED ELEMENT TYPE IN ', SUBR_NAME, ': ', CTX%TYPE
+             IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
              CALL OUTA_HERE ( 'Y' )
              RETURN
          ENDIF
@@ -2053,12 +2202,14 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
       INTEGER(LONG)                   :: I, SAVED_PLY
 
       CALL GET_ELEM_NUM_PLIES ( CTX, INT_ELEM_ID )
+      IF (CTX%REQUIRES_SERIAL) RETURN
       SAVED_PLY = CTX%PLY_NUM
       ALLOCATE ( PLY_A(3,3,CTX%NUM_PLIES), PLY_T(2,2,CTX%NUM_PLIES), PLY_ALPHA(3,CTX%NUM_PLIES), PLY_Z(CTX%NUM_PLIES), PLY_THICK(CTX%NUM_PLIES) )
 
       DO I=1,CTX%NUM_PLIES
          CTX%PLY_NUM = I
          CALL SHELL_ABD_MATRICES ( CTX, INT_ELEM_ID, 'N' )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          PLY_A(:,:,I) = CTX%SHELL_A
          PLY_T(:,:,I) = PCMPTSTM*CTX%TPLY*CTX%ET
          PLY_ALPHA(:,I) = (/ CTX%ALPVEC(1,1), CTX%ALPVEC(2,1), CTX%ALPVEC(4,1) /)
@@ -2068,6 +2219,7 @@ ply_do:  DO K=1,NUM_PLIES_TO_PROC
 
       CTX%PLY_NUM = SAVED_PLY
       CALL SHELL_ABD_MATRICES ( CTX, INT_ELEM_ID, 'N' )
+      IF (CTX%REQUIRES_SERIAL) RETURN
       IF (CTX%SHELL_T_MOD == 'Y') THEN
          PLY_T = 0.0D0
          DO I=1,CTX%NUM_PLIES

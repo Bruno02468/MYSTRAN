@@ -81,7 +81,7 @@ END SUBROUTINE PRINT_BUILD_INFO
       WRITE(UNT,'(A)') ' Run with options:  mystran deck.bdf smp=8'
       WRITE(UNT,'(A)') ' Keyword=value pairs must follow the deck name; keywords are case-sensitive.'
       WRITE(UNT,'(A)') ' '
-      WRITE(UNT,'(A)') ' smp=N: solver thread count (non-negative integer, default 0).'
+      WRITE(UNT,'(A)') ' smp=N: element assembly and solver thread count (non-negative integer, default 0).'
       WRITE(UNT,'(A)') '        A value of 0 selects the physical core count; serial SuperLU is unaffected.'
       WRITE(UNT,'(A)') ' '
       WRITE(UNT,'(A)') ' --version    Show version and build information.'

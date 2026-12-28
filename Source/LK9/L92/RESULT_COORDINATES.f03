@@ -26,6 +26,7 @@
 
    MODULE RESULT_COORDINATES
 
+      USE ELEMENT_WORKSPACE, ONLY : DEFER_ELEMENT_DIAGNOSTIC
    IMPLICIT NONE
 
    PRIVATE
@@ -119,12 +120,19 @@
       ENDDO
 
       IF (DEBUG(56) > 0) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,5000)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,5001) TRIM(CTX%TYPE), CTX%EID, SCNUM(INT_SC_NUM)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,5101)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,5002) ' UGG FOR G.P. ', CTX%AGRID(1), ':       ', (CTX%UGG(I),I=1, 6)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,5002) ' UGG FOR G.P. ', CTX%AGRID(2), ':       ', (CTX%UGG(I),I=7,12)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
       ENDIF
                                                            ! For all but ELAS, USERIN there is a 3 step process to get UEL from UGG
@@ -161,9 +169,13 @@
          ENDDO
 
          IF (DEBUG(56) > 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,5102)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,5002) ' UEG for G.P. ', CTX%AGRID(1), ':       ', (CTX%UEG(I),I=1, 6)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,5002) ' UEG for G.P. ', CTX%AGRID(2), ':       ', (CTX%UEG(I),I=7,12)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,*)
          ENDIF
 
@@ -196,9 +208,13 @@
          ENDDO
 
          IF (DEBUG(56) > 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,5103)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,5002) ' UEB for G.P. ', CTX%AGRID(1), ':       ', (CTX%UEB(I),I=1, 6)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,5002) ' UEB for G.P. ', CTX%AGRID(2), ':       ', (CTX%UEB(I),I=7,12)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,*)
          ENDIF
 
@@ -230,10 +246,15 @@
          ENDIF
 
          IF (DEBUG(56) > 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,5104)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,5002) ' UEL for G.P. ', CTX%AGRID(1), ':       ', (CTX%UEL(I),I=1, 6)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,5002) ' UEL for G.P. ', CTX%AGRID(2), ':       ', (CTX%UEL(I),I=7,12)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,*)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,5000)
          ENDIF
 
@@ -682,6 +703,7 @@
 
         ELSE                                               ! STRESS_CORD_SYS was not found leave tensor in local elem system
 
+          IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
           WRITE(F06,9101) STRESS_CORD_SYS
           RETURN
 

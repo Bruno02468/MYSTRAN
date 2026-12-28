@@ -1678,13 +1678,13 @@
       END SUBROUTINE OPNERR
 
 
-      SUBROUTINE OUTA_HERE ( WRITE_TO_L1A, STARTUP )
+      RECURSIVE SUBROUTINE OUTA_HERE ( WRITE_TO_L1A, STARTUP )
 
 ! Routine called when MYSTRAN has to stop due to some error. Writes the termination message and stops.
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
 
-      USE IOUNT1, ONLY                :  BUGOUT, F06, F06FIL, SC1,                                                 &
+      USE IOUNT1, ONLY                :  BUGOUT, ERR, F06, F06FIL, SC1,                                                 &
                                          BUGSTAT, BUGSTAT_OLD, ERRSTAT, ERRSTAT_OLD,                          &
                                          OP2STAT, L1A, LINK1A, L1ASTAT
 
@@ -1695,6 +1695,9 @@
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
       USE RUN_TIMING, ONLY            :  FINISH_RUN_TIMING, WRITE_RUN_TIMING
 
+#ifdef MYSTRAN_SMP_ASSEMBLY
+      USE OMP_LIB, ONLY : OMP_IN_PARALLEL
+#endif
       IMPLICIT NONE
 
 
@@ -1710,6 +1713,20 @@
 
 ! **********************************************************************************************************************************
 
+#ifdef MYSTRAN_SMP_ASSEMBLY
+! Internal errors and allocation failures in a worker cannot use the serial
+! restart/file-closing/timing path. Normal element diagnostics are replayed
+! outside the parallel region instead.
+      IF (OMP_IN_PARALLEL()) THEN
+         !$OMP CRITICAL (MYSTRAN_WORKER_FATAL)
+         WRITE(SC1,'(A)') ' PROCESSING TERMINATED DUE TO A FATAL SMP ASSEMBLY ERROR.'
+         FLUSH(ERR)
+         FLUSH(F06)
+         FLUSH(SC1)
+         STOP 1
+         !$OMP END CRITICAL (MYSTRAN_WORKER_FATAL)
+      ENDIF
+#endif
       CALL FINISH_RUN_TIMING ( .TRUE. )
       CALL WRITE_RUN_TIMING ( SC1 )
       INQUIRE ( UNIT=F06, OPENED=F06_OPEN )

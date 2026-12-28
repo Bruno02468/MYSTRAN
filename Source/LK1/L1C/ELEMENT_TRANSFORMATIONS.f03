@@ -26,6 +26,7 @@
 
    MODULE ELEMENT_TRANSFORMATIONS
 
+      USE ELEMENT_WORKSPACE, ONLY : DEFER_ELEMENT_DIAGNOSTIC
    IMPLICIT NONE
 
    PRIVATE
@@ -94,9 +95,13 @@
 ! **********************************************************************************************************************************
 
       IF ((CTX%TYPE(1:4) == 'ELAS') .OR. (CTX%TYPE == 'USERIN  ')) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          FATAL_ERR = FATAL_ERR + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,1407) SUBR_NAME, ' ELASi, USERIN '
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1407) SUBR_NAME, ' ELASi, USERIN '
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CALL OUTA_HERE ( 'Y' )
       ENDIF
 
@@ -126,9 +131,13 @@
          OPT(6) = 'Y'
          ZE => CTX%KED
       ELSE
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,1402) SUBR_NAME, WHICH
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1402) SUBR_NAME, WHICH
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          FATAL_ERR = FATAL_ERR + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CALL OUTA_HERE ( 'Y' )
       ENDIF
 
@@ -276,6 +285,7 @@ k_cord2:       DO K=1,NCORD
 
       IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR. (CTX%TYPE == 'BUSH    ')) THEN
          CALL ELMOFF ( CTX, OPT, 'N' )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          IF (WHICH == 'KE') THEN                           ! Set the KE which was just calc'd in global coords with offsets to KEG
             DO I=1,CTX%ELDOF

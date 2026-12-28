@@ -26,6 +26,7 @@
 
    MODULE OUTPUT4_FILE_IO
 
+      USE ELEMENT_WORKSPACE, ONLY : DEFER_ELEMENT_DIAGNOSTIC
    USE SPARSE_CRS_ACCESS, ONLY :  SPARSE_MAT_DIAG_ZEROS
    USE SPARSE_FORMAT_CONVERSION, ONLY :  CRS_SYM_TO_CRS_NONSYM, NONSYM_NTERM, SPARSE_CRS_SPARSE_CCS
    USE MATRIX_PARTITIONING, ONLY :  PARTITION_FF, PARTITION_SS, PARTITION_SS_NTERM
@@ -1545,9 +1546,13 @@ do_1: DO                                                   ! Loop over unknown n
          MAT_NUM = MAT_NUM + 1                             ! Read header for a matrix
          READ(UNT,IOSTAT=IOCHK) NCOLS, NROWS, FORM, PREC, MAT_NAME        ;  REC_NUM = REC_NUM + 1
          IF (PREC /= 2) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR          = FATAL_ERR + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,956) PREC, FILNAM
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,956) PREC, FILNAM
             RETURN
          ENDIF
@@ -1579,10 +1584,12 @@ do_1: DO                                                   ! Loop over unknown n
                         IERR2 = IERR2 + 1
                         IERRT = IERRT + IERR2
                         CALL IN4_READ_ERR ( 21 )
+                        IF (CTX%REQUIRES_SERIAL) RETURN
                      ELSE IF (IOCHK < 0) THEN              ! EOR or EOF before finished reading all rows, so set error condition
                         IERR2 = IERR2 + 1
                         IERRT = IERRT + IERR2
                         CALL IN4_READ_ERR ( 22 )
+                        IF (CTX%REQUIRES_SERIAL) RETURN
                      ENDIF
                   ENDDO
                   IF (IERR2 > 0) THEN
@@ -1609,9 +1616,13 @@ do_1: DO                                                   ! Loop over unknown n
 
                ELSE
 
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(ERR,953) ELEM_TYP, ELEM_ID, MAT_NAME, FILNAM, NRI, NCI, NROWS, NCOLS
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(F06,953) ELEM_TYP, ELEM_ID, MAT_NAME, FILNAM, NRI, NCI, NROWS, NCOLS
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   FATAL_ERR          = FATAL_ERR + 1
                   IERRT              = IERRT + IERR1
                   RETURN
@@ -1632,6 +1643,7 @@ do_1: DO                                                   ! Loop over unknown n
             IERR2 = IERR2 + 1
             IERRT = IERRT + IERR2
             CALL IN4_READ_ERR ( 11 )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             EXIT do_1
 
          ELSE IF (IOCHK < 0) THEN                          ! EOR or EOF, so assume no more matrices and exit
@@ -1647,16 +1659,24 @@ do_1: DO                                                   ! Loop over unknown n
       ENDIF
 
       IF (IERR2 > 0) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          FATAL_ERR = FATAL_ERR + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,9999) IERR2, SUBR_NAME, CALLING_SUBR
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,9999) IERR2, SUBR_NAME, CALLING_SUBR
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CALL OUTA_HERE ( 'Y' )
       ENDIF
 
        IF (MAT_FND == 'N') THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          FATAL_ERR = FATAL_ERR + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,950) MAT_NAME_IN, FILNAM, SUBR_NAME, CALLING_SUBR
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,950) MAT_NAME_IN, FILNAM, SUBR_NAME, CALLING_SUBR
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CALL OUTA_HERE ( 'Y' )
        ENDIF
 
@@ -1711,7 +1731,9 @@ do_1: DO                                                   ! Loop over unknown n
          MESSAGE = 'EOR/EOF READING MATRIX TRAILER'
       ENDIF
 
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(ERR,947) MESSAGE, REC_NUM, MAT_NUM, FILNAM, SUBR_NAME
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,947) MESSAGE, REC_NUM, MAT_NUM, FILNAM, SUBR_NAME
 
 ! **********************************************************************************************************************************

@@ -33,7 +33,7 @@
 
       IMPLICIT NONE
       PRIVATE
-      PUBLIC :: ELEMENT_CONTEXT, SERIAL_ELEMENT, INIT_ELEMENT_CONTEXT, ELEMENT_WARNING, ELEMENT_WARNING_COUNT
+      PUBLIC :: ELEMENT_CONTEXT, SERIAL_ELEMENT, INIT_ELEMENT_CONTEXT, ELEMENT_WARNING, ELEMENT_WARNING_COUNT, DEFER_ELEMENT_DIAGNOSTIC
 
       TYPE ELEMENT_CONTEXT
 ! Private contexts are allocated by INIT_ELEMENT_CONTEXT. A serial-only operation requests
@@ -355,7 +355,7 @@
 ! Allocate a fresh, independent context after the serial single-element arrays have been allocated.
 ! No element values are copied. MATRIX_ONLY avoids LSUB-sized load workspaces in eigenvalue runs.
 ! On allocation failure, IERR is nonzero; allocatable components are released with the context.
-      SUBROUTINE INIT_ELEMENT_CONTEXT ( CTX, MATRIX_ONLY, IERR )
+      RECURSIVE SUBROUTINE INIT_ELEMENT_CONTEXT ( CTX, MATRIX_ONLY, IERR )
       TYPE(ELEMENT_CONTEXT), INTENT(OUT) :: CTX
       LOGICAL, INTENT(IN) :: MATRIX_ONLY
       INTEGER(LONG), INTENT(OUT) :: IERR
@@ -560,8 +560,14 @@
       ENDIF
       END SUBROUTINE INIT_ELEMENT_CONTEXT
 
-! Keep warning counts independent in a worker. The assembly driver must add WARNING_COUNT
-! to WARN_ERR after joining the workers. Existing serial reporting keeps its original count.
+! A worker must not emit diagnostic output or change global error counts. The caller
+! unwinds to the assembly driver, which replays this element serially.
+      RECURSIVE LOGICAL FUNCTION DEFER_ELEMENT_DIAGNOSTIC ( CTX )
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
+      DEFER_ELEMENT_DIAGNOSTIC = CTX%PRIVATE_WORKSPACE
+      IF (DEFER_ELEMENT_DIAGNOSTIC) CTX%REQUIRES_SERIAL = .TRUE.
+      END FUNCTION DEFER_ELEMENT_DIAGNOSTIC
+
       RECURSIVE SUBROUTINE ELEMENT_WARNING ( CTX )
       TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
       IF (CTX%PRIVATE_WORKSPACE) THEN

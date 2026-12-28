@@ -26,6 +26,7 @@
 
    MODULE MITC4_MOD
 
+      USE ELEMENT_WORKSPACE, ONLY : DEFER_ELEMENT_DIAGNOSTIC
    USE MITC_KERNELS, ONLY :  MITC4_CARTESIAN_LOCAL_BASIS, MITC_CONTRAVARIANT_BASIS, MITC_COVARIANT_BASIS, MITC_COVARIANT_STRAIN_DIRECT_INTERPOLATION, MITC_DETJ, MITC_ELASTICITY, MITC_INITIALIZE, MITC_SHAPE_FUNCTIONS, MITC_TRANSFORM_B, MITC_TRANSFORM_CONTRAVARIANT_TO_LOCAL
 
    IMPLICIT NONE
@@ -205,6 +206,7 @@
 ! Initialize
       CTX%PHI_SQ  = ONE                                        ! Not used for this element
       CALL MITC_INITIALIZE (CTX)
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
 
 
@@ -221,7 +223,9 @@
          DENSITY = CTX%MASS_PER_UNIT_AREA / CTX%EPROP(1)
 
          CALL ORDER_GAUSS ( CTX, IORD_IJ, SS_IJ, HH_IJ )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          CALL ORDER_GAUSS ( CTX, IORD_K, SS_K, HH_K )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
                                                            ! Make mass matrix with 1 DOF per node
          DO I=1,IORD_IJ
@@ -232,8 +236,10 @@
                   T = SS_K(K)
 
                   CALL MITC_SHAPE_FUNCTIONS(CTX, R, S, PSH, DPSHG)
+                  IF (CTX%REQUIRES_SERIAL) RETURN
 
                   DETJ = MITC_DETJ ( CTX, R, S, T )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                   INTFAC = DETJ*HH_IJ(I)*HH_IJ(J)*HH_K(K)  ! det(J) * Gauss point weight
 
                   DO L=1,CTX%ELGP
@@ -247,6 +253,7 @@
          ENDDO
 
          CALL EXPAND_MASS_DOFS( CTX, M_1DOF )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
 
       ENDIF
@@ -295,6 +302,7 @@
          UNIT_PTE_G(:) = ZERO
 
          CALL ORDER_GAUSS ( CTX, IORD_IJ, SS_IJ, HH_IJ )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          DO I=1,IORD_IJ
             DO J=1,IORD_IJ
@@ -302,10 +310,12 @@
                S = SS_IJ(J)
 
                CALL MITC4_BMBS( CTX, R, S, BMI3, BBI3, BSI2 )
+               IF (CTX%REQUIRES_SERIAL) RETURN
 
                                                            ! Mid-surface area Jacobian (same construction used
                                                            ! for OPT(4) and the pressure load below).
                CALL MITC_COVARIANT_BASIS( CTX, R, S, ZERO, G )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL CROSS( G(:,1), G(:,2), DUM4 )
                DETJ = SQRT(DOT_PRODUCT(DUM4, DUM4))
                INTFAC = DETJ*HH_IJ(I)*HH_IJ(J)
@@ -323,6 +333,7 @@
                                                            ! (N = {B_alpha}g and M = {D_alpha}g for a gradient g)
 
                CALL THERM_CURV_AT_RS ( R, S, KAP_TH )
+               IF (CTX%REQUIRES_SERIAL) RETURN
 
                THERM_B_KAP = MATMUL( CTX%SHELL_B, KAP_TH )
                THERM_D_KAP = MATMUL( CTX%SHELL_D, KAP_TH )
@@ -354,6 +365,7 @@
          STR_PT_NUM = 0
 
          CALL ORDER_GAUSS ( CTX, IORD_STRESS_Q4, SS_IJ, HH_IJ )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
                                                            ! Free thermal curvature per unit temperature at each stress point.
                                                            ! ELEM_STRE_STRN_ARRAYS subtracts it from the recovered curvature so
@@ -383,10 +395,12 @@
                                                            ! BE3 has 3 rows, so BE3(1:2,:,k) is not contiguous; go through
                                                            ! BSI2 to avoid an array temporary for the BS argument.
                CALL MITC4_BMBS( CTX, R, S, CTX%BE1(1:3,1:6*CTX%ELGP,STR_PT_NUM), CTX%BE2(1:3,1:6*CTX%ELGP,STR_PT_NUM), BSI2 )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CTX%BE3(1:2,1:6*CTX%ELGP,STR_PT_NUM) = BSI2
 
                IF (STR_PT_NUM <= MSTRPT) THEN
                   CALL THERM_CURV_AT_RS ( R, S, CTX%THERM_KAPPA(1:3,STR_PT_NUM) )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                ENDIF
 
          ENDDO
@@ -425,6 +439,7 @@
          CTX%KE(1:6*CTX%ELGP,1:6*CTX%ELGP) = ZERO
 
          CALL ORDER_GAUSS ( CTX, IORD_IJ, SS_IJ, HH_IJ )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          DO I=1,IORD_IJ
             DO J=1,IORD_IJ
@@ -432,10 +447,12 @@
                S = SS_IJ(J)
 
                CALL MITC4_BMBS( CTX, R, S, BMI3, BBI3, BSI2 )
+               IF (CTX%REQUIRES_SERIAL) RETURN
 
                                                            ! Mid-surface area Jacobian, same construction as used
                                                            ! for the pressure load below: dA = |g_r x g_s| dR dS.
                CALL MITC_COVARIANT_BASIS( CTX, R, S, ZERO, G )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL CROSS( G(:,1), G(:,2), DUM4 )
                DETJ = SQRT(DOT_PRODUCT(DUM4, DUM4))
                INTFAC = DETJ*HH_IJ(I)*HH_IJ(J)
@@ -486,6 +503,7 @@
          CTX%PPE(1:6*CTX%ELGP,1:NSUB) = ZERO
 
          CALL ORDER_GAUSS ( CTX, IORD_IJ, SS_IJ, HH_IJ )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          DO I=1,IORD_IJ
             DO J=1,IORD_IJ
@@ -493,10 +511,12 @@
                S = SS_IJ(J)
 
                CALL MITC_SHAPE_FUNCTIONS(CTX, R, S, PSH, DPSHG)
+               IF (CTX%REQUIRES_SERIAL) RETURN
                                                            ! Normalized normal vector at R,S
                                                            ! This is the interpolated director vector
                                                            ! and follows SNORM if specified.
                CALL MITC_COVARIANT_BASIS( CTX, R, S, ZERO, G )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                NORMAL(:) = G(:,3) / SQRT(DOT_PRODUCT(G(:,3), G(:,3)))
 
                CALL CROSS(G(:,1),G(:,2),DUM4)
@@ -531,6 +551,7 @@
          FORCExy(:) = 0
 
          CALL GET_ELEM_NUM_PLIES ( CTX, INT_ELEM_ID )           ! Get NUM_PLIES
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          DO JPLY=1,CTX%NUM_PLIES
                                                            ! Get UEL, EM, TPLY for this ply.
@@ -539,6 +560,7 @@
 
                CTX%TPLY = CTX%EPROP(1)                             ! Element thickness
                CALL ELMDIS ( CTX )
+               IF (CTX%REQUIRES_SERIAL) RETURN
 
             ELSE
 
@@ -547,7 +569,9 @@
                ! exactly, so it is also correct for nonsymmetric layups.
                CTX%PLY_NUM = JPLY                              ! Used by SHELL_ABD_MATRICES
                CALL SHELL_ABD_MATRICES ( CTX, INT_ELEM_ID, 'N' )! Get EM, ZPLY, TPLY, ALPVEC for this ply
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL ELMDIS ( CTX )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL ELMDIS_PLY ( CTX )                             ! Adjust UEL using ZPLY
 
             ENDIF
@@ -559,6 +583,7 @@
 
                                                            ! Stress at this Gauss point using UEL, BE1, EM, ALPVEC, DT
                   CALL ELEM_STRE_STRN_ARRAYS ( CTX, GAUSS_PT+1 )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
 
                   FORCEx(GAUSS_PT)  = FORCEx(GAUSS_PT)  + CTX%TPLY*CTX%STRESS(1)
                   FORCEy(GAUSS_PT)  = FORCEy(GAUSS_PT)  + CTX%TPLY*CTX%STRESS(2)
@@ -575,6 +600,7 @@
                                                            ! It would be better to obtain force directly in cartesian local
                                                            ! coordinates instead.
          CALL ORDER_GAUSS ( CTX, IORD_STRESS_Q4, SSS, HHH )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          DO GAUSS_PT = 1,4
                                                            ! 3x3 force tensor
@@ -592,6 +618,7 @@
             END SELECT
 
             CLB = MITC4_CARTESIAN_LOCAL_BASIS( CTX, R, S, ZERO )
+            IF (CTX%REQUIRES_SERIAL) RETURN
 
             CALL MATMULT_FFF (DUM14, CLB, 3, 3, 3, DUM33 )
             CALL MATMULT_FFF_T (CLB, DUM33, 3, 3, 3, DUM14 )
@@ -648,7 +675,9 @@
 
                                                            ! 2D inverse Jacobian
                CALL MITC_COVARIANT_BASIS ( CTX, R, S, ZERO, G )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CLB = MITC4_CARTESIAN_LOCAL_BASIS( CTX, R, S, ZERO )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                DUM14 = MATMUL(TRANSPOSE(G), CLB)
                JAC2x2(1:2,1:2) = DUM14(1:2,1:2)
                DETJ = JAC2x2(1,1)*JAC2x2(2,2) - JAC2x2(1,2)*JAC2x2(2,1)
@@ -657,6 +686,7 @@
                JACI(2,1) = -JAC2x2(2,1)/DETJ
                JACI(2,2) =  JAC2x2(1,1)/DETJ
                CALL MITC_SHAPE_FUNCTIONS ( CTX, R, S, PSH, DPSHG )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                                                            ! Shape function derivatives at this Gauss point.
                CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 4, DPSHX )
 
@@ -778,8 +808,11 @@
       EPS_TEN(2,1) = HALF*EPS_TH(3)
 
       CALL MITC_COVARIANT_BASIS( CTX, RR, SS,  ZERO, GMID )
+      IF (CTX%REQUIRES_SERIAL) RETURN
       CALL MITC_COVARIANT_BASIS( CTX, RR, SS,  +ONE, GTOP )
+      IF (CTX%REQUIRES_SERIAL) RETURN
       CALL MITC_COVARIANT_BASIS( CTX, RR, SS,  -ONE, GBOT )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
       DO IA=1,2
          DIRW(:,IA) = GTOP(:,IA) - GBOT(:,IA)
@@ -800,6 +833,7 @@
          SIDE = ONE
          IF (ID == 2) SIDE = -ONE
          CALL MITC_COVARIANT_BASIS( CTX, RR, SS, SIDE, GSIDE )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          CALL MITC_CONTRAVARIANT_BASIS( GSIDE, GCON )
          DO IA=1,3
             DO IB=1,3
@@ -929,10 +963,15 @@
          ! 3     B     4
          !
          CALL MITC4_COVARIANT_STRAIN_DIRECT_INTERPOLATION( CTX, ZERO,  ONE , T, X_R, X_S, X_D, .TRUE., .FALSE., 1, 1, BM_A )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          CALL MITC4_COVARIANT_STRAIN_DIRECT_INTERPOLATION( CTX, ZERO, -ONE , T, X_R, X_S, X_D, .TRUE., .FALSE., 1, 1, BM_B )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          CALL MITC4_COVARIANT_STRAIN_DIRECT_INTERPOLATION( CTX, ONE ,  ZERO, T, X_R, X_S, X_D, .TRUE., .FALSE., 2, 2, BM_C )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          CALL MITC4_COVARIANT_STRAIN_DIRECT_INTERPOLATION(CTX, -ONE ,  ZERO, T, X_R, X_S, X_D, .TRUE., .FALSE., 2, 2, BM_D )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          CALL MITC4_COVARIANT_STRAIN_DIRECT_INTERPOLATION( CTX, ZERO,  ZERO, T, X_R, X_S, X_D, .TRUE., .FALSE., 4, 4, BM_E )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
                                                            ! Dual basis vectors m^r and m^s to the characteristic
                                                            ! geometry vectors x_r and x_s. From eqn (11) in ref [1].
@@ -1003,6 +1042,7 @@
       IF(BENDING) THEN
                                                           ! Bending: direct interpolation of covariant strains
          CALL MITC4_COVARIANT_STRAIN_DIRECT_INTERPOLATION( CTX, R, S, T, X_R, X_S, X_D, .FALSE., .TRUE., 1, 4, BB )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          B(1:4,:) = B(1:4,:) + BB(1:4,:)
       ENDIF
 
@@ -1029,9 +1069,13 @@
          !
 
          CALL MITC_COVARIANT_STRAIN_DIRECT_INTERPOLATION( CTX, ZERO, ONE,  ZERO, 5, 6, BS_A )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          CALL MITC_COVARIANT_STRAIN_DIRECT_INTERPOLATION(CTX, -ONE,  ZERO, ZERO, 5, 6, BS_B )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          CALL MITC_COVARIANT_STRAIN_DIRECT_INTERPOLATION( CTX, ZERO,-ONE,  ZERO, 5, 6, BS_C )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          CALL MITC_COVARIANT_STRAIN_DIRECT_INTERPOLATION( CTX, ONE,  ZERO, ZERO, 5, 6, BS_D )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          DO COL=1,6*CTX%ELGP
            !e_st
@@ -1046,6 +1090,7 @@
 ! Transform covariant strain components from the contravariant basis to the cartesian local basis.
 
       CALL MITC_TRANSFORM_CONTRAVARIANT_TO_LOCAL( CTX, R, S, T, B )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
 
       ! Double shear terms because it's now treated as vectors instead of tensors.
@@ -1144,7 +1189,9 @@ RECURSIVE SUBROUTINE MITC4_BMBS ( CTX, R, S, BM, BB, BS )
 ! Pure midsurface membrane operator.
 
   CALL MITC4_B( CTX, R, S, ZERO, .TRUE., .FALSE., .FALSE., BMEM )
+  IF (CTX%REQUIRES_SERIAL) RETURN
   CALL TO_ELEMENT_BASIS( ZERO, BMEM )
+  IF (CTX%REQUIRES_SERIAL) RETURN
 
   BM(1,:) = BMEM(1,:)  ! xx
   BM(2,:) = BMEM(2,:)  ! yy
@@ -1156,10 +1203,14 @@ RECURSIVE SUBROUTINE MITC4_BMBS ( CTX, R, S, BM, BB, BS )
 ! The difference removes even-in-T bending terms.
 
   CALL MITC4_B( CTX, R, S, -ONE, .FALSE., .TRUE., .FALSE., BBOT )
+  IF (CTX%REQUIRES_SERIAL) RETURN
   CALL TO_ELEMENT_BASIS( -ONE, BBOT )
+  IF (CTX%REQUIRES_SERIAL) RETURN
 
   CALL MITC4_B( CTX, R, S, +ONE, .FALSE., .TRUE., .FALSE., BTOP )
+  IF (CTX%REQUIRES_SERIAL) RETURN
   CALL TO_ELEMENT_BASIS( +ONE, BTOP )
+  IF (CTX%REQUIRES_SERIAL) RETURN
 
   BB(1,:) = (BTOP(1,:) - BBOT(1,:)) / CTX%EPROP(1)  ! kxx-ish
   BB(2,:) = (BTOP(2,:) - BBOT(2,:)) / CTX%EPROP(1)  ! kyy-ish
@@ -1171,7 +1222,9 @@ RECURSIVE SUBROUTINE MITC4_BMBS ( CTX, R, S, BM, BB, BS )
 ! Keep row order as zx, yz to match SHELL_T convention used by MITC4.f03.
 
   CALL MITC4_B( CTX, R, S, ZERO, .FALSE., .FALSE., .TRUE., BSHR )
+  IF (CTX%REQUIRES_SERIAL) RETURN
   CALL TO_ELEMENT_BASIS( ZERO, BSHR )
+  IF (CTX%REQUIRES_SERIAL) RETURN
 
   BS(1,:) = BSHR(6,:)  ! zx
   BS(2,:) = BSHR(5,:)  ! yz
@@ -1236,6 +1289,7 @@ CONTAINS
   REAL(DOUBLE)                :: TRANSFORM(3,3)    ! Cartesian local basis vectors, in element coordinates
 
   TRANSFORM = MITC4_CARTESIAN_LOCAL_BASIS( CTX, R, S, T )
+  IF (CTX%REQUIRES_SERIAL) RETURN
 
   B(4:6,:) = B(4:6,:) / 2                          ! Remove the engineering shear factor of 2 to rotate as a tensor
   CALL MITC_TRANSFORM_B( CTX, TRANSFORM, B )
@@ -1308,6 +1362,7 @@ END SUBROUTINE MITC4_BMBS
 
                                                            ! Shape function derivatives at R,S
       CALL MITC_SHAPE_FUNCTIONS(CTX, R, S, PSH, DPSHG)
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
                                                            ! Initialize B
       B(ROW_FROM:ROW_TO,:) = ZERO
@@ -1353,7 +1408,9 @@ END SUBROUTINE MITC4_BMBS
             CASE (4); I=1; J=2                             ! In-layer shear strain
             CASE DEFAULT
                I=0; J=0
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                FATAL_ERR = FATAL_ERR + 1
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                CALL OUTA_HERE ( 'Y' )
          END SELECT
 

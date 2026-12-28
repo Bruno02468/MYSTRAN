@@ -26,6 +26,7 @@
 
    MODULE ELEMENT_DIAGNOSTICS
 
+      USE ELEMENT_WORKSPACE, ONLY : DEFER_ELEMENT_DIAGNOSTIC
    IMPLICIT NONE
 
    PRIVATE
@@ -90,10 +91,15 @@
 ! Make sure we are not here for an element that does not support offsets
 
       IF (CTX%CAN_ELEM_TYPE_OFFSET /= 'Y') THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,1955) SUBR_NAME, CTX%TYPE, CTX%EID
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1955) SUBR_NAME, CTX%TYPE, CTX%EID
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          FATAL_ERR = FATAL_ERR + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CALL OUTA_HERE ( 'Y' )
       ENDIF
 
@@ -211,6 +217,7 @@
                NCOL = NTSUB
                METH = 2
                CALL MULT_OFFSET ( PDUM1, DXI, DYI, DZI, NCOL, METH, PDUM2 )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                DO J=1,3
                   DO K=1,NTSUB
                      CTX%PTE(II+J+3,K) = CTX%PTE(II+J+3,K) + PDUM2(J,K)
@@ -238,6 +245,7 @@
                      NCOL = 3                              ! Modify upper right 3x3 partition of ME
                      METH = 1
                      CALL MULT_OFFSET ( DUM11, DXJ, DYJ, DZJ, NCOL, METH, DUM3 )
+                     IF (CTX%REQUIRES_SERIAL) RETURN
                      DO K=1,3
                         DO L=1,3
                            CTX%ME(II+K,JJ+L+3) = DUM12(K,L) + DUM3(K,L)
@@ -247,6 +255,7 @@
                      NCOL = 3                              ! Modify lower left 3x3 partition of ME
                      METH = 2
                      CALL MULT_OFFSET ( DUM11, DXI, DYI, DZI, NCOL, METH, DUM3 )
+                     IF (CTX%REQUIRES_SERIAL) RETURN
                      DO K=1,3
                         DO L=1,3
                            CTX%ME(II+K+3,JJ+L) = DUM21(K,L) + DUM3(K,L)
@@ -256,6 +265,7 @@
                      NCOL = 3                              ! Modify lower right 3x3 partition of ME
                      METH = 1
                      CALL MULT_OFFSET ( DUM21, DXJ, DYJ, DZJ, NCOL, METH, DUM3 )
+                     IF (CTX%REQUIRES_SERIAL) RETURN
                      DO K=1,3
                         DO L=1,3
                            CTX%ME(II+K+3,JJ+L+3) = DUM22(K,L) + DUM3(K,L)
@@ -265,6 +275,7 @@
                      NCOL = 3
                      METH = 2
                      CALL MULT_OFFSET ( DUM12, DXI, DYI, DZI, NCOL, METH, DUM3 )
+                     IF (CTX%REQUIRES_SERIAL) RETURN
                      DO K=1,3
                         DO L=1,3
                            CTX%ME(II+K+3,JJ+L+3) = CTX%ME(II+K+3,JJ+L+3) +DUM3(K,L)
@@ -274,9 +285,11 @@
                      NCOL = 3
                      METH = 1
                      CALL MULT_OFFSET ( DUM11, DXJ, DYJ, DZJ, NCOL, METH, DUM4 )
+                     IF (CTX%REQUIRES_SERIAL) RETURN
                      NCOL = 3
                      METH = 2
                      CALL MULT_OFFSET ( DUM4, DXI, DYI, DZI, NCOL, METH, DUM3 )
+                     IF (CTX%REQUIRES_SERIAL) RETURN
                      DO K=1,3
                         DO L=1,3
                            CTX%ME(II+K+3,JJ+L+3) = CTX%ME(II+K+3,JJ+L+3) +DUM3(K,L)
@@ -314,6 +327,7 @@
                NCOL = 3
                METH = 1
                CALL MULT_OFFSET ( DUM3, DXI, DYI, DZI, NCOL, METH, DUM4 )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                DO L=1,MAX_STRESS_POINTS+1
                   DO J=1,3
                      DO K=1,3
@@ -334,6 +348,7 @@
                NCOL = 3
                METH = 1
                CALL MULT_OFFSET ( DUM3, DXI, DYI, DZI, NCOL, METH, DUM4 )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                DO L=1,MAX_STRESS_POINTS+1
                   DO J=1,3
                      DO K=1,3
@@ -354,6 +369,7 @@
                NCOL = 3
                METH = 1
                CALL MULT_OFFSET ( DUM3, DXI, DYI, DZI, NCOL, METH, DUM4 )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                DO L=1,MAX_STRESS_POINTS+1
                   DO J=1,3
                      DO K=1,3
@@ -386,6 +402,7 @@
                      NCOL = 3                              ! Modify upper right 3x3 partition of KE
                      METH = 1
                      CALL MULT_OFFSET ( DUM11, DXJ, DYJ, DZJ, NCOL, METH, DUM3 )
+                     IF (CTX%REQUIRES_SERIAL) RETURN
                      DO K=1,3
                         DO L=1,3
                            CTX%KE(II+K,JJ+L+3) = DUM12(K,L) + DUM3(K,L)
@@ -395,6 +412,7 @@
                      NCOL = 3                              ! Modify lower left 3x3 partition of KE
                      METH = 2
                      CALL MULT_OFFSET ( DUM11, DXI, DYI, DZI, NCOL, METH, DUM3 )
+                     IF (CTX%REQUIRES_SERIAL) RETURN
                      DO K=1,3
                         DO L=1,3
                            CTX%KE(II+K+3,JJ+L) = DUM21(K,L) + DUM3(K,L)
@@ -404,6 +422,7 @@
                      NCOL = 3                              ! Modify lower right 3x3 partition of KE
                      METH = 1
                      CALL MULT_OFFSET ( DUM21, DXJ, DYJ, DZJ, NCOL, METH, DUM3 )
+                     IF (CTX%REQUIRES_SERIAL) RETURN
                      DO K=1,3
                         DO L=1,3
                            CTX%KE(II+K+3,JJ+L+3) = DUM22(K,L) + DUM3(K,L)
@@ -413,6 +432,7 @@
                      NCOL = 3
                      METH = 2
                      CALL MULT_OFFSET ( DUM12, DXI, DYI, DZI, NCOL, METH, DUM3 )
+                     IF (CTX%REQUIRES_SERIAL) RETURN
                      DO K=1,3
                         DO L=1,3
                            CTX%KE(II+K+3,JJ+L+3) = CTX%KE(II+K+3,JJ+L+3) +DUM3(K,L)
@@ -422,9 +442,11 @@
                      NCOL = 3
                      METH = 1
                      CALL MULT_OFFSET ( DUM11, DXJ, DYJ, DZJ, NCOL, METH, DUM4 )
+                     IF (CTX%REQUIRES_SERIAL) RETURN
                      NCOL = 3
                      METH = 2
                      CALL MULT_OFFSET ( DUM4, DXI, DYI, DZI, NCOL, METH, DUM3 )
+                     IF (CTX%REQUIRES_SERIAL) RETURN
                      DO K=1,3
                         DO L=1,3
                            CTX%KE(II+K+3,JJ+L+3) = CTX%KE(II+K+3,JJ+L+3) +DUM3(K,L)
@@ -458,6 +480,7 @@
                NCOL = NSUB
                METH = 2
                CALL MULT_OFFSET ( PDUM1, DXI, DYI, DZI, NCOL, METH, PDUM2 )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                DO J=1,3
                   DO K=1,NSUB
                      CTX%PPE(II+J+3,K) = CTX%PPE(II+J+3,K) + PDUM2(J,K)
@@ -544,10 +567,14 @@
             B(3,JK) = -A(1,JK)*DY + A(2,JK)*DX
          ENDDO
       ELSE
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR /= 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1917) SUBR_NAME, METH
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1917) SUBR_NAME, METH
          ELSE
             IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
@@ -556,6 +583,7 @@
                CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,2) = METH
             ENDIF
          ENDIF
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CALL OUTA_HERE ( 'Y' )
       ENDIF
 
@@ -643,42 +671,64 @@
 
       IF (DUM_BUG(0) > 0) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1000)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1001) ELDT_BUG_DAT1_BIT, CTX%TYPE, CTX%EID
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
          IF ((CTX%TYPE == 'QDPLT2   ') .OR. (CTX%TYPE == 'QUAD4   ')) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  Bending portion of QUAD4 is based on QUAD4TYP formulation = ',QUAD4TYP
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
          ENDIF
 
          IF (CTX%TYPE == 'TRIA3   ') THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  TRIA3 is based on TRIA3TYP formulation = ',TRIA3TYP
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
          ENDIF
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  Internal element number,       INT_ELEM_ID  = ' ,INT_ELEM_ID
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  Number of grids elem is connected to, ELGP  = ' ,CTX%ELGP
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  Number of DOFs  elem is connected to, ELDOF = ' ,CTX%ELDOF
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  Actual & Internal G.P.s and basic coordinates (AGRID, BGRID, I, XEB)'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  --------------------------------------------------------------------'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '         Grid Number                   Basic System Coordinates'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  Actual  Internal  Element        X              Y              Z'
          DO I=1,CTX%ELGP
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,1004)  CTX%AGRID(I), CTX%BGRID(I),I,(CTX%XEB(I,J),J=1,3)
          ENDDO
          IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR. (CTX%TYPE == 'USER1   ')) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,1113) (CTX%XEB(CTX%ELGP+1,J),J=1,3)
          ENDIF
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
          IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR. (CTX%TYPE == 'USER1   ')) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  Basic coordinate directions of v vector'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  ---------------------------------------'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,3003) (CTX%XEB(CTX%ELGP+1,J),J=1,3)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
          ENDIF
 
@@ -688,37 +738,62 @@
 
 !zzzz    IF (PCOMP_PROPS == 'N') THEN
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,1000)
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,1001) ELDT_BUG_DAT2_BIT, CTX%TYPE, CTX%EID
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  EPROP, Array of element property data'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  -------------------------------------'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,3005) (CTX%EPROP(I),I=1,MEPROP)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  EMAT, Array of element matl data'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  --------------------------------'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '    Col 1         Col 2         Col 3         Col 4'
             DO I=1,MEMATR
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,3004) (CTX%EMAT(I,J),J=1,MEMATC)
             ENDDO
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  ULT_STRE, material stress allowables'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  ------------------------------------'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '    Col 1         Col 2         Col 3         Col 4'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,3024) (CTX%ULT_STRE(1,J),J=1,MEMATC),'   Tension ultimate'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,3024) (CTX%ULT_STRE(2,J),J=1,MEMATC),'   Compr   ultimate'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,3024) (CTX%ULT_STRE(3,J),J=1,MEMATC),'   Shear   ultimate'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  ULT_STRN, material strain allowables'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  ------------------------------------'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '    Col 1         Col 2         Col 3         Col 4'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,3024) (CTX%ULT_STRN(1,J),J=1,MEMATC),'   Tension ultimate'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,3024) (CTX%ULT_STRN(2,J),J=1,MEMATC),'   Compr   ultimate'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,3024) (CTX%ULT_STRN(3,J),J=1,MEMATC),'   Shear   ultimate'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
 
             FOUND = 'N'
@@ -729,26 +804,36 @@
                ENDIF
             ENDDO
             IF (FOUND == 'Y') THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*) '  DOFPIN, Array of element DOFs pinned'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*) '  ------------------------------------'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,2024) (CTX%DOFPIN(I),I=1,CTX%ELDOF)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*)
             ENDIF
 
             IF (CTX%CAN_ELEM_TYPE_OFFSET == 'Y') THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*) '  OFFDIS, Array of element offsets'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*) '  --------------------------------'
                DO I=1,CTX%ELGP
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,3003) (CTX%OFFDIS(I,J),J=1,3)
                ENDDO
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*)
             ENDIF
 
             IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR. (CTX%TYPE == 'ROD     ')) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,5001) CTX%ELEM_LEN_AB
             ENDIF
 
             IF(CTX%TYPE(1:4) == 'ELAS') THEN                   ! For ELAS, write displ comps, at elem grids, that elem connects to
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,4001) (CTX%ELAS_COMP(I), GRID_TYPE(I), CTX%AGRID(I), I=1,2)
             ENDIF
 
@@ -757,65 +842,92 @@
             IF     ((CTX%TYPE == 'ROD     ') .OR. (CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR.                                  &
                     (CTX%TYPE == 'TRMEM   ') .OR. (CTX%TYPE == 'TRPLT1  ') .OR. (CTX%TYPE == 'TRPLT2  ') .OR.                                  &
                     (CTX%TYPE == 'TRIA3K  ') .OR. (CTX%TYPE == 'TRIA3   ')) THEN
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*) '  TE coord transformation matrix from subr ELMGM1'
 
             ELSE IF ((CTX%TYPE == 'QDMEM   ') .OR. (CTX%TYPE == 'QDPLT1  ') .OR. (CTX%TYPE == 'QDPLT2   ') .OR.                                &
                      (CTX%TYPE == 'QUAD4K  ') .OR. (CTX%TYPE == 'QUAD4   ')) THEN
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*) '  TE coord transformation matrix from subr ELMGM2 with QUADAXIS = ',QUADAXIS
 
             ELSE IF ((CTX%TYPE == 'HEXA8   ') .OR. (CTX%TYPE == 'HEXA20  ') .OR.                                                           &
                      (CTX%TYPE == 'PENTA6  ') .OR. (CTX%TYPE == 'PENTA15 ') .OR.                                                           &
                      (CTX%TYPE == 'TETRA4  ') .OR. (CTX%TYPE == 'TETRA10 ')) THEN
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*) '  TE coord transformation matrix from subr ELMGM3'
 
             ENDIF
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  ----------------------------------------------------------------------'
 
             IF ((CTX%TYPE(1:1) == 'Q') .OR. (CTX%TYPE(1:1) == 'H')) THEN
                IF (QUADAXIS == 'SPLITD') THEN
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*) '  (UEL = TE x UEB and local x axis splits angle between 2 diagonals)'
                ELSE
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*) '  (UEL = TE x UEB and local x axis is along side 1-2 of the element)'
                ENDIF
             ELSE
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*) '  (UEL = TE x UEB and local x axis is along side 1-2 of the element)'
             ENDIF
             DO I=1,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,3003) (CTX%TE(I,J),J=1,3)
             ENDDO
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  Actual & Internal G.P.s and local coordinates (AGRID, BGRID, I, XEL)'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  --------------------------------------------------------------------'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '    Grid Number     Element          Local Element System Coords'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  Actual Internal     No.          X              Y              Z'
             DO I=1,CTX%ELGP
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,1004)  CTX%AGRID(I), CTX%BGRID(I),I,(CTX%XEL(I,J),J=1,3)
             ENDDO
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
 
             IF ((CTX%TYPE == 'QDMEM   ') .OR. (CTX%TYPE == 'QDPLT1  ') .OR. (CTX%TYPE == 'QDPLT2   ') .OR.                                     &
                 (CTX%TYPE == 'QUAD4K  ') .OR. (CTX%TYPE == 'QUAD4   ')) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,5002) CTX%HBAR, CTX%MXWARP
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,5003) CONV_RAD_DEG*CTX%QUAD_THETA
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,5004) CONV_RAD_DEG*CTX%QUAD_GAMMA
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,5005) CONV_RAD_DEG*CTX%QUAD_DELTA
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*)
                IF (ABS(CTX%HBAR) > CTX%MXWARP) THEN
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*) '  Matrix BMEAN correction to strain displ matrix used for this elem since HBAR > MXWARP'
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*) '  Rows of BMEAN (transpose of BMEANT):'
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*) '  -----------------------------------'
                   DO J=1,4
                      DO K=1,3
+                        IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                         WRITE(BUG,1005) (CTX%BMEANT(I,3*(J-1)+K),I=1,8)
                      ENDDO
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(BUG,*)
                   ENDDO
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*)
                ENDIF
 
             ENDIF
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,5006) CONV_RAD_DEG*CTX%THETAM               ! Write material orientation axes angle from elem x-axis
 
 ! Write material matrices for all but 1D elements
@@ -825,36 +937,52 @@
                (CTX%TYPE == 'QDMEM   ') .OR. (CTX%TYPE == 'QDPLT1  ') .OR. (CTX%TYPE == 'QDPLT2   ') .OR.                                      &
                (CTX%TYPE == 'QUAD4K  ') .OR. (CTX%TYPE == 'QUAD4   ')) THEN
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*) '  EM material matrix, in local element coordinate system, for membrane stresses'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*) '  -----------------------------------------------------------------------------'
                DO I=1,3
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,3003) (CTX%EM(I,J),J=1,3)
                ENDDO
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*)
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*) '  EB material matrix, in local element coordinate system, for bending stresses'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*) '  ----------------------------------------------------------------------------'
                DO I=1,3
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,3003) (CTX%EB(I,J),J=1,3)
                ENDDO
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*)
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*) '  ET material matrix, in local element coordinate system, for transverse shear stresses'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*) '  -------------------------------------------------------------------------------------'
                DO I=1,2
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,3002) (CTX%ET(I,J),J=1,2)
                ENDDO
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*)
 
             ELSE IF ((CTX%TYPE == 'HEXA8   ') .OR. (CTX%TYPE == 'HEXA20  ') .OR.                                                           &
                      (CTX%TYPE == 'PENTA6  ') .OR. (CTX%TYPE == 'PENTA15 ') .OR.                                                           &
                      (CTX%TYPE == 'TETRA4  ') .OR. (CTX%TYPE == 'TETRA10 ')) THEN
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*) '  ES material matrix, in local element coordinate system, for 3D solid elements'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*) '  -----------------------------------------------------------------------------'
                DO I=1,6
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,3006) (CTX%ES(I,J),J=1,6)
                ENDDO
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*)
 
             ENDIF
@@ -868,8 +996,10 @@
 
       IF (DUM_BUG(2) > 0) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1000)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1001) ELDT_BUG_P_T_BIT, CTX%TYPE, CTX%EID
 
          IF (NTSUB > 0) THEN
@@ -885,53 +1015,78 @@
                ENDIF
             ENDDO
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  DT, Array of element temperature data (one row for each thermal subcase):'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  ------------------------------------------------------------------------'
             DO J=1,NTSUB
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,1006) J, NTSUB
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,3026) (CTX%DT(I,J),I=1,MDT)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*)
             ENDDO
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
 
             DO J=1,NTSUB
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,2001) SCNUM(TCASE2(J))
                IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR. (CTX%TYPE == 'ROD     ')) THEN
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,1007)
                ELSE
                   IF (CTX%CAN_ELEM_TYPE_OFFSET == 'Y') THEN
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(BUG,1003) (CTX%OFFSET(I),I=1,CTX%ELGP)
                   ENDIF
                ENDIF
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,3006) (CTX%PTE(I,J),I=1,CTX%ELDOF)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*)
             ENDDO
          ELSE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  There is no thermal load data'
          ENDIF
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  PRESS, Array of element pressure data (one row for each subcase):'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  ----------------------------------------------------------------'
          DO J=1,NSUB
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,1006) J, NSUB
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,3026) (CTX%PRESS(I,J),I=1,MPRESS)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
          DO J=1,NSUB
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,2003) SCNUM(J)
             IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR. (CTX%TYPE == 'ROD     ')) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,1007)
             ELSE
                IF (CTX%CAN_ELEM_TYPE_OFFSET == 'Y') THEN
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,1003) (CTX%OFFSET(I),I=1,CTX%ELGP)
                ENDIF
             ENDIF
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,3006) (CTX%PPE(I,J),I=1,CTX%ELDOF)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
       ENDIF
@@ -941,22 +1096,31 @@
 
       IF (DUM_BUG(3) > 0) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1000)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1001) ELDT_BUG_ME_BIT, CTX%TYPE, CTX%EID
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  ME element mass matrix in local element coordinate system'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  ---------------------------------------------------------'
          IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR. (CTX%TYPE == 'ROD     ')) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,1007)
          ELSE
             IF (CTX%CAN_ELEM_TYPE_OFFSET == 'Y') THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,1003) (CTX%OFFSET(I),I=1,CTX%ELGP)
             ENDIF
          ENDIF
          DO I=1,CTX%ELDOF
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  Row',I
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,3006) (CTX%ME(I,J),J=1,CTX%ELDOF)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
          ENDDO
 
@@ -967,66 +1131,102 @@
 
       IF (DUM_BUG(4) > 0) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1000)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1001) ELDT_BUG_KE_BIT, CTX%TYPE, CTX%EID
 
          IF (CTX%TYPE(1:5) == 'TRIA3') THEN
             SHELL_T_avg = 0.5*( CTX%SHELL_T(1,1) + CTX%SHELL_T(2,2) )
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  TRIA3 plate element parameters used in calculating transverse shear stiffness'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  -----------------------------------------------------------------------------'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             NAME1 = '      CBMIN3                                             = ' ; WRITE(BUG,5007) NAME1, CBMIN3
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             NAME1 = '      SHELL_T_avg = 0.5*[(SHELL_T(1,1) + SHELL_T(2,2)]   = ' ; WRITE(BUG,5007) NAME1, SHELL_T_avg
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             NAME1 = '      BENSUM                                             = ' ; WRITE(BUG,5007) NAME1, CTX%BENSUM
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             NAME1 = '      SHRSUM                                             = ' ; WRITE(BUG,5007) NAME1, CTX%SHRSUM
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             NAME1 = '      PSI_HAT = BENSUM/SHRSUM                            = ' ; WRITE(BUG,5007) NAME1, CTX%PSI_HAT
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             NAME1 = '      PHI_SQ  = CBMIN3*PSI_HAT/(1 + CBMIN3*PSI_HAT)      = ' ; WRITE(BUG,5007) NAME1, CTX%PHI_SQ
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             NAME1 = '      SHELL_T_avg*PHI_SQ                                 = ' ; WRITE(BUG,5007) NAME1, SHELL_T_avg*CTX%PHI_SQ
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
          ENDIF
 
          IF (CTX%TYPE(1:5) == 'QUAD4') THEN
             SHELL_T_avg = 0.5*( CTX%SHELL_T(1,1) + CTX%SHELL_T(2,2) )
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  QUAD4 plate element parameters used in calculating transverse shear stiffness'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  -----------------------------------------------------------------------------'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             NAME1 = '      CBMIN4                                             = ' ; WRITE(BUG,5007) NAME1, CBMIN4
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             NAME1 = '      SHELL_T_avg = 0.5*[(SHELL_T(1,1) + SHELL_T(2,2)]   = ' ; WRITE(BUG,5007) NAME1, SHELL_T_avg
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             NAME1 = '      BENSUM                                             = ' ; WRITE(BUG,5007) NAME1, CTX%BENSUM
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             NAME1 = '      SHRSUM                                             = ' ; WRITE(BUG,5007) NAME1, CTX%SHRSUM
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             NAME1 = '      PSI_HAT = BENSUM/SHRSUM                            = ' ; WRITE(BUG,5007) NAME1, CTX%PSI_HAT
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             NAME1 = '      PHI_SQ  = CBMIN4*PSI_HAT/(1 + CBMIN4*PSI_HAT)      = ' ; WRITE(BUG,5007) NAME1, CTX%PHI_SQ
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             NAME1 = '      SHELL_T_avg*PHI_SQ                                 = ' ; WRITE(BUG,5007) NAME1, SHELL_T_avg*CTX%PHI_SQ
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
          ENDIF
 
          IF ((SOL_NAME(1:8) == 'BUCKLING') .AND. (LOAD_ISTEP == 2)) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  KED element stiffness matrix in local element coordinate system'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  ---------------------------------------------------------------'
             IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR. (CTX%TYPE == 'ROD     ')) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,1007)
             ELSE
                IF (CTX%CAN_ELEM_TYPE_OFFSET == 'Y') THEN
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,1003) (CTX%OFFSET(I),I=1,CTX%ELGP)
                ENDIF
             ENDIF
             DO I=1,CTX%ELDOF
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*) '  Row',I
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,3006) (CTX%KED(I,J),J=1,CTX%ELDOF)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*)
             ENDDO
          ELSE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  KE element stiffness matrix in local element coordinate system'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  --------------------------------------------------------------'
             IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR. (CTX%TYPE == 'ROD     ')) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,1007)
             ELSE
                IF (CTX%CAN_ELEM_TYPE_OFFSET == 'Y') THEN
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,1003) (CTX%OFFSET(I),I=1,CTX%ELGP)
                ENDIF
             ENDIF
             DO I=1,CTX%ELDOF
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*) '  Row',I
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,3006) (CTX%KE(I,J),J=1,CTX%ELDOF)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*)
             ENDDO
          ENDIF
@@ -1038,10 +1238,12 @@
 
       IF (DUM_BUG(5) > 0) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1000)
 
 !zzzz    IF (PCOMP_PROPS == 'N') THEN
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,1001) ELDT_BUG_SE_BIT, CTX%TYPE, CTX%EID
 
 !xx         IF ((TYPE(1:4) /= 'ELAS') .AND. (TYPE(1:5) /= 'TRIA3') .AND. (TYPE(1:5) /= 'QUAD4') .AND                               &
@@ -1049,10 +1251,13 @@
 
             IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR. (CTX%TYPE == 'ROD     ')) THEN
                IF (CTX%CAN_ELEM_TYPE_OFFSET == 'Y') THEN
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,1003) (CTX%OFFSET(I),I=1,CTX%ELGP)
                ENDIF
             ELSE
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*) '  SEi, STEi matrices do not include the effects of offsets (this is done later in the code)'
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*)
             ENDIF
 
@@ -1063,96 +1268,150 @@
                ENDIF
             ENDDO
             IF (NUM_STRESS_MATS < 0) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                FATAL_ERR = FATAL_ERR + 1
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(ERR,*) ' *ERROR  9991: UNKNOWN ELEMENT TYPE IN ', SUBR_NAME, ': ', CTX%TYPE
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,*) ' *ERROR  9991: UNKNOWN ELEMENT TYPE IN ', SUBR_NAME, ': ', CTX%TYPE
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                CALL OUTA_HERE ( 'Y' )
                RETURN
             ENDIF
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  This element has ',NUM_STRESS_MATS,' stress recovery points. The first is at the center of the element.'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  Subsequent stress recovery points are at the element corners or at a mesh of Gauss points.'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  For the MIN4T QUAD4 element the 2nd-5th recovery points are values at the center of each of the'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  4 non-overlapping TRIA elements making up the QUAD4 and the 1st recovery point matrices are'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  the average of the ones for points 2-5'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
 
             DO K=1,NUM_STRESS_MATS
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*) '  SE1 matrix for stress data recovery point ',k
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*) '  ---------------------------------------------'
                DO I=1,3
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*) '  Row',I
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,3006) (CTX%SE1(I,J,K),J=1,CTX%ELDOF)
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*)
                ENDDO
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*)
             ENDDO
 
             DO K=1,NUM_STRESS_MATS
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*) '  SE2 matrix for stress data recovery point ',k
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*) '  ---------------------------------------------'
                DO I=1,3
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*) '  Row',I
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,3006) (CTX%SE2(I,J,K),J=1,CTX%ELDOF)
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*)
                ENDDO
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*)
             ENDDO
 
             DO K=1,NUM_STRESS_MATS
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*) '  SE3 matrix for stress data recovery point ',k
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*) '  ---------------------------------------------'
                DO I=1,3
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*) '  Row',I
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,3006) (CTX%SE3(I,J,K),J=1,CTX%ELDOF)
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*)
                ENDDO
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,*)
             ENDDO
 
             IF (NTSUB > 0) THEN
 
                DO K=1,NUM_STRESS_MATS
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*) '  STE1 matrix for thermal stress/strain effects for stress data recovery point ',k
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*) '  --------------------------------------------------------------------------------'
                   DO J=1,NTSUB
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(BUG,*) '  Column',J
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(BUG,3003) (CTX%STE1(I,J,K),I=1,3)
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(BUG,*)
                   ENDDO
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*)
                ENDDO
 
                DO K=1,NUM_STRESS_MATS
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*) '  STE2 matrix for thermal stress/strain effects for stress data recovery point ',k
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*) '  --------------------------------------------------------------------------------'
                   DO J=1,NTSUB
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(BUG,*) '  Column',J
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(BUG,3003) (CTX%STE2(I,J,K),I=1,3)
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(BUG,*)
                   ENDDO
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*)
                ENDDO
 
                DO K=1,NUM_STRESS_MATS
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*) '  STE3 matrix for thermal stress/strain effects for stress data recovery point ',k
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*) '  --------------------------------------------------------------------------------'
                   DO J=1,NTSUB
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(BUG,*) '  Column',J
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(BUG,3003) (CTX%STE3(I,J,K),I=1,3)
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(BUG,*)
                   ENDDO
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*)
                ENDDO
 
             ENDIF
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  Factors that convert engineering stresses to enginering forces:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  --------------------------------------------------------------'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,'(A,1ES14.6)') '  Factor for membrane     stresses, FCONV(1) = ', CTX%FCONV(1)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,'(A,1ES14.6)') '  Factor for bending      stresses, FCONV(2) = ', CTX%FCONV(2)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,'(A,1ES14.6)') '  Factor for transv shear stresses, FCONV(3) = ', CTX%FCONV(3)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
 
             IF ((CTX%TYPE(1:4) == 'BUSH' ) .OR. (CTX%TYPE(1:5) == 'TRIA3') .OR. (CTX%TYPE(1:5) == 'QUAD4') .OR. (CTX%TYPE(1:6) == 'USERIN') .OR.   &
@@ -1160,35 +1419,53 @@
                 (CTX%TYPE(1:4) == 'HEXA' ) .OR. (CTX%TYPE(1:5) == 'PENTA') .OR. (CTX%TYPE(1:5) == 'TETRA')) THEN
 
                DO K=1,NUM_STRESS_MATS
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*) '  BE1 matrix for strain data recovery point ',k
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*) '  ---------------------------------------------'
                   DO I=1,3
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(BUG,*) '  Row',I
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(BUG,3006) (CTX%BE1(I,J,K),J=1,CTX%ELDOF)
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(BUG,*)
                   ENDDO
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*)
                ENDDO
 
                DO K=1,NUM_STRESS_MATS
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*) '  BE2 matrix for strain data recovery point ',k
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*) '  ---------------------------------------------'
                   DO I=1,3
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(BUG,*) '  Row',I
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(BUG,3006) (CTX%BE2(I,J,K),J=1,CTX%ELDOF)
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(BUG,*)
                   ENDDO
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*)
                ENDDO
 
                DO K=1,NUM_STRESS_MATS
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*) '  BE3 matrix for strain data recovery point ',k
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*) '  ---------------------------------------------'
                   DO I=1,3
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(BUG,*) '  Row',I
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(BUG,3006) (CTX%BE3(I,J,K),J=1,CTX%ELDOF)
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(BUG,*)
                   ENDDO
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(BUG,*)
                ENDDO
 
@@ -1203,12 +1480,15 @@
 
       IF (DUM_BUG(6) > 0) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1000)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1001) ELDT_BUG_U_P_BIT, CTX%TYPE, CTX%EID
 
 !        IF     (ELFORCEN == 'LOCAL') THEN
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             NAME2 = 'AGRID, UEL displs of ' ; NAME3 = ' local elem ' ; WRITE(BUG,2010) NAME2, NAME3, CASE_NUM
             I2 = 0
             DO I=1,CTX%ELGP
@@ -1218,11 +1498,15 @@
                   I2 = I2 + 1
                   OEL(J) = CTX%UEL(I2)
                ENDDO
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,3007) CTX%AGRID(I), (OEL(J),J=1,6)
             ENDDO
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             NAME2 = 'AGRID, PEL loads at  ' ; NAME3 = ' local elem ' ; WRITE(BUG,2010) NAME2, NAME3, CASE_NUM
             I2 = 0
             DO I=1,CTX%ELGP
@@ -1232,13 +1516,17 @@
                   I2 = I2 + 1
                   OEL(J) = CTX%PEL(I2)
                ENDDO
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,3007) CTX%AGRID(I), (OEL(J),J=1,6)
             ENDDO
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
 
 !        ELSE IF (ELFORCEN == 'BASIC') THEN
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             NAME2 = 'AGRID, UEB displs of ' ; NAME3 = ' basic      ' ; WRITE(BUG,2010) NAME2, NAME3, CASE_NUM
             I2 = 0
             DO I=1,CTX%ELGP
@@ -1248,11 +1536,15 @@
                   I2 = I2 + 1
                   OEL(J) = CTX%UEB(I2)
                ENDDO
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,3007) CTX%AGRID(I), (OEL(J),J=1,6)
             ENDDO
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             NAME2 = 'AGRID, PEB loads at  ' ; NAME3 = ' basic      ' ; WRITE(BUG,2010) NAME2, NAME3, CASE_NUM
             I2 = 0
             DO I=1,CTX%ELGP
@@ -1262,13 +1554,17 @@
                   I2 = I2 + 1
                   OEL(J) = CTX%PEB(I2)
                ENDDO
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,3007) CTX%AGRID(I), (OEL(J),J=1,6)
             ENDDO
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
 
 !        ELSE IF (ELFORCEN == 'GLOBAL') THEN
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             NAME2 = 'AGRID, UEG displs of ' ; NAME3 = ' global     ' ; WRITE(BUG,2010) NAME2, NAME3, CASE_NUM
             I2 = 0
             DO I=1,CTX%ELGP
@@ -1278,11 +1574,15 @@
                   I2 = I2 + 1
                   OEL(J) = CTX%UEG(I2)
                ENDDO
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,3007) CTX%AGRID(I), (OEL(J),J=1,6)
             ENDDO
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
 
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             NAME2 = 'AGRID, PEG loads at  ' ; NAME3 = ' global     ' ; WRITE(BUG,2010) NAME2, NAME3, CASE_NUM
             I2 = 0
             DO I=1,CTX%ELGP
@@ -1292,9 +1592,12 @@
                   I2 = I2 + 1
                   OEL(J) = CTX%PEG(I2)
                ENDDO
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(BUG,3007) CTX%AGRID(I), (OEL(J),J=1,6)
             ENDDO
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
 
 !        ENDIF

@@ -81,6 +81,7 @@
       ELSE                                                 ! Incorrect set designation
          WRITE(ERR,1327) SUBR_NAME,CHAR_SET
          WRITE(F06,1327) SUBR_NAME,CHAR_SET
+         !$OMP ATOMIC UPDATE
          FATAL_ERR = FATAL_ERR + 1
          CALL OUTA_HERE ( 'Y' )                            ! Coding error, so quit
       ENDIF
@@ -91,6 +92,7 @@
       IF (COL_NUM > MTDOF) THEN
          WRITE(ERR,1328) SUBR_NAME,COL_NUM,MTDOF
          WRITE(F06,1328) SUBR_NAME,COL_NUM,MTDOF
+         !$OMP ATOMIC UPDATE
          FATAL_ERR = FATAL_ERR + 1
          CALL OUTA_HERE ( 'Y' )                            ! Coding error, so quit
       ENDIF

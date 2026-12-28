@@ -26,6 +26,7 @@
 
    MODULE MIN4
 
+      USE ELEMENT_WORKSPACE, ONLY : DEFER_ELEMENT_DIAGNOSTIC
    IMPLICIT NONE
 
    PRIVATE
@@ -160,6 +161,7 @@
       IF (OPT(2) == 'Y') THEN
 
          CALL ORDER_GAUSS ( CTX, IORQ2B, SSS, HHH )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          DO I=1,8
             DUM7(I) = ZERO
@@ -173,9 +175,12 @@
                SSI  = SSS(I)
                SSJ  = SSS(J)
                CALL SHP2DQ ( CTX, I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORQ2B, SSI, SSJ, 'N', PSH, DPSHG )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL JAC2D ( CTX, SSI, SSJ, XSD, YSD, 'N', JAC, JACI, DETJ )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 4, DPSHX )
                CALL BBMIN4 ( CTX, DPSHX, I, J, 'bending strains', 'N', BB )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL MATMULT_FFF_T ( BB, CTX%SHELL_DALP, 3, 8, 1, DUM6 )
                INTFAC = DETJ*HHH(I)*HHH(J)
                DO K=1,8
@@ -200,6 +205,7 @@
          IF (DEBUG(16) == 0) THEN                          ! Generate PPE as work equilavent loads
 
             CALL ORDER_GAUSS ( CTX, IORQ2B, SSS, HHH )
+            IF (CTX%REQUIRES_SERIAL) RETURN
 
             DO I=1,12
                DUM9(I) = ZERO
@@ -213,8 +219,11 @@
                   SSJ = SSS(J)
                   GAUSS_PT = GAUSS_PT + 1
                   CALL SHP2DQ ( CTX, I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORQ2B, SSI, SSJ, 'N', PSH, DPSHG )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                   CALL MIN4SH ( CTX, SSI, SSJ, XSD, YSD, 'N', NXSH, NYSH, DNXSHG, DNYSHG )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                   CALL JAC2D ( CTX, SSI, SSJ, XSD, YSD, 'N', JAC,  JACI, DETJ )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                   DUM8( 1) =  PSH(1)
                   DUM8( 2) = -NXSH(1)
                   DUM8( 3) =  NYSH(1)
@@ -265,6 +274,7 @@
 ! Bending stiffness terms:
 
          CALL ORDER_GAUSS ( CTX, IORQ2B, SSS, HHH )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          DO I=1,8
             DO J=1,8
@@ -281,9 +291,12 @@
                SSJ = SSS(J)
                GAUSS_PT = GAUSS_PT + 1
                CALL SHP2DQ ( CTX, I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORQ2B, SSI, SSJ, 'Y', PSH, DPSHG )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL JAC2D ( CTX, SSI, SSJ, XSD, YSD, 'Y', JAC, JACI, DETJ )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 4, DPSHX )
                CALL BBMIN4 ( CTX, DPSHX, I, J, 'bending strains', 'Y', BB )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL MATMULT_FFF ( CTX%SHELL_D, BB, 3, 3, 8, DUM1 )
                CALL MATMULT_FFF_T ( BB, DUM1, 3, 8, 8, DUM2 )
                INTFAC = DETJ*HHH(I)*HHH(J)
@@ -309,6 +322,7 @@
             IORDXX = -IORQ2T
          ENDIF
          CALL ORDER_GAUSS ( CTX, IORDXX, SSS, HHH )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          DO I=1,12
             DO J=1,12
@@ -325,12 +339,16 @@
                   SSJ = SSS(J)
                   GAUSS_PT = GAUSS_PT + 1
                   CALL SHP2DQ ( CTX, I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORQ2T, SSI, SSJ, 'Y', PSH, DPSHG )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                   CALL MIN4SH ( CTX, SSI, SSJ, XSD, YSD, 'Y', NXSH, NYSH, DNXSHG, DNYSHG )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                   CALL JAC2D ( CTX, SSI, SSJ, XSD, YSD, 'Y', JAC, JACI, DETJ )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                   CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 4, DPSHX )
                   CALL MATMULT_FFF ( JACI, DNXSHG, 2, 2, 4, DNXSHX )
                   CALL MATMULT_FFF ( JACI, DNYSHG, 2, 2, 4, DNYSHX )
                   CALL BSMIN4 ( CTX, PSH, DPSHX, DNXSHX, DNYSHX, I, J, 'transverse shear strains', 'Y', BS )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                   CALL MATMULT_FFF ( CTX%SHELL_T, BS, 2, 2, 12, DUM3 )
                   CALL MATMULT_FFF_T ( BS, DUM3, 2, 12, 12, DUM4 )
                   INTFAC = DETJ*HHH(I)*HHH(J)
@@ -358,13 +376,17 @@
                   SSJ = SSS(J)
                   GAUSS_PT = GAUSS_PT + 1
                   CALL SHP2DQ ( CTX, I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORQ2T, SSI, SSJ, 'Y', PSH, DPSHG )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                   CALL MIN4SH ( CTX, SSI, SSJ, XSD, YSD, 'Y', NXSH, NYSH, DNXSHG, DNYSHG )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                   CALL JAC2D ( CTX, SSI, SSJ, XSD, YSD, 'Y', JAC, JACI, DETJ )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                   SDETJ = SDETJ + DETJ
                   CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 4, DPSHX )
                   CALL MATMULT_FFF ( JACI, DNXSHG, 2, 2, 4, DNXSHX )
                   CALL MATMULT_FFF ( JACI, DNYSHG, 2, 2, 4, DNYSHX )
                   CALL BSMIN4 ( CTX, PSH, DPSHX, DNXSHX, DNYSHX, I, J, 'transverse shear strains', 'Y', DUM3 )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                   DO K=1,2
                      DO L=1,12
                         BS(K,L) = BS(K,L) + DETJ*DUM3(K,L)
@@ -384,6 +406,7 @@
                   SSI = SSS(I)
                   SSJ = SSS(J)
                   CALL JAC2D ( CTX, SSI, SSJ, XSD, YSD, 'N', JAC, JACI, DETJ )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                   CALL MATMULT_FFF ( CTX%SHELL_T, BS, 2, 2, 12, DUM3 )
                   CALL MATMULT_FFF_T ( BS, DUM3, 2, 12, 12, DUM4 )
                   INTFAC = DETJ*HHH(I)*HHH(J)
@@ -402,6 +425,7 @@
 ! Now calculate the finite elem shear factor, PHI_SQ
 
          CALL CALC_PHI_SQ ( CTX, IERROR )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
 ! Return if IERROR > 0
 
@@ -443,9 +467,12 @@
          GAUSS_PT = 1
          IORD_MSG = 'for plate bending strains,                  = '
          CALL SHP2DQ ( CTX, 1, 1, NUM_NODES, SUBR_NAME, IORD_MSG, 1, SSI, SSJ, 'N', PSH, DPSHG )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          CALL JAC2D ( CTX, SSI, SSJ, XSD, YSD, 'N', JAC, JACI, DETJ )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 4, DPSHX )
          CALL BBMIN4 ( CTX, DPSHX, 1, 1, 'bending strains', 'N', BB )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          DO I=1,3                                          ! Bending strain-displ matrix
             DO J=1,8
@@ -476,6 +503,7 @@
 ! Generate BE2, SE2 at Gauss points
 
          CALL ORDER_GAUSS ( CTX, IORQ2B, SSS, HHH )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          GAUSS_PT = 0
          DO I=1,IORD_STRESS_Q4
@@ -485,9 +513,12 @@
                GAUSS_PT = GAUSS_PT + 1
                IORD_MSG = 'for plate bending strains,   IORD_STRESS_Q4 = '
                CALL SHP2DQ ( CTX, I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORD_STRESS_Q4, SSS(I), SSS(J), 'N', PSH, DPSHG )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL JAC2D ( CTX, SSS(I), SSS(J), XSD, YSD, 'N', JAC, JACI, DETJ )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 4, DPSHX )
                CALL BBMIN4 ( CTX, DPSHX, I, J, 'bending strains', 'N', BB )
+               IF (CTX%REQUIRES_SERIAL) RETURN
 
                DO L=1,3
                   DO M=1,8
@@ -510,6 +541,7 @@
 
          IORDXX = 2
          CALL ORDER_GAUSS ( CTX, IORDXX, SSS, HHH )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          GAUSS_PT = 0
          DO I=1,2
@@ -520,12 +552,16 @@
                GAUSS_PT = GAUSS_PT + 1
                IORD_MSG = 'for transverse shear strains,               = '
                CALL SHP2DQ ( CTX, I, J, NUM_NODES, SUBR_NAME, IORD_MSG, 2, SSI, SSJ, 'N', PSH, DPSHG )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL MIN4SH ( CTX, SSI, SSJ, XSD, YSD, 'N', NXSH, NYSH, DNXSHG, DNYSHG )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL JAC2D ( CTX, SSI, SSJ, XSD, YSD, 'N', JAC, JACI, DETJ )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 4, DPSHX )
                CALL MATMULT_FFF ( JACI, DNXSHG, 2, 2, 4, DNXSHX )
                CALL MATMULT_FFF ( JACI, DNYSHG, 2, 2, 4, DNYSHX )
                CALL BSMIN4 ( CTX, PSH, DPSHX, DNXSHX, DNYSHX, I, J, 'transverse shear strains', 'N', BS )
+               IF (CTX%REQUIRES_SERIAL) RETURN
 
                DO K=1,2                                    ! Transverse shear strain-displ terms - avg of 4 Gauss points
                   DO L=1,12
@@ -573,6 +609,7 @@
 
       IF ((CTX%PCOMP_PROPS == 'Y') .AND. (CTX%PCOMP_LAM == 'NON')) THEN
          CALL ORDER_GAUSS ( CTX, IORQ2B, SSS, HHH )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          GAUSS_PT = 0
          IORD_MSG = 'for plate bending strains,           IORQ2B = '
          DO I=1,IORQ2B
@@ -581,9 +618,12 @@
                SSJ = SSS(J)
                GAUSS_PT = GAUSS_PT + 1
                CALL SHP2DQ ( CTX, I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORQ2B, SSI, SSJ, 'N', PSH, DPSHG )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL JAC2D ( CTX, SSI, SSJ, XSD, YSD, 'Y', JAC, JACI, DETJ )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 4, DPSHX )
                CALL BBMIN4 ( CTX, DPSHX, I, J, 'bending strains', 'N', BB )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                DO L=1,3
                   DO M=1,8
                      BIG_BB(L,IDB(M),GAUSS_PT) = BB(L,M)
@@ -753,43 +793,74 @@
          NAME(1) = 'Nodes  1 thru  4:'
          NAME(2) = 'Nodes  5 thru  8:'
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1112)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1104)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1105) NAME(2), N5, N6, N7, N8
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1115)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1105) NAME(2), N5X, N6X, N7X, N8X
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1125)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1105) NAME(2), N5Y, N6Y, N7Y, N8Y
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1204)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1105) NAME(2), (NXSH(I), I=1,4)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1205)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1105) NAME(2), (NYSH(I),I=1,4)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1304)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1105) NAME(1), (DNXSHG(1,J), J=1,4)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1105) NAME(2), (DNXSHG(2,J), J=1,4)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1305)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1105) NAME(1), (DNYSHG(1,J), J=1,4)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1105) NAME(2), (DNYSHG(2,J), J=1,4)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
       ENDIF

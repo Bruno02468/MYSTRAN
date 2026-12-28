@@ -26,6 +26,7 @@
 
    MODULE MITC6_MOD
 
+      USE ELEMENT_WORKSPACE, ONLY : DEFER_ELEMENT_DIAGNOSTIC
 ! MITC6 6-node curved triangular shell element (CTRIA6).
 !
 ! Reference [1]:
@@ -165,6 +166,7 @@
       IF ((CTX%PCOMP_PROPS == 'Y') .AND. (CTX%PLY_NUM > 0)) CTX%EPROP(1) = RPCOMP(CTX%INTL_PID,6)
 
       CALL MITC6_INITIALIZE ( CTX )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
       CALL MITC6_QUADRATURE ( RIP, SIP, WIP )
 
@@ -189,6 +191,7 @@
          ENDDO
 
          CALL EXPAND_MASS_DOFS ( CTX, M_1DOF )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
       ENDIF
 
@@ -241,6 +244,7 @@
          UNIT_PTE_G(:)       = ZERO
          IF (CTX%PCOMP_PROPS == 'Y') THEN
             CALL GET_SHELL_PLY_THERMAL_DATA ( CTX, INT_ELEM_ID, PLY_A, PLY_T, PLY_ALPHA, PLY_Z, PLY_THICKNESS )
+            IF (CTX%REQUIRES_SERIAL) RETURN
          ENDIF
 
          DO I=1,NIP
@@ -392,6 +396,7 @@
          CTX%KED(1:NDOF,1:NDOF) = ZERO
 
          CALL GET_ELEM_NUM_PLIES ( CTX, INT_ELEM_ID )           ! Get NUM_PLIES
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          DO I=1,NIP
             R = RIP(I)
@@ -400,6 +405,7 @@
             IF (CTX%PCOMP_PROPS == 'Y') THEN
                CTX%PLY_NUM = 0
                CALL SHELL_ABD_MATRICES ( CTX, INT_ELEM_ID, 'N' )
+               IF (CTX%REQUIRES_SERIAL) RETURN
             ENDIF
             FULL_THICK = CTX%EPROP(1)
             CALL MITC6_BMBS ( CTX, R, S, BMI3, BBI3, BSI2 )
@@ -416,10 +422,13 @@
                IF (CTX%PCOMP_PROPS == 'N') THEN                ! EM is already set
                   CTX%TPLY = CTX%EPROP(1)
                   CALL ELMDIS ( CTX )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                ELSE
                   CTX%PLY_NUM = JPLY                           ! Used by SHELL_ABD_MATRICES
                   CALL SHELL_ABD_MATRICES ( CTX, INT_ELEM_ID, 'N' )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                   CALL ELMDIS ( CTX )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                ENDIF
                PLY_THICK = CTX%EPROP(1)
                CTX%EPROP(1) = FULL_THICK
@@ -435,8 +444,10 @@
                CTX%EPROP(1) = PLY_THICK
                IF (CTX%PCOMP_PROPS == 'Y') THEN
                   CALL ELEM_STRE_STRN_ARRAYS ( CTX, 1, 'Y', H, CTX%ZPLY, .TRUE. )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                ELSE
                   CALL ELEM_STRE_STRN_ARRAYS ( CTX, 1, 'Y', H )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                ENDIF
                FORCEx  = FORCEx  + CTX%TPLY*CTX%STRESS(1)
                FORCEy  = FORCEy  + CTX%TPLY*CTX%STRESS(2)
@@ -466,6 +477,7 @@
          IF (CTX%PCOMP_PROPS == 'Y') THEN                      ! Restore the whole-laminate matrices
             CTX%PLY_NUM = 0
             CALL SHELL_ABD_MATRICES ( CTX, INT_ELEM_ID, 'N' )
+            IF (CTX%REQUIRES_SERIAL) RETURN
          ENDIF
 
          CTX%BE1(1:3,1:NDOF,1)  = SAVE_BE1
@@ -621,9 +633,13 @@
          CALL MITC6_MIDSURFACE_TANGENTS ( CTX, CTX%GP_RS(1,GP), CTX%GP_RS(2,GP), GMID )
          NORMAL = CROSS3( GMID(:,1), GMID(:,2) )
          IF (DOT_PRODUCT(NORMAL, NORMAL) <= ZERO) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1001) CTX%EID, GP
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1001) CTX%EID, GP
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR = FATAL_ERR + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CALL OUTA_HERE ( 'Y' )
          ENDIF
          NORMAL = NORMAL / DSQRT(DOT_PRODUCT(NORMAL, NORMAL))

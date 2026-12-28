@@ -26,6 +26,7 @@
 
    MODULE LINE_ELEMENTS
 
+      USE ELEMENT_WORKSPACE, ONLY : DEFER_ELEMENT_DIAGNOSTIC
    USE RESULT_COORDINATES, ONLY: ELMDIS
    USE ELEMENT_RECOVERY_SUPPORT, ONLY: CALC_ELEM_NODE_FORCES
 
@@ -122,11 +123,16 @@
 
       ELSE IF (CTX%TYPE == 'BEAM    ') THEN
          CALL BEAM ( CTX )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          RETURN
       ELSE
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          FATAL_ERR = FATAL_ERR + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,*) ' *ERROR  9991: UNSUPPORTED ELEMENT TYPE IN ', SUBR_NAME, ': ', CTX%TYPE
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' *ERROR  9991: UNSUPPORTED ELEMENT TYPE IN ', SUBR_NAME, ': ', CTX%TYPE
          RETURN
       ENDIF
@@ -180,6 +186,7 @@
          IF      (CTX%TYPE == 'ROD     ') THEN
 
             CALL ROD1 ( CTX, OPT, CTX%ELEM_LEN_AB, AREA, JTOR, CTX%ZS(1), E, G, ALPHA, TREF )
+            IF (CTX%REQUIRES_SERIAL) RETURN
 
          ENDIF
 
@@ -190,12 +197,16 @@
          IF (DEBUG(249) == 0) THEN
 
             CALL BAR1 ( CTX, OPT, CTX%ELEM_LEN_AB, AREA, I1, I2, JTOR, CTX%ZS(9), K1, K2, I12, E, G, ALPHA, TREF, NUM_PFLAG_DOFS, TPIN )
+            IF (CTX%REQUIRES_SERIAL) RETURN
 
          ELSE
             IF (I12 == ZERO) THEN
                CALL BART ( CTX, OPT, CTX%ELEM_LEN_AB, AREA, I1, I2, JTOR, CTX%ZS(9), K1, K2, I12, E, G, ALPHA, TREF, NUM_PFLAG_DOFS, TPIN )
+               IF (CTX%REQUIRES_SERIAL) RETURN
             ELSE
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(ERR,1963) CTX%EID
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,1963) CTX%EID
                RETURN
             ENDIF
@@ -311,7 +322,9 @@
       IF (OPT(6) == 'Y') THEN
 
          CALL ELMDIS ( CTX )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          CALL CALC_ELEM_NODE_FORCES ( CTX )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          Fx = -CTX%PEL(1)                                      ! Fx  (axial force for BAR or ROD) - NASTRAN Fx
          KD0 = Fx/L
 
@@ -471,6 +484,7 @@
       BETA = R0*I12
       DEN  = I1*I2 - I12*I12                               !    I1*I2 > I12^2 was checked when PBAR's were read in subr LOADB
       IF (DEBUG(203) > 0) CALL DEBUG_BAR1 ( 1 )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
 ! If I12 > 0 then R1, R2 remain as is. If I12 = 0 then R1, R2 depend on G1 and G2. Quit if R1D or R2D = 0.
 ! If DEBUG(12) = 1, then use R1 and R2 from below even when I12 = 0
@@ -480,9 +494,13 @@
          IF (DABS(G1) >= EPS1) THEN
             R1D = ONE + R1*L/G1
             IF (R1D <= EPS1) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(ERR,1918) CTX%TYPE, CTX%EID
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,1918) CTX%TYPE, CTX%EID
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                FATAL_ERR = FATAL_ERR + 1
                IERROR = IERROR + 1
             ELSE
@@ -492,9 +510,13 @@
          IF (DABS(G2) >= EPS1) THEN
             R2D = ONE + R2*L/G2
             IF (R2D <= EPS1) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(ERR,1918) CTX%TYPE, CTX%EID
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,1918) CTX%TYPE, CTX%EID
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                FATAL_ERR = FATAL_ERR + 1
                IERROR = IERROR + 1
             ELSE
@@ -524,6 +546,7 @@
       C02    = L*L/THREE
       C03    = C02/TWO
       IF (DEBUG(203) > 0) CALL DEBUG_BAR1 ( 2 )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
 ! Generate KE
 
@@ -590,6 +613,7 @@
       ENDDO
       IF (NUM_PFLAG_DOFS /= 0) THEN
          CALL PINFLG_TRANSFORM ( CTX, NUM_PFLAG_DOFS, TPIN )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          CALL APPLY_PINFLG ( TPIN, CTX%KE(1:12,1:12), 12 )
       ENDIF
 
@@ -765,9 +789,11 @@
       IF ((OPT(6) == 'Y') .AND. (LOAD_ISTEP > 1)) THEN
 
          CALL ELMDIS ( CTX )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
                                                            ! Calc BAR forces
          CALL CALC_ELEM_NODE_FORCES ( CTX )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          M1a = -CTX%PEL(6)                                     ! M1a (bending moment, plane 1, end a for BAR) - NASTRAN Maz
          M2a =  CTX%PEL(5)                                     ! M2a (bending moment, plane 2, end a for BAR) - NASTRAN May
          M1b = -CTX%PEL(6) + CTX%PEL(2)*L                          ! M1b (bending moment, plane 1, end b for BAR) - NASTRAN Mbz
@@ -854,10 +880,13 @@
          ENDIF
 
          IF (DEBUG(178) >= 1) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,2001) TRIM(SUBR_NAME), OPT(6), LOAD_ISTEP, CTX%TYPE, CTX%EID
             DO I=1,12
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,2101) (CTX%KED(I,J),J=1,12)
             ENDDO
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,*)
          ENDIF
 
@@ -875,13 +904,17 @@
 
          IF (DEBUG(178) >= 1) THEN
             IF ((OPT(6) == 'Y') .AND. (LOAD_ISTEP > 1)) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,2002) TRIM(SUBR_NAME), OPT(6), LOAD_ISTEP, CTX%TYPE, CTX%EID
             ELSE
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,2003) TRIM(SUBR_NAME), OPT(6), LOAD_ISTEP, CTX%TYPE, CTX%EID
             ENDIF
             DO I=1,12
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,2101) (CTX%KE(I,J),J=1,12)
             ENDDO
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,*)
          ENDIF
 
@@ -923,53 +956,98 @@
 ! **********************************************************************************************************************************
       IF (WHAT == 1) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1997)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,'(A,I8)') 'In subr BAR1 with BAR element ',CTX%EID
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) '-------------------------------------'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'L       = ',L
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'AREA    = ',AREA
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'I1      = ',I1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'I2      = ',I2
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'I12     = ',I12
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'JTOR    = ',JTOR
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'K1      = ',K1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'K2      = ',K2
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'E       = ',E
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'G       = ',G
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'SCOEFF  = ',SCOEFF
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'ALPHA   = ',ALPHA
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'TREF    = ',TREF
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'G1      = ',G1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'G2      = ',G2
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'R0      = ',R0
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1999) 'R1      = ',R1, ' initially (before checking I12, G1)'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1999) 'R2      = ',R2, ' initially (before checking I12, G2)'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'BETA    = ',BETA
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'DEN     = ',DEN
 
       ELSE IF (WHAT == 2) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1999) 'R1      = ',R1, ' finally'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1999) 'R2      = ',R2, ' finally'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'DELTA1  = ',DELTA1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'DELTA2  = ',DELTA2
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'DELTA12 = ',DELTA12
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'RA      = ',RA
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'RG      = ',RG
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'K11     = ',K11
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'K12     = ',K12
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'K21     = ',K21
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'K22     = ',K22
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'K1T     = ',K1T
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'K2T     = ',K2T
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'K3T     = ',K3T
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'K4T     = ',K4T
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'C01     = ',C01
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'C02     = ',C02
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'C03     = ',C03
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1997)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
 
       ENDIF
@@ -1120,6 +1198,7 @@
       CALL BAR_INERTIA_FACTORS ( I1, I2, ZERO, DELTA1, DELTA2, DELTA12, D1I1, D2I2, D12I1, D12I2 )   ! I12 = 0 for BART
 
       IF (DEBUG(203) > 0) CALL DEBUG_BART ( 1 )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
 ! Generate KE
 
@@ -1179,6 +1258,7 @@
       ENDDO
       IF (NUM_PFLAG_DOFS /= 0) THEN
          CALL PINFLG_TRANSFORM ( CTX, NUM_PFLAG_DOFS, TPIN )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          CALL APPLY_PINFLG ( TPIN, CTX%KE(1:12,1:12), 12 )
       ENDIF
 
@@ -1354,9 +1434,11 @@
       IF ((OPT(6) == 'Y') .AND. (LOAD_ISTEP > 1)) THEN
 
          CALL ELMDIS ( CTX )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
                                                            ! Calc BAR forces
          CALL CALC_ELEM_NODE_FORCES ( CTX )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          M1a = -CTX%PEL(6)                                     ! M1a (bending moment, plane 1, end a for BAR) - NASTRAN Maz
          M2a =  CTX%PEL(5)                                     ! M2a (bending moment, plane 2, end a for BAR) - NASTRAN May
          M1b = -CTX%PEL(6) + CTX%PEL(2)*L                          ! M1b (bending moment, plane 1, end b for BAR) - NASTRAN Mbz
@@ -1443,10 +1525,13 @@
          ENDIF
 
          IF (DEBUG(178) >= 1) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,2001) TRIM(SUBR_NAME), OPT(6), LOAD_ISTEP, CTX%TYPE, CTX%EID
             DO I=1,12
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,2101) (CTX%KED(I,J),J=1,12)
             ENDDO
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,*)
          ENDIF
 
@@ -1464,13 +1549,17 @@
 
          IF (DEBUG(178) >= 1) THEN
             IF ((OPT(6) == 'Y') .AND. (LOAD_ISTEP > 1)) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,2002) TRIM(SUBR_NAME), OPT(6), LOAD_ISTEP, CTX%TYPE, CTX%EID
             ELSE
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,2003) TRIM(SUBR_NAME), OPT(6), LOAD_ISTEP, CTX%TYPE, CTX%EID
             ENDIF
             DO I=1,12
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,2101) (CTX%KE(I,J),J=1,12)
             ENDDO
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,*)
          ENDIF
 
@@ -1512,38 +1601,71 @@
 ! **********************************************************************************************************************************
       IF (WHAT == 1) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1997)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,'(A,I8)') 'In subr BART with BAR element ',CTX%EID
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) '-------------------------------------'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'L       = ',L
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'AREA    = ',AREA
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'I1      = ',I1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'I2      = ',I2
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'I12     = ',I12
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'JTOR    = ',JTOR
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'K1      = ',K1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'K2      = ',K2
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'E       = ',E
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'G       = ',G
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'SCOEFF  = ',SCOEFF
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'ALPHA   = ',ALPHA
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'TREF    = ',TREF
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'G1      = ',G1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'G2      = ',G2
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'C1      = ',C1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'C2      = ',C2
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'C3      = ',C3
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'C4      = ',C4
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'C5      = ',C5
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'C6      = ',C6
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'C7      = ',C7
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'C8      = ',C8
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'C9      = ',C9
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'RG      = ',RG
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'DEN     = ',DEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'DELTA1  = ',DELTA1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'DELTA2  = ',DELTA2
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1998) 'DELTA12 = ',DELTA12
 
       ELSE IF (WHAT == 2) THEN
@@ -1580,9 +1702,13 @@
 
 
 ! **********************************************************************************************************************************
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       FATAL_ERR = FATAL_ERR + 1
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(ERR,1)
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,1)
 
 
@@ -1724,9 +1850,13 @@
          PDOF = CTX%DOFPIN(I)
          IF (DABS(CTX%KE(PDOF,PDOF)) <= EPS1) THEN
             IERROR = IERROR + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1921) PDOF, CTX%TYPE, CTX%EID
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1921) PDOF, CTX%TYPE, CTX%EID
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR = FATAL_ERR + 1
          ENDIF
       ENDDO
@@ -1773,9 +1903,13 @@
          ELSE
             PDOF = 0
          ENDIF
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,1937) CTX%TYPE, CTX%EID, PDOF
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1937) CTX%TYPE, CTX%EID, PDOF
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          FATAL_ERR = FATAL_ERR + 1
          RETURN
       ENDIF

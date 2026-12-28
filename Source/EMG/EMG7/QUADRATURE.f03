@@ -26,6 +26,7 @@
 
    MODULE QUADRATURE
 
+      USE ELEMENT_WORKSPACE, ONLY : DEFER_ELEMENT_DIAGNOSTIC
    IMPLICIT NONE
 
    PRIVATE
@@ -111,10 +112,15 @@
 
       ELSE
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+         !$OMP ATOMIC UPDATE
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1931) SUBR_NAME, MAX_ORDER_GAUSS, KORDER
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1931) SUBR_NAME, MAX_ORDER_GAUSS, KORDER
          ELSE
             IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
@@ -123,6 +129,7 @@
                CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,2)   = KORDER
             ENDIF
          ENDIF
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CALL OUTA_HERE ( 'Y' )                            ! Coding error, so quit
 
       ENDIF
@@ -203,6 +210,7 @@
 
          WRITE(ERR,1931) SUBR_NAME, KORDER
          WRITE(F06,1931) SUBR_NAME, KORDER
+         !$OMP ATOMIC UPDATE
          FATAL_ERR = FATAL_ERR + 1
          CALL OUTA_HERE ( 'Y' )                            ! Coding error, so quit
 
@@ -272,6 +280,7 @@
 
          WRITE(ERR,1931) SUBR_NAME, KORDER
          WRITE(F06,1931) SUBR_NAME, KORDER
+         !$OMP ATOMIC UPDATE
          FATAL_ERR = FATAL_ERR + 1
          CALL OUTA_HERE ( 'Y' )                            ! Coding error, so quit
 

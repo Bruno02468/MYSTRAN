@@ -26,6 +26,7 @@
 
    MODULE USER_DEFINED_ELEMENTS
 
+      USE ELEMENT_WORKSPACE, ONLY : DEFER_ELEMENT_DIAGNOSTIC
    USE DOF_LOOKUP_UTILS, ONLY :  TDOF_COL_NUM
 
    IMPLICIT NONE
@@ -61,9 +62,13 @@
 
 
 ! **********************************************************************************************************************************
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(ERR,1934) SUBR_NAME,CTX%TYPE
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,1934) SUBR_NAME,CTX%TYPE
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       FATAL_ERR = FATAL_ERR + 1
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       CALL OUTA_HERE ( 'Y' )
 
 
@@ -246,9 +251,12 @@
 ! the USERIN matrices) to overall model basic system.
 
       CALL GET_TN_TRANSFORM_MAT ( USERIN_CID0_ICID, TN )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
       IF (DEBUG(180) > 0) CALL DEB_USERIN ( 11 )
+      IF (CTX%REQUIRES_SERIAL) RETURN
       IF (DEBUG(180) > 1) CALL DEB_USERIN ( 12 )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
 ! Open the IN4 file containing the mass and stiff matrices for this elem
 
@@ -261,9 +269,13 @@
 
          CALL READ_IN4_FULL_MAT ( CTX, CTX%TYPE, CTX%EID, CTX%USERIN_MASS_MAT_NAME, NRC, NRC, IN4, IN4FIL(CTX%USERIN_IN4_INDEX), IN4_MAT,               &
                                   IERR, SUBR_NAME//' (for USERIN mass matrix)' )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          IF (IERR > 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,9999) SUBR_NAME, IERR
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,9999) SUBR_NAME, IERR
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CALL OUTA_HERE ( 'Y' )
          ENDIF
 
@@ -274,6 +286,7 @@
          ENDDO
 
          IF (DEBUG(180) > 0) CALL DEB_USERIN ( 13 )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
 ! If there is a RB mass matrix on the IN4 file read it as the 6x6 RB mass matrix for the elem. Otherwise calc the 6x6
 ! RB mass matrix from the boundary partition of the mass matrix (NASTRAN matrix MRRGN) and TB6, calc'd above.
@@ -281,6 +294,7 @@
          IF (CTX%USERIN_RBM0_MAT_NAME(1:) /= ' ') THEN
             CALL READ_IN4_FULL_MAT ( CTX, CTX%TYPE, CTX%EID, CTX%USERIN_RBM0_MAT_NAME, 6, 6, IN4, IN4FIL(CTX%USERIN_IN4_INDEX), RBM66,                  &
                                      IERR, SUBR_NAME//' (for USERIN_RBM0 matrix)' )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             DO I=1,6                                       ! Divide by WTMASS (default is 1.0) here to get USERIN elem mass same
                DO J=1,6                                    ! as other elems (i.e, either weight or mass). Before the elem mass is
                   RBM66(I,J) = RBM66(I,J)/WTMASS           ! used anywhere but in subr GPWG, it will be converted back
@@ -288,16 +302,21 @@
             ENDDO
 
             IF (DEBUG(180) > 0) CALL DEB_USERIN ( 14 )
+            IF (CTX%REQUIRES_SERIAL) RETURN
 
             IF (IERR > 0) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(ERR,9999) SUBR_NAME, IERR
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,9999) SUBR_NAME, IERR
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                CALL OUTA_HERE ( 'Y' )
             ENDIF
 
             IF (CTX%USERIN_CID0 /= 0) THEN                     ! If USERIN basic not same as overall model basic, transform RBM66
                CALL TRANSFORM_USERIN_RBM0 ( USERIN_CID0_ICID, TN, RBM66, DX, DY, DZ, R66, T66 )
                IF (DEBUG(180) > 0) CALL DEB_USERIN ( 15 )
+               IF (CTX%REQUIRES_SERIAL) RETURN
             ELSE
                DO I=1,6
                   DO J=1,6
@@ -307,6 +326,7 @@
             ENDIF
 
             IF (DEBUG(180) > 0) CALL DEB_USERIN ( 16 )
+            IF (CTX%REQUIRES_SERIAL) RETURN
 
          ELSE                                              ! No RB mass matrix was input so we have to generate one
             DO I=1,CTX%USERIN_NUM_BDY_DOF                      ! First, partition MRRcb from input MXX mass matrix
@@ -324,6 +344,7 @@
             ENDDO
 
             IF (DEBUG(180) > 0) CALL DEB_USERIN ( 17 )
+            IF (CTX%REQUIRES_SERIAL) RETURN
 
          ENDIF
 
@@ -335,9 +356,13 @@
 
          CALL READ_IN4_FULL_MAT ( CTX, CTX%TYPE, CTX%EID, CTX%USERIN_STIF_MAT_NAME, NRC, NRC, IN4, IN4FIL(CTX%USERIN_IN4_INDEX), IN4_MAT,               &
                                   IERR, SUBR_NAME//' (for USERIN stiffness matrix)' )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          IF (IERR > 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,9999) SUBR_NAME, IERR
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,9999) SUBR_NAME, IERR
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CALL OUTA_HERE ( 'Y' )
          ENDIF
 
@@ -348,6 +373,7 @@
          ENDDO
 
          IF (DEBUG(180) > 0) CALL DEB_USERIN ( 18 )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
       ENDIF
 
@@ -361,9 +387,13 @@
 
          CALL READ_IN4_FULL_MAT ( CTX, CTX%TYPE, CTX%EID, CTX%USERIN_LOAD_MAT_NAME, NRC, NSUB, IN4, IN4FIL(CTX%USERIN_IN4_INDEX), IN4_MAT,              &
                                   IERR, SUBR_NAME//' (for USERIN load matrix)' )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          IF (IERR > 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,9999) SUBR_NAME, IERR
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,9999) SUBR_NAME, IERR
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CALL OUTA_HERE ( 'Y' )
          ENDIF
 
@@ -374,6 +404,7 @@
          ENDDO
 
          IF (DEBUG(180) > 0) CALL DEB_USERIN ( 19 )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          CALL DEALLOCATE_IN4_FILES ( 'IN4_MAT' )
 
@@ -387,6 +418,7 @@
       CALL FILE_CLOSE ( IN4, IN4FIL(CTX%USERIN_IN4_INDEX), 'KEEP' )
 
       IF (DEBUG(180) > 0) CALL DEB_USERIN ( 99 )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
 
 
@@ -437,9 +469,13 @@ j_do12:     DO J=1,NCORD
             ENDIF
          ENDDO j_do12
          IF (CORD_FND == 'N') THEN                         ! Coord sys ID on USERIN elem undefined
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR = FATAL_ERR + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1822) 'COORD SYSTEM ', CTX%USERIN_CID0, CTX%TYPE, CTX%EID
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1822) 'COORD SYSTEM ', CTX%USERIN_CID0, CTX%TYPE, CTX%EID
          ENDIF
       ENDIF
@@ -577,160 +613,251 @@ j_do12:     DO J=1,NCORD
 ! **********************************************************************************************************************************
       IF      (WHAT == 11) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,98720)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,'(49X,A,I8)') 'Data for CUSERIN   element ', CTX%EID
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,'(49X,A   )') '***********************************'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' General data:'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' ------------'
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,98721) CTX%ELGP, CTX%ELDOF, OPT, EPNTK, PUSERIN(CTX%INTL_PID,1), CTX%INTL_PID, CTX%USERIN_IN4_INDEX, CTX%USERIN_NUM_ACT_GRDS,           &
                           CTX%USERIN_NUM_SPOINTS, CTX%USERIN_CID0, NRC, CTX%USERIN_STIF_MAT_NAME, CTX%USERIN_MASS_MAT_NAME, CTX%USERIN_LOAD_MAT_NAME
 
          IF (CTX%USERIN_RBM0_MAT_NAME(1:) /= ' ') THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,98722) CTX%USERIN_RBM0_MAT_NAME
          ELSE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,98723)
          ENDIF
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' GRID''s and SPOINT''s that this element connects to:'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' -------------------------------------------------'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,98731) (CTX%AGRID(I),I=1,CTX%ELGP)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' Matrix TB6: 6 rows from RBGLOBAL_GSET that are for the boundary DOF''s:'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' ---------------------------------------------------------------------'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,98741) (J,J=1,6)
          DO I=1,CTX%USERIN_NUM_BDY_DOF
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,98742) I, (TB6(I,J),J=1,6)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
 
       ELSE IF (WHAT == 12) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' Merging vector IN4_COL_MAP (used to expand cols of INPUTT4 matrices for this element to ELDOF size):'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' ---------------------------------------------------------------------------------------------------'
          DO I=1,NRC
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,98711) I, IN4_COL_MAP(I)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' Matrix TN transforms a vector from coord sys USERIN_CID0 = ',CTX%userin_cid0,' to overall model basic sys:'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' -----------------------------------------------------------------------------------------------------'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,98741) (J,J=1,3)
          DO J=1,3
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,98742) J,(TN(J,K),K=1,3)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
 
       ELSE IF (WHAT == 13) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' Element mass matrix ME in full ELDOF size:'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' -----------------------------------------'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,98741) (j,j=1,CTX%eldof)
          DO I=1,CTX%USERIN_NUM_ACT_GRDS
             DO J=1,6
                K = 6*(I-1) + J
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,98742) K,(CTX%ME(K,L),L=1,6*CTX%USERIN_NUM_ACT_GRDS)
             ENDDO
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,*)
          ENDDO
          DO J=6*CTX%USERIN_NUM_ACT_GRDS+1,CTX%ELDOF
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,98742) J,(CTX%ME(J,K),K=1,CTX%ELDOF)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
 
       ELSE IF (WHAT == 14) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' Rigid body mass matrix read from IN4 file:'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' -----------------------------------------'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,98741) (j,j=1,6)
          DO J=1,6
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,98742) J,(RBM66(J,K),K=1,6)
-            IF (J == 3) WRITE(F06,*)
+            IF (J == 3) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+               WRITE(F06,*)
+            ENDIF
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
 
       ELSE IF (WHAT == 15) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' Matrix R66: Rotates    basic coord sys of USERIN elem to basic sys of overall model:'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' -----------------------------------------------------------------------------------'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,98741) (J,J=1,6)
          DO I=1,6
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,98742) I,(R66(I,J),J=1,6)
-            IF (I == 3) WRITE(F06,*)
+            IF (I == 3) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+               WRITE(F06,*)
+            ENDIF
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,'(a,1es14.6,a)') '  DX = ',dx,' (X offset of USERIN elem basic origin expressed in overall model basic coords)'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,'(a,1es14.6,a)') '  DY = ',dy,' (Y offset of USERIN elem basic origin expressed in overall model basic coords)'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,'(a,1es14.6,a)') '  DZ = ',dz,' (Z offset of USERIN elem basic origin expressed in overall model basic coords)'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' Matrix T66: Translates basic coord sys of USERIN elem to basic sys of overall model:'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' -----------------------------------------------------------------------------------'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,98741) (J,J=1,6)
          DO I=1,6
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,98742) I,(T66(I,J),J=1,6)
-            IF (I == 3) WRITE(F06,*)
+            IF (I == 3) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+               WRITE(F06,*)
+            ENDIF
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
 
       ELSE IF (WHAT == 16) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' USERIN_RBM0: 6x6 RB mass matrix divided by WTMASS (from RB matrix input and transformed):'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' ----------------------------------------------------------------------------------------'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,98741) (j,j=1,6)
          DO J=1,6
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,98742) J,(CTX%USERIN_RBM0(J,K),K=1,6)
-            IF (J == 3) WRITE(F06,*)
+            IF (J == 3) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+               WRITE(F06,*)
+            ENDIF
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
 
       ELSE IF (WHAT == 17) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' USERIN_RBM0: 6x6 RB mass matrix divided by WTMASS (generated internally):'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' ------------------------------------------------------------------------'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,98741) (j,j=1,6)
          DO J=1,6
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,98742) J,(CTX%USERIN_RBM0(J,K),K=1,6)
-            IF (J == 3) WRITE(F06,*)
+            IF (J == 3) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+               WRITE(F06,*)
+            ENDIF
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
 
       ELSE IF (WHAT == 18) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' Element stiffness matrix KE in full ELDOF size:'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' ----------------------------------------------'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,98741) (j,j=1,CTX%eldof)
          DO I=1,CTX%USERIN_NUM_ACT_GRDS
             DO J=1,6
                K = 6*(I-1) + J
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,98742) K,(CTX%KE(K,L),L=1,6*CTX%USERIN_NUM_ACT_GRDS)
             ENDDO
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,*)
          ENDDO
          DO J=6*CTX%USERIN_NUM_ACT_GRDS+1,CTX%ELDOF
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,98742) J,(CTX%KE(J,K),K=1,CTX%ELDOF)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
 
       ELSE IF (WHAT == 19) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' Element load matrix PPE in full ELDOF size:'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' ------------------------------------------'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,98741) (j,j=1,CTX%eldof)
          K = 0
          DO I=1,CTX%USERIN_NUM_ACT_GRDS
             DO J=1,NSUB
                K = K + 1
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,98742) K,(CTX%KE(K,L),L=1,NSUB)
             ENDDO
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,*)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
 
       ELSE IF (WHAT == 99) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,98799)
 
       ENDIF

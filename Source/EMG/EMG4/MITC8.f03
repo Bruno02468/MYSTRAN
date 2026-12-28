@@ -27,6 +27,7 @@
 
    MODULE MITC8_MOD
 
+      USE ELEMENT_WORKSPACE, ONLY : DEFER_ELEMENT_DIAGNOSTIC
 ! CQUAD8 8-node quadrilateral shell element: MITC8 (classical Dvorkin-Bathe assumed strain fields) on generalized mid-surface strains.
 !
 ! Reference [1]:
@@ -175,6 +176,7 @@
       IF ((CTX%PCOMP_PROPS == 'Y') .AND. (CTX%PLY_NUM > 0)) CTX%EPROP(1) = RPCOMP(CTX%INTL_PID,6)
 
       CALL MITC8_INITIALIZE ( CTX )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
       CALL MITC8_TYING_STRAINS ( CTX )
 
@@ -201,6 +203,7 @@
          ENDDO
 
          CALL EXPAND_MASS_DOFS ( CTX, M_1DOF )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
       ENDIF
 
@@ -219,6 +222,7 @@
             S = SIP(I)
 
             CALL MITC8_BMBS ( CTX, R, S, BMI3, BBI3, BSI2 )
+            IF (CTX%REQUIRES_SERIAL) RETURN
 
             CALL MITC8_COVARIANT_BASIS ( CTX, R, S, ZERO, G )
             AREAV  = CROSS3( G(:,1), G(:,2) )
@@ -253,6 +257,7 @@
          UNIT_PTE_G(:)       = ZERO
          IF (CTX%PCOMP_PROPS == 'Y') THEN
             CALL GET_SHELL_PLY_THERMAL_DATA ( CTX, INT_ELEM_ID, PLY_A, PLY_T, PLY_ALPHA, PLY_Z, PLY_THICKNESS )
+            IF (CTX%REQUIRES_SERIAL) RETURN
          ENDIF
 
          DO I=1,NIP
@@ -260,6 +265,7 @@
             S = SIP(I)
 
             CALL MITC8_BMBS ( CTX, R, S, BMI3, BBI3, BSI2 )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             CALL MITC8_SHAPE_FUNCTIONS ( R, S, H, DH )
 
             CALL MITC8_COVARIANT_BASIS ( CTX, R, S, ZERO, G )
@@ -271,6 +277,7 @@
             IF (CTX%PCOMP_PROPS == 'Y') THEN
                DO JPLY=1,CTX%NUM_PLIES
                   CALL MITC8_THERM_STRAIN ( CTX, R, S, EPSM_TH, KAP_TH, GAM_TH, EPS_EQ, PLY_ALPHA(:,JPLY) )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                   Z = PLY_Z(JPLY)
                   Z2 = Z*Z + PLY_THICKNESS(JPLY)**2/12.0D0
                   NA = MATMUL( PLY_A(:,:,JPLY), EPSM_TH )
@@ -286,10 +293,13 @@
             ELSE
                CALL MITC8_THERM_STRAIN ( CTX, R, S, EPSM_TH, KAP_TH, GAM_TH, EPS_EQ,                                      &
                                          (/ CTX%ALPVEC(1,1), CTX%ALPVEC(2,1), CTX%ALPVEC(4,1) /) )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL MITC8_THERM_STRAIN ( CTX, R, S, EPS_B, KAP_B, GAM_AUX, EPS_EQ,                                         &
                                          (/ CTX%ALPVEC(1,2), CTX%ALPVEC(2,2), CTX%ALPVEC(4,2) /) )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL MITC8_THERM_STRAIN ( CTX, R, S, EPS_4, KAP_4, GAM_AUX, EPS_EQ,                                         &
                                          (/ CTX%ALPVEC(1,4), CTX%ALPVEC(2,4), CTX%ALPVEC(4,4) /) )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                NALP = MATMUL( CTX%SHELL_A, EPSM_TH ) + MATMUL( CTX%SHELL_B, KAP_4 )
                MALP = MATMUL( TRANSPOSE(CTX%SHELL_B), EPS_4 ) + MATMUL( CTX%SHELL_D, KAP_B )
                QALP = MATMUL( CTX%SHELL_T, GAM_TH )
@@ -330,19 +340,24 @@
          DO K=1,NSTR
             CALL MITC8_STRESS_POINT_RS ( K, R, S )
             CALL MITC8_BMBS ( CTX, R, S, BMI3, BBI3, BSI2 )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             CTX%BE1(1:3,1:NDOF,K) = BMI3(1:3,1:NDOF)
             CTX%BE2(1:3,1:NDOF,K) = BBI3(1:3,1:NDOF)
             CTX%BE3(1:2,1:NDOF,K) = BSI2(1:2,1:NDOF)
             CALL MITC8_THERM_STRAIN ( CTX, R, S, EPSM_TH, KAP_TH, CTX%THERM_GAM(1:2,K), EPS_EQ,                                     &
                                       (/ CTX%ALPVEC(1,1), CTX%ALPVEC(2,1), CTX%ALPVEC(4,1) /) )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             CTX%THERM_EPSM(1:3,K) = EPSM_TH - EPS_EQ
             CALL MITC8_THERM_STRAIN ( CTX, R, S, EPS_B, CTX%THERM_KAPPA(1:3,K), GAM_AUX, EPS_EQ,                                      &
                                       (/ CTX%ALPVEC(1,2), CTX%ALPVEC(2,2), CTX%ALPVEC(4,2) /) )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             CTX%THERM_EPSM_B(1:3,K) = EPS_B - EPS_EQ
             CALL MITC8_THERM_STRAIN ( CTX, R, S, EPS_4, CTX%THERM_KAPPA_4(1:3,K), GAM_AUX, EPS_EQ,                                    &
                                       (/ CTX%ALPVEC(1,4), CTX%ALPVEC(2,4), CTX%ALPVEC(4,4) /) )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             CTX%THERM_EPSM_4(1:3,K) = EPS_4 - EPS_EQ
             CALL MITC8_LOCAL_BASIS ( CTX, R, S, EL )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             CALL MITC8_OUTPUT_BASIS ( CTX, R, S, EO )
             CTX%SHELL_STR_ANGLE(K) = ATAN2( DOT_PRODUCT( EL(:,3), CROSS3( EL(:,1), EO(:,1) ) ), DOT_PRODUCT( EL(:,1), EO(:,1) ) )
          ENDDO
@@ -412,6 +427,7 @@
          CTX%KED(1:NDOF,1:NDOF) = ZERO
 
          CALL GET_ELEM_NUM_PLIES ( CTX, INT_ELEM_ID )           ! Get NUM_PLIES
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          DO I=1,NIP
             R = RIP(I)
@@ -420,9 +436,11 @@
             IF (CTX%PCOMP_PROPS == 'Y') THEN
                CTX%PLY_NUM = 0
                CALL SHELL_ABD_MATRICES ( CTX, INT_ELEM_ID, 'N' )
+               IF (CTX%REQUIRES_SERIAL) RETURN
             ENDIF
             FULL_THICK = CTX%EPROP(1)
             CALL MITC8_BMBS ( CTX, R, S, BMI3, BBI3, BSI2 )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             CALL MITC8_SHAPE_FUNCTIONS ( R, S, H, DH )
             CTX%BE1(1:3,1:NDOF,1) = BMI3
             CTX%BE2(1:3,1:NDOF,1) = BBI3
@@ -436,27 +454,35 @@
                IF (CTX%PCOMP_PROPS == 'N') THEN                ! EM is already set
                   CTX%TPLY = CTX%EPROP(1)
                   CALL ELMDIS ( CTX )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                ELSE
                   CTX%PLY_NUM = JPLY                           ! Used by SHELL_ABD_MATRICES
                   CALL SHELL_ABD_MATRICES ( CTX, INT_ELEM_ID, 'N' )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                   CALL ELMDIS ( CTX )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                ENDIF
                PLY_THICK = CTX%EPROP(1)
                CTX%EPROP(1) = FULL_THICK
                CALL MITC8_THERM_STRAIN ( CTX, R, S, EPSM_TH, KAP_TH, CTX%THERM_GAM(1:2,1), EPS_EQ,                                   &
                                          (/ CTX%ALPVEC(1,1), CTX%ALPVEC(2,1), CTX%ALPVEC(4,1) /) )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CTX%THERM_EPSM(1:3,1) = EPSM_TH - EPS_EQ
                CALL MITC8_THERM_STRAIN ( CTX, R, S, EPS_B, CTX%THERM_KAPPA(1:3,1), GAM_AUX, EPS_EQ,                                  &
                                          (/ CTX%ALPVEC(1,2), CTX%ALPVEC(2,2), CTX%ALPVEC(4,2) /) )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CTX%THERM_EPSM_B(1:3,1) = EPS_B - EPS_EQ
                CALL MITC8_THERM_STRAIN ( CTX, R, S, EPS_4, CTX%THERM_KAPPA_4(1:3,1), GAM_AUX, EPS_EQ,                                &
                                          (/ CTX%ALPVEC(1,4), CTX%ALPVEC(2,4), CTX%ALPVEC(4,4) /) )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CTX%THERM_EPSM_4(1:3,1) = EPS_4 - EPS_EQ
                CTX%EPROP(1) = PLY_THICK
                IF (CTX%PCOMP_PROPS == 'Y') THEN
                   CALL ELEM_STRE_STRN_ARRAYS ( CTX, 1, 'Y', H, CTX%ZPLY, .TRUE. )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                ELSE
                   CALL ELEM_STRE_STRN_ARRAYS ( CTX, 1, 'Y', H )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                ENDIF
                FORCEx  = FORCEx  + CTX%TPLY*CTX%STRESS(1)
                FORCEy  = FORCEy  + CTX%TPLY*CTX%STRESS(2)
@@ -467,6 +493,7 @@
             DUM11(2,1) = FORCExy ; DUM11(2,2) = FORCEy
 
             CALL MITC8_LOCAL_SHAPE_DERIVS ( CTX, R, S, DPSHX, DETJ )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             INTFAC = DETJ*WIP(I)
 
             KS = MATMUL( TRANSPOSE(DPSHX), MATMUL( DUM11, DPSHX ) ) * INTFAC
@@ -486,6 +513,7 @@
          IF (CTX%PCOMP_PROPS == 'Y') THEN                      ! Restore the whole-laminate matrices
             CTX%PLY_NUM = 0
             CALL SHELL_ABD_MATRICES ( CTX, INT_ELEM_ID, 'N' )
+            IF (CTX%REQUIRES_SERIAL) RETURN
          ENDIF
 
          CTX%BE1(1:3,1:NDOF,1)  = SAVE_BE1
@@ -639,9 +667,13 @@
          CALL MITC8_MIDSURFACE_TANGENTS ( CTX, CTX%GP_RS(1,GP), CTX%GP_RS(2,GP), GMID )
          NORMAL = CROSS3( GMID(:,1), GMID(:,2) )
          IF (DOT_PRODUCT(NORMAL, NORMAL) <= ZERO) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1001) CTX%EID, GP
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1001) CTX%EID, GP
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR = FATAL_ERR + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CALL OUTA_HERE ( 'Y' )
          ENDIF
          NORMAL = NORMAL / DSQRT(DOT_PRODUCT(NORMAL, NORMAL))
@@ -795,9 +827,13 @@
          E1  = CTX%Q8_MCID_X - E3*DOT_PRODUCT(CTX%Q8_MCID_X, E3)
          MAG = DSQRT(DOT_PRODUCT(E1, E1))
          IF (MAG <= 1.0D-6) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1001) CTX%Q8_MCID_CID, CTX%EID, R, S
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1001) CTX%Q8_MCID_CID, CTX%EID, R, S
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR = FATAL_ERR + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CALL OUTA_HERE ( 'Y' )
          ENDIF
          E1 = E1/MAG
@@ -875,6 +911,7 @@
       CALL MITC8_SHAPE_FUNCTIONS ( R, S, H, DH )
       CALL MITC8_MIDSURFACE_TANGENTS ( CTX, R, S, GMID )
       CALL MITC8_LOCAL_BASIS ( CTX, R, S, EL )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
       JAC(1,1) = DOT_PRODUCT(GMID(:,1), EL(:,1))  ;  JAC(1,2) = DOT_PRODUCT(GMID(:,1), EL(:,2))
       JAC(2,1) = DOT_PRODUCT(GMID(:,2), EL(:,1))  ;  JAC(2,2) = DOT_PRODUCT(GMID(:,2), EL(:,2))
@@ -1103,6 +1140,7 @@
       A = ONE/DSQRT(THREE)
       CALL MITC8_TYING_POINTS ( PR, PS )
       CALL MITC8_LOCAL_BASIS ( CTX, R, S, EL )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
       DO K=1,8                                             ! Surface dual vectors at the in-layer tying points
          CALL MITC8_MIDSURFACE_TANGENTS ( CTX, PR(K), PS(K), GM )
@@ -1191,6 +1229,7 @@
       SA = S/A
       CALL MITC8_TYING_POINTS ( PR, PS )
       CALL MITC8_LOCAL_BASIS ( CTX, R, S, EL )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
       BS(:,:) = ZERO
                                                            ! e_rt field
@@ -1308,8 +1347,11 @@
       REAL(DOUBLE), INTENT(OUT)       :: BS(2,NDOF)
 
       CALL MITC8_INLAYER_AS ( CTX, R, S, NDOF, TY_EVM, BM )
+      IF (CTX%REQUIRES_SERIAL) RETURN
       CALL MITC8_INLAYER_AS ( CTX, R, S, NDOF, TY_EVB, BB )
+      IF (CTX%REQUIRES_SERIAL) RETURN
       CALL MITC8_SHEAR_AS   ( CTX, R, S, NDOF, TY_ESH, BS )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
       RETURN
 
@@ -1367,6 +1409,7 @@
 
       DO IP=1,8
          CALL MITC8_LOCAL_BASIS ( CTX, PR(IP), PS(IP), EL )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          E3 = MATMUL( EL(:,1:2), MATMUL( ET2, TRANSPOSE(EL(:,1:2)) ) )
          CALL MITC8_COVARIANT_BASIS ( CTX, PR(IP), PS(IP), ZERO, G0 )
          CALL MITC8_COVARIANT_BASIS ( CTX, PR(IP), PS(IP), ONE , G1 )
@@ -1382,6 +1425,7 @@
 
       DO IP=9,NTP
          CALL MITC8_LOCAL_BASIS ( CTX, PR(IP), PS(IP), EL )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          E3 = MATMUL( EL(:,1:2), MATMUL( ET2, TRANSPOSE(EL(:,1:2)) ) )
          CALL MITC8_COVARIANT_BASIS ( CTX, PR(IP), PS(IP), ZERO, G0 )
          IF (IP <= 14) THEN
@@ -1392,10 +1436,13 @@
       ENDDO
 
       CALL MITC8_INLAYER_AS ( CTX, R, S, 1, EVM, BL )
+      IF (CTX%REQUIRES_SERIAL) RETURN
       EPSM(1:3) = BL(1:3,1)
       CALL MITC8_INLAYER_AS ( CTX, R, S, 1, EVB, BL )
+      IF (CTX%REQUIRES_SERIAL) RETURN
       KAP(1:3)  = BL(1:3,1)
       CALL MITC8_SHEAR_AS ( CTX, R, S, 1, ESH, BS )
+      IF (CTX%REQUIRES_SERIAL) RETURN
       GAM(1:2)  = BS(1:2,1)
 
       RETURN

@@ -26,6 +26,7 @@
 
    MODULE QUAD_MEMBRANE_SHEAR
 
+      USE ELEMENT_WORKSPACE, ONLY : DEFER_ELEMENT_DIAGNOSTIC
    IMPLICIT NONE
 
    PRIVATE
@@ -176,6 +177,7 @@
 ! Generate BM matrices. Dimensions 1 and 2 of BM store a element BM matrix for 1 Gauss point. The 3rd dimension has BM for all other
 ! Gauss points (denoted by GAUSS_PT index)
       CALL ORDER_GAUSS ( CTX, IORD, SSS, HHH )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
       DO I=1,3
          DO J=1,2*CTX%ELGP
@@ -191,9 +193,12 @@
          DO J=1,IORD
             GAUSS_PT = GAUSS_PT + 1
             CALL SHP2DQ ( CTX, I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORD, SSS(I), SSS(J), 'Y', PSH, DPSHG )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             CALL JAC2D ( CTX, SSS(I), SSS(J), XSD, YSD, 'Y', JAC, JACI, DETJ(GAUSS_PT) )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 4, DPSHX )
             CALL BMQMEM ( CTX, DPSHX, I, J, 'direct strains', 'Y', BI )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             DO L=1,3
                DO M=1,2*CTX%ELGP
                   BM(L,M,GAUSS_PT) = BI(L,M)
@@ -221,6 +226,7 @@
 
       IF (OPT(2) == 'Y') THEN
          CALL ORDER_GAUSS ( CTX, IORD, SSS, HHH )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          DO K=1,8
             DUM3(K) = ZERO
@@ -273,9 +279,12 @@
          IORD_MSG = 'for in-plane direct strains                 = '
          GAUSS_PT = 1
          CALL SHP2DQ ( CTX, 1, 1, NUM_NODES, SUBR_NAME, IORD_MSG, 1, ZERO, ZERO, 'N', PSH, DPSHG )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          CALL JAC2D ( CTX, ZERO, ZERO, XSD, YSD, 'N', JAC, JACI, DETJ(GAUSS_PT) )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 4, DPSHX )
          CALL BMQMEM ( CTX, DPSHX, 1, 1, 'all strains', 'N', BI )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          DO I=1,3                                          ! Strain-displ matrix
             DO J=1,8
@@ -313,14 +322,20 @@
 ! First make sure we dimensioned BEi/SEi large enough
 
       IF (IORD_STRESS_Q4*IORD_STRESS_Q4+1 > MAX_STRESS_POINTS) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          FATAL_ERR          = FATAL_ERR + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,1956) SUBR_NAME, CTX%TYPE, CTX%EID, MAX_STRESS_POINTS, IORD_STRESS_Q4+IORD_STRESS_Q4+1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1956) SUBR_NAME, CTX%TYPE, CTX%EID, MAX_STRESS_POINTS, IORD_STRESS_Q4+IORD_STRESS_Q4+1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CALL OUTA_HERE ( 'Y' )
       ENDIF
 
       CALL ORDER_GAUSS ( CTX, IORD_STRESS_Q4, SSS, HHH )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
       GAUSS_PT = 0
       DO I=1,IORD_STRESS_Q4
@@ -330,9 +345,12 @@
             GAUSS_PT = GAUSS_PT + 1
             IORD_MSG = 'for in-plane direct strains, IORD_STRESS_Q4 = '
             CALL SHP2DQ ( CTX, I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORD_STRESS_Q4, SSS(I), SSS(J), 'N', PSH, DPSHG )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             CALL JAC2D ( CTX, SSS(I), SSS(J), XSD, YSD, 'N', JAC, JACI, DETJ(GAUSS_PT) )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 4, DPSHX )
             CALL BMQMEM ( CTX, DPSHX, I, J, 'direct strains', 'N', BI )
+            IF (CTX%REQUIRES_SERIAL) RETURN
 
             DO L=1,3
                DO M=1,2*CTX%ELGP
@@ -362,6 +380,7 @@
          ENDDO
 
          CALL ORDER_GAUSS ( CTX, IORD, SSS, HHH )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          GAUSS_PT = 0
          IORD_MSG = 'for in-plane direct strains        = '
@@ -376,6 +395,7 @@
                CALL MATMULT_FFF ( CTX%SHELL_A, BI, 3, 3, 8, DUM1 )
                CALL MATMULT_FFF_T ( BI, DUM1, 3, 8, 8, DUM2 )
                CALL JAC2D ( CTX, SSS(I), SSS(J), XSD, YSD, 'N', JAC, JACI, DETJ(GAUSS_PT) )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                INTFAC = DETJ(GAUSS_PT)*HHH(I)*HHH(J)
                DO K=1,8
                   DO L=1,8
@@ -403,6 +423,7 @@
 
          IF (DEBUG(18) > 0) THEN
             CALL QMEM1_RB_STRAIN_ENERGY
+            IF (CTX%REQUIRES_SERIAL) RETURN
          ENDIF
 
 ! Set lower triangular portion of KE equal to upper portion
@@ -481,6 +502,7 @@
             ENDDO
 
             CALL ORDER_GAUSS ( CTX, IORD, SSS, HHH )
+            IF (CTX%REQUIRES_SERIAL) RETURN
 
             DO I=1,2
                DO J=1,8
@@ -494,7 +516,9 @@
                DO J=1,IORD
                   GAUSS_PT = GAUSS_PT + 1
                   CALL SHP2DQ ( CTX, I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORD, SSS(I), SSS(J), 'N', PSH, DPSHG )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                   CALL JAC2D ( CTX, SSS(I), SSS(J), XSD, YSD, 'N', JAC,  JACI, DETJ(GAUSS_PT) )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                   INTFAC     =  DETJ(GAUSS_PT)*HHH(I)*HHH(J)
                   NBAR(1,1) = PSH(1)
                   NBAR(1,3) = PSH(2)
@@ -558,6 +582,7 @@
         ENDDO
 
         CALL GET_ELEM_NUM_PLIES ( CTX, INT_ELEM_ID )            ! Get NUM_PLIES
+        IF (CTX%REQUIRES_SERIAL) RETURN
 
         DO JPLY=1,CTX%NUM_PLIES
                                                            ! Get UEL, EM, TPLY for this ply.
@@ -566,21 +591,29 @@
 
             CTX%TPLY = CTX%EPROP(1)                                ! Element thickness
             CALL ELMDIS ( CTX )
+            IF (CTX%REQUIRES_SERIAL) RETURN
 
           ELSE
 
 
             IF (CTX%PCOMP_LAM == 'NON') THEN                   ! Delete this IF block to allow the LAM field set to nonsymmetric.
+              IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
               FATAL_ERR          = FATAL_ERR + 1
+              IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
               CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+              IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
               WRITE(ERR,*) ' *ERROR: Code not written for non-symmetric composite buckling or differential stiffness.'
+              IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
               WRITE(F06,*) ' *ERROR: Code not written for non-symmetric composite buckling or differential stiffness.'
+              IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
               CALL OUTA_HERE ( 'Y' )
             ENDIF
 
             CTX%PLY_NUM = JPLY                                 ! Used by SHELL_ABD_MATRICES
             CALL SHELL_ABD_MATRICES ( CTX, INT_ELEM_ID, 'N' )   ! Get EM, ZPLY, TPLY, ALPVEC for this ply
+            IF (CTX%REQUIRES_SERIAL) RETURN
             CALL ELMDIS ( CTX )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             CALL ELMDIS_PLY ( CTX )                                ! Adjust UEL using ZPLY
 
           ENDIF
@@ -591,6 +624,7 @@
               GAUSS_PT = GAUSS_PT + 1
 
               CALL ELEM_STRE_STRN_ARRAYS ( CTX, GAUSS_PT+1 )    ! Stress at this Gauss point using UEL, BE1, EM, ALPVEC, DT
+              IF (CTX%REQUIRES_SERIAL) RETURN
 
               FORCEx(GAUSS_PT)  = FORCEx(GAUSS_PT)  + CTX%TPLY*CTX%STRESS(1)
               FORCEy(GAUSS_PT)  = FORCEy(GAUSS_PT)  + CTX%TPLY*CTX%STRESS(2)
@@ -630,6 +664,7 @@
         ENDDO
 
         CALL ORDER_GAUSS ( CTX, IORD_STRESS_Q4, SSS, HHH )
+        IF (CTX%REQUIRES_SERIAL) RETURN
 
         GAUSS_PT = 0
         DO I=1,IORD_STRESS_Q4
@@ -716,12 +751,16 @@
       REAL(DOUBLE)                    :: Y4                   ! Distance from node 1 to node 4 in xy direction
 
 ! **********************************************************************************************************************************
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(BUG,1000) CTX%TYPE, CTX%EID
 
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(BUG,1001)
       DO I=1,8
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,2001) (DUM5(I,J),J=1,8)
       ENDDO
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(BUG,*)
 
       DO I=1,12
@@ -801,15 +840,20 @@
       NAME(10) = 'grid 4 x displ'
       NAME(11) = 'grid 4 y displ'
       NAME(12) = 'grid 4 z displ'
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(BUG,1002)
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(BUG,1004)
       DO II=1,4
          DO KK=1,3
             IR = 3*(II - 1) + KK
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,2002) NAME(IR), (D(IR,JJ),JJ=1,6)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
       ENDDO
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(BUG,*)
 
       NAME( 1) = 'node 1 x displ'
@@ -820,21 +864,29 @@
       NAME( 6) = 'node 3 y displ'
       NAME( 7) = 'node 4 x displ'
       NAME( 8) = 'node 4 y displ'
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(BUG,1003)
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(BUG,1004)
       DO II=1,4
          DO KK=1,2
             IR = 2*(II - 1) + KK
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,2003) NAME(IR), (C(IR,JJ),JJ=1,6)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
       ENDDO
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(BUG,*)
 
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(BUG,1005) MAX_ABS, ROW, COL
       DO II=1,6
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,2004) (RB_STRAIN_ENERGY(II,JJ),JJ=1,6)
       ENDDO
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(BUG,*)
 
 ! **********************************************************************************************************************************
@@ -985,6 +1037,7 @@
 ! Gauss points (denoted by GAUSS_PT index)
 
       CALL ORDER_GAUSS ( CTX, IORD, SSS, HHH )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
       DO I=1,3
          DO J=1,2*CTX%ELGP
@@ -1000,9 +1053,12 @@
          DO J=1,IORD
             GAUSS_PT = GAUSS_PT + 1
             CALL SHP2DQ ( CTX, I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORD, SSS(I), SSS(J), 'Y', PSH, DPSHG )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             CALL JAC2D ( CTX, SSS(I), SSS(J), XSD, YSD, 'N', JAC, JACI, DETJ(GAUSS_PT) )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 4, DPSHX )
             CALL BMQMEM ( CTX, DPSHX, I, J, 'direct strains', 'Y', BI )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             DO L=1,3
                DO M=1,2*CTX%ELGP
                   BM(L,M,GAUSS_PT) = BI(L,M)
@@ -1042,9 +1098,12 @@
          GAUSS_PT = 1
          IORD_MSG = 'for in-plane direct strains,                = '
          CALL SHP2DQ ( CTX, 1, 1, NUM_NODES, SUBR_NAME, 'UNITY ', 1, ZERO, ZERO, 'N', PSH, DPSHG )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          CALL JAC2D ( CTX, ZERO, ZERO, XSD, YSD, 'N', JAC, JACI, DETJ(GAUSS_PT) )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 4, DPSHX )
          CALL BMQMEM ( CTX, DPSHX, 1, 1, 'all strains', 'N', BI )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          DO I=1,3                                          ! Strain-displ matrix (only 3rd row, for in-plane shear strains, is /= 0
             DO J=1,8
@@ -1086,6 +1145,7 @@
          ENDDO
 
          CALL ORDER_GAUSS ( CTX, IORD, SSS, HHH )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          GAUSS_PT = 0
          IORD_MSG = 'for in-plane direct strains,  IORD = '
@@ -1100,6 +1160,7 @@
                CALL MATMULT_FFF ( CTX%SHELL_A, BI, 3, 3, 8, DUM1 )
                CALL MATMULT_FFF_T ( BI, DUM1, 3, 8, 8, DUM2 )
                CALL JAC2D ( CTX, SSS(I), SSS(J), XSD, YSD, 'Y', JAC, JACI, DETJ(GAUSS_PT) )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                INTFAC = DETJ(GAUSS_PT)*HHH(I)*HHH(J)
                DO K=1,8
                   DO L=1,8

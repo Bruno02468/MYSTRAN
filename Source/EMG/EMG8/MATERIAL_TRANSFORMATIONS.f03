@@ -27,6 +27,7 @@
 
    MODULE MATERIAL_TRANSFORMATIONS
 
+      USE ELEMENT_WORKSPACE, ONLY : DEFER_ELEMENT_DIAGNOSTIC
    IMPLICIT NONE
 
    PRIVATE
@@ -325,6 +326,7 @@
 
          IF (DEBUG(51) > 0) THEN
             CALL DEBUG_ROT_AXES_1
+            IF (CTX%REQUIRES_SERIAL) RETURN
          ENDIF
 
       ELSE IF ((CTX%TYPE(1:4) == 'HEXA') .OR. (CTX%TYPE(1:5) == 'PENTA') .OR. (CTX%TYPE(1:5) == 'TETRA')) THEN
@@ -360,9 +362,13 @@
                      ENDDO
                   ENDDO
                ELSE
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(ERR,1822) 'COORD SYSTEM ', CORDM, 'PSOLID', CTX%ISOLID(1)
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(F06,1822) 'COORD SYSTEM ', CORDM, 'PSOLID', CTX%ISOLID(1)
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   FATAL_ERR = FATAL_ERR + 1
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                ENDIF
 
@@ -409,52 +415,71 @@
          MI(I)(1:) = ' '
       ENDDO
 
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,98720)
       IF ((CTX%TYPE(1:5) == 'QUAD4') .OR. (CTX%TYPE(1:5) == 'TRIA3') .OR. (CTX%TYPE(1:5) == 'TRIA6') .OR. (CTX%TYPE(1:5) == 'QUAD8')) THEN
 
          IF (DABS(MATL_AXES_ROTATE) > EPS1) THEN
 
             MI(1) = ' Transforms 6 stress and 6x6 matl matrices from matl to elem axes (T1 transpose transforms strains)'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,99664) 'T1', MI(1)
             DO I=1,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,99667) (T1(I,J),J=1,6)
             ENDDO
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,*)
             DO I=4,6
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,99667) (T1(I,J),J=1,6)
             ENDDO
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,*)
 
             MI(2) = ' Portion of T1: transforms 3x3 EM, EB, EBM from matl to elem axes'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,99664) 'T1_MB', MI(2)
             DO I=1,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,99668) (T1_MB(I,J),J=1,3)
             ENDDO
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,*)
 
             MI(3) = '  Portion of T1: transforms 2x2 ET from material to elem axes'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,99664) 'T1_TS', MI(3)
             DO I=1,2
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,99669) (T1_TS(I,J),J=1,2)
             ENDDO
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,*)
 
             MI(4) = ' Coord transf matrix which will rotate a vector in local elem'
             MI(5) = ' coord system to a vector in the material coord system (Um = TME*Ue)'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,99664) 'TME', MI(4)   ;   WRITE(F06,99663) MI(5)
             DO I=1,3
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,99668) (TME(I,J),J=1,3)
             ENDDO
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,*)
 
 mem:        IF      ((CTX%MTRL_TYPE(1) == 2) .OR. (CTX%MTRL_TYPE(1) == 8)) THEN
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,99665) 'EM '
                DO I=1,3
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(F06,99668) (EM0(I,J),J=1,3), (CTX%EM(I,J),J=1,3)
                ENDDO
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,*)   ;   WRITE(F06,*)
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,99665) 'EB '
 
             ENDIF mem
@@ -462,28 +487,36 @@ mem:        IF      ((CTX%MTRL_TYPE(1) == 2) .OR. (CTX%MTRL_TYPE(1) == 8)) THEN
 bend:       IF ((CTX%MTRL_TYPE(2) == 2) .OR. (CTX%MTRL_TYPE(2) == 8)) THEN
 
                DO I=1,3
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(F06,99668) (EB0(I,J),J=1,3), (CTX%EB(I,J),J=1,3)
                ENDDO
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,*)   ;   WRITE(F06,*)
 
             ENDIF bend
 
 tr_shr:     IF ((CTX%MTRL_TYPE(3) == 2) .OR. (CTX%MTRL_TYPE(3) == 8)) THEN
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,99665) 'ET '
                DO I=1,2
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(F06,99669) (ET0(I,J),J=1,2), (CTX%ET(I,J),J=1,2)
                ENDDO
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,*)   ;   WRITE(F06,*)
 
             ENDIF tr_shr
 
 mem_bend:   IF ((CTX%MTRL_TYPE(4) == 2) .OR. (CTX%MTRL_TYPE(4) == 8)) THEN
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,99665) 'EBM'
                DO I=1,3
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(F06,99668) (EBM0(I,J),J=1,3), (CTX%EBM(I,J),J=1,3)
                ENDDO
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,*)   ;   WRITE(F06,*)
 
             ENDIF mem_bend
@@ -492,27 +525,37 @@ mem_bend:   IF ((CTX%MTRL_TYPE(4) == 2) .OR. (CTX%MTRL_TYPE(4) == 8)) THEN
 
       ELSE IF ((CTX%TYPE(1:4) == 'HEXA') .OR. (CTX%TYPE(1:5) == 'PENTA') .OR. (CTX%TYPE(1:5) == 'TETRA')) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,'()') 'ISOLID(3) = ',CTX%ISOLID(3)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,'()') 'MATL MATRIX ES BEFORE COORD TRANSFORMATION = '
          DO I=1,6
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,67549) (ES0(I,J),J=1,6)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
 
          IF (CTX%ISOLID(3) /= -1) THEN                         ! If -1 ES already in elem coords, else transf ES from basic to elem axes
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,'()') 'MATL MATRIX ES BEFORE COORD TRANSFORMATION = '
             DO I=1,6
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,67549) (CTX%ES(I,J),J=1,6)
             ENDDO
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,*)
          ENDIF
 
       ENDIF
 
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,*)
 
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,98799)
 
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,*)
 
 ! **********************************************************************************************************************************

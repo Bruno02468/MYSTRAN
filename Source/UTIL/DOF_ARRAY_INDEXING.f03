@@ -78,6 +78,7 @@
 ! **********************************************************************************************************************************
       WRITE(ERR,937) INP_SUBR_NAME, NTERM_VAL, MATIN_NAME
       WRITE(F06,937) INP_SUBR_NAME, NTERM_VAL, MATIN_NAME
+      !$OMP ATOMIC UPDATE
       FATAL_ERR = FATAL_ERR + 1
       CALL OUTA_HERE ( 'Y' )                               ! Coding error (attempt to exceed allocated array size), so quit
 
@@ -202,6 +203,7 @@
 ! Pick a more appropriate version if so, or raise an error
      IF ((ASIZE+1) > (HUGE(TMP_N)-1)/2) THEN
         ! use the double version I guess? Just error for now.
+        !$OMP ATOMIC UPDATE
         FATAL_ERR = FATAL_ERR + 1
         WRITE(ERR,9003) CALLING_SUBR, ARRAY_NAME
         WRITE(F06,9003) CALLING_SUBR, ARRAY_NAME
@@ -388,6 +390,7 @@ k_do1:   DO K = 1,NTERMS
                IROW_OLD = IROW
             ELSE IF (IROW < IROW_OLD) THEN
                MAT_ERR   = MAT_ERR + 1
+               !$OMP ATOMIC UPDATE
                FATAL_ERR = FATAL_ERR + 1
                WRITE(ERR,926) SUBR_NAME, MAT_NAME, IROW_OLD, IROW
                WRITE(F06,926) SUBR_NAME, MAT_NAME, IROW_OLD, IROW
@@ -487,6 +490,7 @@ k_do1:   DO K = 1,NTERMS
 ! IGRID did not attempt to exceed NGRID and IDOFG did not attempt to exceed NDOFG. Now we make sure they are equal.
 
       IF (IGRID /= NGRID) THEN
+         !$OMP ATOMIC UPDATE
          FATAL_ERR = FATAL_ERR + 1
          WRITE(ERR,966) SUBR_NAME, 'IGRID', IGRID, 'NGRID', NGRID
          WRITE(F06,966) SUBR_NAME, 'IGRID', IGRID, 'NGRID', NGRID
@@ -494,6 +498,7 @@ k_do1:   DO K = 1,NTERMS
       ENDIF
 
       IF (IDOFG /= NDOFG) THEN
+         !$OMP ATOMIC UPDATE
          FATAL_ERR = FATAL_ERR + 1
          WRITE(ERR,966) SUBR_NAME, 'IDOFG', IDOFG, 'NDOFG', NDOFG
          WRITE(F06,966) SUBR_NAME, 'IDOFG', IDOFG, 'NDOFG', NDOFG

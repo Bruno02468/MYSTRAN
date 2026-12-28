@@ -37,7 +37,7 @@
    IMPLICIT NONE
 
    PRIVATE
-   PUBLIC :: SPARSE_ACCUMULATOR, ACCUM_INIT, ACCUM_ADD, ACCUM_NTERM, ACCUM_FILL, ACCUM_FREE, COMPACT_CSR
+   PUBLIC :: SPARSE_ACCUMULATOR, ACCUM_INIT, ACCUM_ADD, ACCUM_NTERM, ACCUM_FILL, ACCUM_FREE, COMPACT_CSR, ACCUM_MERGE_COUNT, ACCUM_MERGE_FILL
 
 ! Capacities are 4, 8, ..., 2**31 (row lengths and column numbers are still LONG). Pool offsets can exceed the
 ! logical nonzero count because of spare capacity, so use DBL_LONG for them even in a narrow CRS build.
@@ -50,47 +50,86 @@
       REAL(DOUBLE), ALLOCATABLE  :: VAL(:)
    END TYPE ROW_POOL
 
+! A worker usually touches only a subset of the model. Allocate row descriptors in pages on demand.
+   INTEGER(LONG), PARAMETER :: PAGE_SHIFT = 10, PAGE_SIZE = ISHFT(1_LONG,PAGE_SHIFT)
+
+   TYPE ROW_PAGE
+      INTEGER(LONG), ALLOCATABLE :: DESC(:,:) ! class, slot and count, for each row of this page
+   END TYPE ROW_PAGE
+
    TYPE SPARSE_ACCUMULATOR
       PRIVATE
       INTEGER(LONG)               :: NROWS = 0
       INTEGER(SPARSE_INDEX)       :: NTERM = 0
-      INTEGER(LONG), ALLOCATABLE  :: ROW_CLASS(:), ROW_SLOT(:), ROW_COUNT(:)
+      TYPE(ROW_PAGE), ALLOCATABLE :: ROWS(:)
       TYPE(ROW_POOL)              :: POOL(NCLASSES)
    END TYPE SPARSE_ACCUMULATOR
 
    CONTAINS
 
-      SUBROUTINE ACCUM_INIT ( A, NROWS )
+      RECURSIVE SUBROUTINE ACCUM_INIT ( A, NROWS )
       TYPE(SPARSE_ACCUMULATOR), INTENT(INOUT) :: A
       INTEGER(LONG), INTENT(IN) :: NROWS
       INTEGER :: IERR
 
       CALL ACCUM_FREE ( A )
       IF (NROWS < 0 .OR. NROWS == HUGE(NROWS)) CALL ASSEMBLY_FAIL ( 'invalid matrix dimension' )
-      ALLOCATE ( A%ROW_CLASS(NROWS), A%ROW_SLOT(NROWS), A%ROW_COUNT(NROWS), STAT=IERR )
+      ALLOCATE ( A%ROWS(1+ISHFT(MAX(0_LONG,NROWS-1),-PAGE_SHIFT)), STAT=IERR )
       IF (IERR /= 0) CALL ASSEMBLY_FAIL ( 'cannot allocate row descriptors' )
       A%NROWS = NROWS
-      A%ROW_CLASS = 0
-      A%ROW_SLOT  = 0
-      A%ROW_COUNT = 0
       END SUBROUTINE ACCUM_INIT
 
-      INTEGER(DBL_LONG) FUNCTION ROW_WIDTH ( C )
+      PURE INTEGER(LONG) FUNCTION PAGE_OF ( ROW )
+      INTEGER(LONG), INTENT(IN) :: ROW
+      PAGE_OF = 1 + ISHFT(ROW-1,-PAGE_SHIFT)
+      END FUNCTION PAGE_OF
+
+      PURE INTEGER(LONG) FUNCTION OFFSET_OF ( ROW )
+      INTEGER(LONG), INTENT(IN) :: ROW
+      OFFSET_OF = 1 + IAND(ROW-1,PAGE_SIZE-1)
+      END FUNCTION OFFSET_OF
+
+      RECURSIVE SUBROUTINE GET_ROW ( A, ROW, C, SLOT, N )
+      TYPE(SPARSE_ACCUMULATOR), INTENT(IN) :: A
+      INTEGER(LONG), INTENT(IN) :: ROW
+      INTEGER(LONG), INTENT(OUT) :: C, SLOT, N
+      INTEGER(LONG) :: P,Q
+      P = PAGE_OF(ROW)
+      Q = OFFSET_OF(ROW)
+      C = 0
+      SLOT = 0
+      N = 0
+      IF (ALLOCATED(A%ROWS(P)%DESC)) THEN
+         C = A%ROWS(P)%DESC(1,Q)
+         SLOT = A%ROWS(P)%DESC(2,Q)
+         N = A%ROWS(P)%DESC(3,Q)
+      ENDIF
+      END SUBROUTINE GET_ROW
+
+      RECURSIVE INTEGER(LONG) FUNCTION PAGE_COUNT ( ROWS, ROW ) RESULT(N)
+      TYPE(ROW_PAGE), INTENT(IN) :: ROWS(:)
+      INTEGER(LONG), INTENT(IN) :: ROW
+      N = 0
+      IF (ALLOCATED(ROWS(PAGE_OF(ROW))%DESC)) N = ROWS(PAGE_OF(ROW))%DESC(3,OFFSET_OF(ROW))
+      END FUNCTION PAGE_COUNT
+
+      RECURSIVE INTEGER(DBL_LONG) FUNCTION ROW_WIDTH ( C )
       INTEGER(LONG), INTENT(IN) :: C
       ROW_WIDTH = ISHFT(1_DBL_LONG, C+1)
       END FUNCTION ROW_WIDTH
 
-      INTEGER(DBL_LONG) FUNCTION ROW_START ( C, SLOT )
+      RECURSIVE INTEGER(DBL_LONG) FUNCTION ROW_START ( C, SLOT )
       INTEGER(LONG), INTENT(IN) :: C, SLOT
       ROW_START = 1_DBL_LONG + INT(SLOT-1,DBL_LONG)*ROW_WIDTH(C)
       END FUNCTION ROW_START
 
-      SUBROUTINE RESIZE_POOL ( P, WIDTH, CAPACITY, COUNTS )
+      RECURSIVE SUBROUTINE RESIZE_POOL ( P, WIDTH, CAPACITY, ROWS )
 ! Resize the backing arrays separately to limit transient memory use. Copy occupied entries only (unused capacity
 ! is deliberately uninitialised). A pool has no holes among its first USED slots.
       TYPE(ROW_POOL), INTENT(INOUT) :: P
       INTEGER(DBL_LONG), INTENT(IN) :: WIDTH
-      INTEGER(LONG), INTENT(IN) :: CAPACITY, COUNTS(:)
+      INTEGER(LONG), INTENT(IN) :: CAPACITY
+      TYPE(ROW_PAGE), INTENT(IN) :: ROWS(:)
       INTEGER(LONG), ALLOCATABLE :: NEW_OWNER(:), NEW_COL(:)
       REAL(DOUBLE), ALLOCATABLE :: NEW_VAL(:)
       INTEGER(DBL_LONG) :: N, FIRST, LAST
@@ -103,7 +142,7 @@
       IF (IERR /= 0) CALL ASSEMBLY_FAIL ( 'cannot grow column pool' )
       DO I=1,P%USED
          FIRST = 1 + INT(I-1,DBL_LONG)*WIDTH
-         LAST  = FIRST + COUNTS(P%OWNER(I)) - 1
+         LAST  = FIRST + PAGE_COUNT(ROWS,P%OWNER(I)) - 1
          NEW_COL(FIRST:LAST) = P%COL(FIRST:LAST)
       ENDDO
       CALL MOVE_ALLOC ( NEW_COL, P%COL )
@@ -112,7 +151,7 @@
       IF (IERR /= 0) CALL ASSEMBLY_FAIL ( 'cannot grow value pool' )
       DO I=1,P%USED
          FIRST = 1 + INT(I-1,DBL_LONG)*WIDTH
-         LAST  = FIRST + COUNTS(P%OWNER(I)) - 1
+         LAST  = FIRST + PAGE_COUNT(ROWS,P%OWNER(I)) - 1
          NEW_VAL(FIRST:LAST) = P%VAL(FIRST:LAST)
       ENDDO
       CALL MOVE_ALLOC ( NEW_VAL, P%VAL )
@@ -123,13 +162,13 @@
       CALL MOVE_ALLOC ( NEW_OWNER, P%OWNER )
       END SUBROUTINE RESIZE_POOL
 
-      INTEGER(LONG) FUNCTION INITIAL_SLOTS ( C )
+      RECURSIVE INTEGER(LONG) FUNCTION INITIAL_SLOTS ( C )
       INTEGER(LONG), INTENT(IN) :: C
 ! Avoid reserving 64 enormous rows for a high-valence grid. Limit the initial capacity to about 4096 entries.
       INITIAL_SLOTS = INT(MIN(INT(MIN_SLOTS,DBL_LONG), MAX(1_DBL_LONG,4096_DBL_LONG/ROW_WIDTH(C))),LONG)
       END FUNCTION INITIAL_SLOTS
 
-      SUBROUTINE RESERVE_SLOT ( A, C, ROW, SLOT )
+      RECURSIVE SUBROUTINE RESERVE_SLOT ( A, C, ROW, SLOT )
       TYPE(SPARSE_ACCUMULATOR), INTENT(INOUT) :: A
       INTEGER(LONG), INTENT(IN) :: C, ROW
       INTEGER(LONG), INTENT(OUT) :: SLOT
@@ -141,14 +180,14 @@
          NEW_CAPACITY = INT(MIN(INT(A%NROWS,DBL_LONG), MAX(INT(INITIAL_SLOTS(C),DBL_LONG), &
             INT(CAPACITY,DBL_LONG)+MAX(1_DBL_LONG,INT(CAPACITY,DBL_LONG)/2))),LONG)
          IF (NEW_CAPACITY <= CAPACITY) CALL ASSEMBLY_FAIL ( 'row pool capacity exceeded' )
-         CALL RESIZE_POOL ( A%POOL(C), ROW_WIDTH(C), NEW_CAPACITY, A%ROW_COUNT )
+         CALL RESIZE_POOL ( A%POOL(C), ROW_WIDTH(C), NEW_CAPACITY, A%ROWS )
       ENDIF
       SLOT = A%POOL(C)%USED + 1
       A%POOL(C)%USED = SLOT
       A%POOL(C)%OWNER(SLOT) = ROW
       END SUBROUTINE RESERVE_SLOT
 
-      SUBROUTINE RELEASE_SLOT ( A, C, SLOT )
+      RECURSIVE SUBROUTINE RELEASE_SLOT ( A, C, SLOT )
 ! Fill the vacated slot with the last row of the same size class, updating that row's descriptor.
       TYPE(SPARSE_ACCUMULATOR), INTENT(INOUT) :: A
       INTEGER(LONG), INTENT(IN) :: C, SLOT
@@ -158,13 +197,13 @@
       LAST_SLOT = A%POOL(C)%USED
       IF (SLOT /= LAST_SLOT) THEN
          ROW = A%POOL(C)%OWNER(LAST_SLOT)
-         N   = A%ROW_COUNT(ROW)
+         N   = PAGE_COUNT(A%ROWS,ROW)
          SRC = ROW_START(C,LAST_SLOT)
          DST = ROW_START(C,SLOT)
          A%POOL(C)%COL(DST:DST+N-1) = A%POOL(C)%COL(SRC:SRC+N-1)
          A%POOL(C)%VAL(DST:DST+N-1) = A%POOL(C)%VAL(SRC:SRC+N-1)
          A%POOL(C)%OWNER(SLOT) = ROW
-         A%ROW_SLOT(ROW) = SLOT
+         A%ROWS(PAGE_OF(ROW))%DESC(2,OFFSET_OF(ROW)) = SLOT
       ENDIF
       A%POOL(C)%USED = LAST_SLOT - 1
 
@@ -174,11 +213,11 @@
          CALL FREE_POOL ( A%POOL(C) )
       ELSE IF (A%POOL(C)%USED <= CAPACITY/3 .AND. CAPACITY > INITIAL_SLOTS(C)) THEN
          NEW_CAPACITY = MAX(INITIAL_SLOTS(C), A%POOL(C)%USED + A%POOL(C)%USED/2)
-         CALL RESIZE_POOL ( A%POOL(C), ROW_WIDTH(C), NEW_CAPACITY, A%ROW_COUNT )
+         CALL RESIZE_POOL ( A%POOL(C), ROW_WIDTH(C), NEW_CAPACITY, A%ROWS )
       ENDIF
       END SUBROUTINE RELEASE_SLOT
 
-      SUBROUTINE ACCUM_ADD ( A, ROW, COL, VALUE, POS, SUM )
+      RECURSIVE SUBROUTINE ACCUM_ADD ( A, ROW, COL, VALUE, POS, SUM )
 ! Add one element contribution. Existing entries are found by binary search in the sorted row; only new entries
 ! require a shift, and that shift is confined to this row. POS is the position within the current row (debug output).
       TYPE(SPARSE_ACCUMULATOR), INTENT(INOUT) :: A
@@ -186,16 +225,23 @@
       REAL(DOUBLE), INTENT(IN) :: VALUE
       INTEGER(SPARSE_INDEX), INTENT(OUT) :: POS
       REAL(DOUBLE), INTENT(OUT) :: SUM
-      INTEGER(LONG) :: C, SLOT, N, LO, HI, MID, I, NEW_SLOT
+      INTEGER(LONG) :: C, SLOT, N, LO, HI, MID, I, NEW_SLOT, PAGE, OFF, IERR
       INTEGER(DBL_LONG) :: FIRST, P, NEW_FIRST
 
       IF (ROW < 1 .OR. ROW > A%NROWS .OR. COL < 1 .OR. COL > A%NROWS) THEN
          CALL ASSEMBLY_FAIL ( 'row or column outside the G-set' )
       ENDIF
 
-      C = A%ROW_CLASS(ROW)
-      SLOT = A%ROW_SLOT(ROW)
-      N = A%ROW_COUNT(ROW)
+      PAGE = PAGE_OF(ROW)
+      OFF = OFFSET_OF(ROW)
+      IF (.NOT. ALLOCATED(A%ROWS(PAGE)%DESC)) THEN
+         ALLOCATE(A%ROWS(PAGE)%DESC(3,PAGE_SIZE), STAT=IERR)
+         IF (IERR /= 0) CALL ASSEMBLY_FAIL ( 'cannot allocate row descriptor page' )
+         A%ROWS(PAGE)%DESC = 0
+      ENDIF
+      C = A%ROWS(PAGE)%DESC(1,OFF)
+      SLOT = A%ROWS(PAGE)%DESC(2,OFF)
+      N = A%ROWS(PAGE)%DESC(3,OFF)
       LO = 1
       HI = N
       IF (C > 0) THEN
@@ -233,8 +279,8 @@
          SLOT = NEW_SLOT
       ENDIF
 
-      A%ROW_CLASS(ROW) = C
-      A%ROW_SLOT(ROW) = SLOT
+      A%ROWS(PAGE)%DESC(1,OFF) = C
+      A%ROWS(PAGE)%DESC(2,OFF) = SLOT
       FIRST = ROW_START(C,SLOT)
       DO I=N,LO,-1
          P = FIRST + I - 1
@@ -245,17 +291,17 @@
       SUM = ZERO + VALUE
       A%POOL(C)%COL(P) = COL
       A%POOL(C)%VAL(P) = SUM
-      A%ROW_COUNT(ROW) = N+1
+      A%ROWS(PAGE)%DESC(3,OFF) = N+1
       A%NTERM = A%NTERM+1
       POS = INT(LO,SPARSE_INDEX)
       END SUBROUTINE ACCUM_ADD
 
-      INTEGER(SPARSE_INDEX) FUNCTION ACCUM_NTERM ( A )
+      RECURSIVE INTEGER(SPARSE_INDEX) FUNCTION ACCUM_NTERM ( A )
       TYPE(SPARSE_ACCUMULATOR), INTENT(IN) :: A
       ACCUM_NTERM = A%NTERM
       END FUNCTION ACCUM_NTERM
 
-      SUBROUTINE ACCUM_FILL ( A, IA, JA, VA )
+      RECURSIVE SUBROUTINE ACCUM_FILL ( A, IA, JA, VA )
 ! Convert to sorted, one-based CRS. This consumes the accumulator, releasing each pool after copying its contents.
 ! Do not prune sums here: existing SPARSE_KGG/SPARSE_KGGD/SPARSE_MGG retain responsibility for that.
       TYPE(SPARSE_ACCUMULATOR), INTENT(INOUT) :: A
@@ -272,12 +318,12 @@
       ENDIF
       IA(1) = 1
       DO ROW=1,A%NROWS
-         IA(ROW+1) = IA(ROW) + INT(A%ROW_COUNT(ROW),SPARSE_INDEX)
+         IA(ROW+1) = IA(ROW) + INT(PAGE_COUNT(A%ROWS,ROW),SPARSE_INDEX)
       ENDDO
       DO C=1,NCLASSES
          DO SLOT=1,A%POOL(C)%USED
             ROW = A%POOL(C)%OWNER(SLOT)
-            N = A%ROW_COUNT(ROW)
+            N = PAGE_COUNT(A%ROWS,ROW)
             FIRST = ROW_START(C,SLOT)
             P = IA(ROW)
             JA(P:P+N-1) = A%POOL(C)%COL(FIRST:FIRST+N-1)
@@ -288,7 +334,127 @@
       CALL ACCUM_FREE ( A )
       END SUBROUTINE ACCUM_FILL
 
-      SUBROUTINE FREE_POOL ( P )
+! Count unique columns, then fill the final CRS directly, without constructing a second global accumulator.
+! Worker IDs define the summation order. For a fixed partition count it is independent of OpenMP scheduling.
+      RECURSIVE SUBROUTINE ACCUM_MERGE_COUNT ( A, LENGTHS, NTERM, NTHREADS )
+      TYPE(SPARSE_ACCUMULATOR), INTENT(IN) :: A(:)
+      INTEGER(LONG), INTENT(OUT) :: LENGTHS(:)
+      INTEGER(SPARSE_INDEX), INTENT(OUT) :: NTERM
+      INTEGER(LONG), INTENT(IN) :: NTHREADS
+      INTEGER(LONG) :: R,N
+      INTEGER(DBL_LONG) :: TOTAL
+
+      IF (SIZE(A)==0) CALL ASSEMBLY_FAIL('no accumulators to merge')
+      IF (SIZE(LENGTHS)/=A(1)%NROWS) CALL ASSEMBLY_FAIL('merge row count mismatch')
+      DO R=1,SIZE(A)
+         IF (A(R)%NROWS/=A(1)%NROWS) CALL ASSEMBLY_FAIL('merge dimension mismatch')
+      ENDDO
+      !$OMP PARALLEL DO DEFAULT(NONE) SHARED(A,LENGTHS,NTHREADS) PRIVATE(R,N) NUM_THREADS(NTHREADS) SCHEDULE(STATIC)
+      DO R=1,SIZE(LENGTHS)
+         CALL MERGE_ROW ( A, R, N )
+         LENGTHS(R) = N
+      ENDDO
+      !$OMP END PARALLEL DO
+      TOTAL = SUM(INT(LENGTHS,DBL_LONG))
+      IF (TOTAL >= INT(HUGE(NTERM),DBL_LONG)) CALL ASSEMBLY_FAIL('merged CRS index overflow')
+      NTERM = INT(TOTAL,SPARSE_INDEX)
+      END SUBROUTINE ACCUM_MERGE_COUNT
+
+      RECURSIVE SUBROUTINE ACCUM_MERGE_FILL ( A, LENGTHS, IA, JA, VA, NTHREADS )
+      TYPE(SPARSE_ACCUMULATOR), INTENT(INOUT) :: A(:)
+      INTEGER(LONG), INTENT(IN) :: LENGTHS(:), NTHREADS
+      INTEGER(SPARSE_INDEX), INTENT(OUT) :: IA(:)
+      INTEGER(LONG), INTENT(OUT) :: JA(:)
+      REAL(DOUBLE), INTENT(OUT) :: VA(:)
+      INTEGER(LONG) :: R,N
+      INTEGER(SPARSE_INDEX) :: START, FINISH
+      INTEGER(DBL_LONG) :: TOTAL
+
+      TOTAL = SUM(INT(LENGTHS,DBL_LONG))
+      IF (SIZE(IA,KIND=DBL_LONG)/=INT(SIZE(LENGTHS),DBL_LONG)+1 .OR. &
+          SIZE(JA,KIND=DBL_LONG)/=TOTAL .OR. SIZE(VA,KIND=DBL_LONG)/=TOTAL) &
+         CALL ASSEMBLY_FAIL('merged CRS destination size mismatch')
+      IA(1) = 1
+      DO R=1,SIZE(LENGTHS)
+         IA(R+1) = IA(R) + INT(LENGTHS(R),SPARSE_INDEX)
+      ENDDO
+      !$OMP PARALLEL DO DEFAULT(NONE) SHARED(A,LENGTHS,IA,JA,VA,NTHREADS) PRIVATE(R,N,START,FINISH) &
+      !$OMP& NUM_THREADS(NTHREADS) SCHEDULE(STATIC)
+      DO R=1,SIZE(LENGTHS)
+         IF (LENGTHS(R)==0) CYCLE
+         START=IA(R)
+         FINISH=IA(R+1)-1
+         CALL MERGE_ROW(A,R,N,JA(START:FINISH),VA(START:FINISH))
+      ENDDO
+      !$OMP END PARALLEL DO
+      DO R=1,SIZE(A)
+         CALL ACCUM_FREE(A(R))
+      ENDDO
+      END SUBROUTINE ACCUM_MERGE_FILL
+
+      RECURSIVE SUBROUTINE MERGE_ROW ( A, ROW, NOUT, JA, VA )
+      TYPE(SPARSE_ACCUMULATOR), INTENT(IN) :: A(:)
+      INTEGER(LONG), INTENT(IN) :: ROW
+      INTEGER(LONG), INTENT(OUT) :: NOUT
+      INTEGER(LONG), OPTIONAL, INTENT(OUT) :: JA(:)
+      REAL(DOUBLE), OPTIONAL, INTENT(OUT) :: VA(:)
+      INTEGER(LONG) :: W,C,S,N,NA,K,KEY
+      INTEGER(LONG) :: WORKER(SIZE(A)), CLASS(SIZE(A))
+      INTEGER(DBL_LONG) :: POS(SIZE(A)), LAST(SIZE(A)), FIRST
+      REAL(DOUBLE) :: VALUE
+
+      NA=0
+      DO W=1,SIZE(A)
+         CALL GET_ROW(A(W),ROW,C,S,N)
+         IF (N==0) CYCLE
+         NA=NA+1
+         WORKER(NA)=W
+         CLASS(NA)=C
+         POS(NA)=ROW_START(C,S)
+         LAST(NA)=POS(NA)+N-1
+      ENDDO
+      NOUT=0
+      IF (NA==0) RETURN
+      IF (NA==1) THEN
+         W=WORKER(1)
+         C=CLASS(1)
+         FIRST=POS(1)
+         NOUT=INT(LAST(1)-FIRST+1,LONG)
+         IF (PRESENT(JA)) THEN
+            JA(1:NOUT)=A(W)%POOL(C)%COL(FIRST:LAST(1))
+            VA(1:NOUT)=A(W)%POOL(C)%VAL(FIRST:LAST(1))
+         ENDIF
+         RETURN
+      ENDIF
+
+      DO
+         KEY=HUGE(KEY)
+         DO K=1,NA
+            IF (POS(K)>LAST(K)) CYCLE
+            W=WORKER(K)
+            C=CLASS(K)
+            KEY=MIN(KEY,A(W)%POOL(C)%COL(POS(K)))
+         ENDDO
+! NROWS cannot equal HUGE(LONG), so this sentinel cannot be a valid column.
+         IF (KEY==HUGE(KEY)) EXIT
+         NOUT=NOUT+1
+         VALUE=ZERO
+         DO K=1,NA
+            IF (POS(K)>LAST(K)) CYCLE
+            W=WORKER(K)
+            C=CLASS(K)
+            IF (A(W)%POOL(C)%COL(POS(K))/=KEY) CYCLE
+            IF (PRESENT(VA)) VALUE=VALUE+A(W)%POOL(C)%VAL(POS(K))
+            POS(K)=POS(K)+1
+         ENDDO
+         IF (PRESENT(JA)) THEN
+            JA(NOUT)=KEY
+            VA(NOUT)=VALUE
+         ENDIF
+      ENDDO
+      END SUBROUTINE MERGE_ROW
+
+      RECURSIVE SUBROUTINE FREE_POOL ( P )
       TYPE(ROW_POOL), INTENT(INOUT) :: P
       IF (ALLOCATED(P%OWNER)) DEALLOCATE ( P%OWNER )
       IF (ALLOCATED(P%COL)) DEALLOCATE ( P%COL )
@@ -296,31 +462,30 @@
       P%USED = 0
       END SUBROUTINE FREE_POOL
 
-      SUBROUTINE ACCUM_FREE ( A )
+      RECURSIVE SUBROUTINE ACCUM_FREE ( A )
       TYPE(SPARSE_ACCUMULATOR), INTENT(INOUT) :: A
       INTEGER(LONG) :: C
       DO C=1,NCLASSES
          CALL FREE_POOL ( A%POOL(C) )
       ENDDO
-      IF (ALLOCATED(A%ROW_CLASS)) DEALLOCATE ( A%ROW_CLASS )
-      IF (ALLOCATED(A%ROW_SLOT)) DEALLOCATE ( A%ROW_SLOT )
-      IF (ALLOCATED(A%ROW_COUNT)) DEALLOCATE ( A%ROW_COUNT )
+      IF (ALLOCATED(A%ROWS)) DEALLOCATE ( A%ROWS )
       A%NROWS = 0
       A%NTERM = 0
       END SUBROUTINE ACCUM_FREE
 
-      SUBROUTINE ASSEMBLY_FAIL ( MESSAGE )
+      RECURSIVE SUBROUTINE ASSEMBLY_FAIL ( MESSAGE )
       USE IOUNT1, ONLY         : ERR, F06
       USE SCONTR, ONLY         : FATAL_ERR
       USE FILE_LIFECYCLE, ONLY : OUTA_HERE
       CHARACTER(LEN=*), INTENT(IN) :: MESSAGE
       WRITE(ERR,'(A,A)') ' *ERROR: SPARSE_ASSEMBLY: ', MESSAGE
       WRITE(F06,'(A,A)') ' *ERROR: SPARSE_ASSEMBLY: ', MESSAGE
+      !$OMP ATOMIC UPDATE
       FATAL_ERR = FATAL_ERR + 1
       CALL OUTA_HERE ( 'Y' )
       END SUBROUTINE ASSEMBLY_FAIL
 
-      LOGICAL FUNCTION DROP_TERM ( VAL, EPS1, ZEROS_ONLY )
+      RECURSIVE LOGICAL FUNCTION DROP_TERM ( VAL, EPS1, ZEROS_ONLY )
 
 ! Whether an element or assembled term is left out of a matrix: below EPS1 in magnitude, or exactly zero if ZEROS_ONLY
 
@@ -341,7 +506,7 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE COMPACT_CSR ( NAME, IA, JA, VA, EPS1, NZERO, NUM_MAX, CALLING_SUBR, ZEROS_ONLY )
+      RECURSIVE SUBROUTINE COMPACT_CSR ( NAME, IA, JA, VA, EPS1, NZERO, NUM_MAX, CALLING_SUBR, ZEROS_ONLY )
 
 ! Removes the terms for which function DROP_TERM is true from CRS arrays in place, then shrinks JA and VA to the retained size.
 ! NUM_MAX is raised to the largest number of retained terms in a row.
@@ -413,11 +578,12 @@
 
       CONTAINS
 
-      SUBROUTINE ALLOC_FAIL
+      RECURSIVE SUBROUTINE ALLOC_FAIL
       WRITE(ERR,'(A,A,A,I0,A,A,A,I0,A)') ' *ERROR: CANNOT SHRINK ', NAME, ' TO ', NKEEP, ' TERMS IN ', TRIM(CALLING_SUBR), &
                                         ' (STAT=', IERR, ')'
       WRITE(F06,'(A,A,A,I0,A,A,A,I0,A)') ' *ERROR: CANNOT SHRINK ', NAME, ' TO ', NKEEP, ' TERMS IN ', TRIM(CALLING_SUBR), &
                                         ' (STAT=', IERR, ')'
+      !$OMP ATOMIC UPDATE
       FATAL_ERR = FATAL_ERR + 1
       CALL OUTA_HERE ( 'Y' )
       END SUBROUTINE ALLOC_FAIL

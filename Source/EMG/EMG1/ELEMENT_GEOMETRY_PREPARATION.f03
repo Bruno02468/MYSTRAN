@@ -26,6 +26,7 @@
 
    MODULE ELEMENT_GEOMETRY_PREPARATION
 
+      USE ELEMENT_WORKSPACE, ONLY : DEFER_ELEMENT_DIAGNOSTIC
    IMPLICIT NONE
 
    PRIVATE
@@ -117,9 +118,14 @@
 ! Make sure the number of elem grids is not larger than OFFDIS is dimensioned for
 
       IF ((CTX%CAN_ELEM_TYPE_OFFSET == 'Y') .AND. (CTX%ELGP > MOFFSET)) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,1954) SUBR_NAME, MOFFSET, CTX%ELGP, CTX%TYPE
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1954) SUBR_NAME, MOFFSET, CTX%ELGP, CTX%TYPE
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+         !$OMP ATOMIC UPDATE
          FATAL_ERR = FATAL_ERR + 1
       ENDIF
 
@@ -194,9 +200,14 @@
 ! If ELEM_LEN_AB is equal to zero write error and return.
 
       IF (CTX%ELEM_LEN_AB <= EPS1) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,1904) CTX%TYPE, CTX%EID, CTX%ELEM_LEN_AB
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1904) CTX%TYPE, CTX%EID, CTX%ELEM_LEN_AB
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+         !$OMP ATOMIC UPDATE
          FATAL_ERR = FATAL_ERR + 1
          RETURN
       ENDIF
@@ -220,9 +231,14 @@
          ENDDO
          CALL CALC_VEC_SORT_ORDER ( VX, SORT_ORDER, I3_OUT)! Use this rather than SORT_INT1_REAL1 - didn't work for vec 10., 0., 0.
          IF (SORT_ORDER == '     ') THEN                   ! Subr CALC_VEC_SORT_ORDER did not find a sort order
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+            !$OMP ATOMIC UPDATE
             FATAL_ERR = FATAL_ERR + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1944) SUBR_NAME, CTX%TYPE, CTX%EID
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1944) SUBR_NAME, CTX%TYPE, CTX%EID
             RETURN
          ENDIF
@@ -235,9 +251,14 @@
 
 
          IF (DABS(MAGY) < EPS1) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+            !$OMP ATOMIC UPDATE
             FATAL_ERR = FATAL_ERR + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1938) SUBR_NAME, 'Y', CTX%TYPE, CTX%EID, (VY(I),I=1,3)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1938) SUBR_NAME, 'Y', CTX%TYPE, CTX%EID, (VY(I),I=1,3)
             RETURN
          ENDIF
@@ -251,9 +272,14 @@
          MAGZ  = DSQRT(VZ(1)*VZ(1) + VZ(2)*VZ(2) + VZ(3)*VZ(3))
 
          IF (DABS(MAGZ) < EPS1) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+            !$OMP ATOMIC UPDATE
             FATAL_ERR = FATAL_ERR + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1938) SUBR_NAME, 'Z', CTX%TYPE, CTX%EID, (VZ(I),I=1,3)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1938) SUBR_NAME, 'Z', CTX%TYPE, CTX%EID, (VZ(I),I=1,3)
             RETURN
          ENDIF
@@ -304,15 +330,25 @@ begn: IF (CTX%TYPE /= 'ROD     ') THEN
          MAGZ = DSQRT(VZ(1)*VZ(1) + VZ(2)*VZ(2) + VZ(3)*VZ(3))
          IF (MAGZ <=  EPS1) THEN
             IF ((CTX%TYPE == 'BAR     ')  .OR. (CTX%TYPE == 'BEAM    ')) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(ERR,1905) TRIM(CTX%TYPE), CTX%EID
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,1905) TRIM(CTX%TYPE), CTX%EID
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+               !$OMP ATOMIC UPDATE
                FATAL_ERR = FATAL_ERR + 1
                RETURN
             ELSE
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(ERR,1906) CTX%TYPE, CTX%EID
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,1906) CTX%TYPE, CTX%EID
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+               !$OMP ATOMIC UPDATE
                FATAL_ERR = FATAL_ERR + 1
                RETURN
             ENDIF
@@ -324,9 +360,14 @@ begn: IF (CTX%TYPE /= 'ROD     ') THEN
          CALL CROSS ( VZ, VX, VY )                      ! Calc unit vector in Ye dir. (from VZ (cross) VX): If MAGY = 0 quit
          MAGY = DSQRT(VY(1)*VY(1) + VY(2)*VY(2) + VY(3)*VY(3))
          IF(MAGY <= EPS1) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1912) CTX%EID,CTX%TYPE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1912) CTX%EID,CTX%TYPE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+            !$OMP ATOMIC UPDATE
             FATAL_ERR = FATAL_ERR + 1
             RETURN
          ENDIF
@@ -497,9 +538,14 @@ begn: IF (CTX%TYPE /= 'ROD     ') THEN
 ! Make sure the number of elem grids is not larger than OFFDIS is dimensioned for
 
       IF ((CTX%CAN_ELEM_TYPE_OFFSET == 'Y') .AND. (CTX%ELGP > MOFFSET)) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,1954) SUBR_NAME, MOFFSET, CTX%ELGP, CTX%TYPE
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1954) SUBR_NAME, MOFFSET, CTX%ELGP, CTX%TYPE
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+         !$OMP ATOMIC UPDATE
          FATAL_ERR = FATAL_ERR + 1
       ENDIF
 
@@ -508,9 +554,14 @@ begn: IF (CTX%TYPE /= 'ROD     ') THEN
 
       IF (CTX%ELEM_LEN_12 < .0001) THEN
          IF (CTX%BUSH_CID < 0) THEN                               ! Elem len < .0001 so CID must be > 0
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+            !$OMP ATOMIC UPDATE
             FATAL_ERR = FATAL_ERR + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1801) TRIM(CTX%TYPE), CTX%EID, '0.0001'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1801) TRIM(CTX%TYPE), CTX%EID, '0.0001'
          ENDIF
       ENDIF
@@ -536,11 +587,17 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
                   CTX%TE(I,J) = TET(J,I)
                ENDDO
             ENDDO
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             write(f06,*)
          ELSE                                              ! Error, could not find BUSH_CID coord system in RCORD
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+            !$OMP ATOMIC UPDATE
             FATAL_ERR = FATAL_ERR + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1822) 'COORD SYSTEM ', CTX%BUSH_CID, CTX%TYPE, CTX%EID
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1822) 'COORD SYSTEM ', CTX%BUSH_CID, CTX%TYPE, CTX%EID
          ENDIF
 
@@ -569,9 +626,14 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
             CALL CROSS ( VX, V13, VZ )
             MAGZ = DSQRT(VZ(1)*VZ(1) + VZ(2)*VZ(2) + VZ(3)*VZ(3))
             IF (MAGZ <=  EPS1) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(ERR,1906) CTX%TYPE, CTX%EID
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,1906) CTX%TYPE, CTX%EID
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+               !$OMP ATOMIC UPDATE
                FATAL_ERR = FATAL_ERR + 1
                RETURN
             ENDIF
@@ -582,9 +644,14 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
             CALL CROSS ( VZ, VX, VY )                      ! Calc unit vector in Ye dir.from VZ (cross) VX: If MAGY = 0 quit
             MAGY = DSQRT(VY(1)*VY(1) + VY(2)*VY(2) + VY(3)*VY(3))
             IF(MAGY <= EPS1) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(ERR,1912) CTX%EID,CTX%TYPE
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,1912) CTX%EID,CTX%TYPE
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+               !$OMP ATOMIC UPDATE
                FATAL_ERR = FATAL_ERR + 1
                RETURN
             ENDIF
@@ -608,9 +675,14 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
             ENDDO
             CALL CALC_VEC_SORT_ORDER (VX,SORT_ORDER,I3_OUT)! Use this rather than SORT_INT1_REAL1 - didn't work for vec 10.,0.,0.
             IF (SORT_ORDER == '     ') THEN                ! Subr CALC_VEC_SORT_ORDER did not find a sort order
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+               !$OMP ATOMIC UPDATE
                FATAL_ERR = FATAL_ERR + 1
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(ERR,1944) SUBR_NAME, CTX%TYPE, CTX%EID
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,1944) SUBR_NAME, CTX%TYPE, CTX%EID
                RETURN
             ENDIF
@@ -623,9 +695,14 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
 
 
             IF (DABS(MAGY) < EPS1) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+               !$OMP ATOMIC UPDATE
                FATAL_ERR = FATAL_ERR + 1
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(ERR,1938) SUBR_NAME, 'Y', CTX%TYPE, CTX%EID, (VY(I),I=1,3)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,1938) SUBR_NAME, 'Y', CTX%TYPE, CTX%EID, (VY(I),I=1,3)
                RETURN
             ENDIF
@@ -639,9 +716,14 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
             MAGZ  = DSQRT(VZ(1)*VZ(1) + VZ(2)*VZ(2) + VZ(3)*VZ(3))
 
             IF (DABS(MAGZ) < EPS1) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+               !$OMP ATOMIC UPDATE
                FATAL_ERR = FATAL_ERR + 1
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(ERR,1938) SUBR_NAME, 'Z', CTX%TYPE, CTX%EID, (VZ(I),I=1,3)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,1938) SUBR_NAME, 'Z', CTX%TYPE, CTX%EID, (VZ(I),I=1,3)
                RETURN
             ENDIF
@@ -732,9 +814,14 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
          ENDDO
          CALL CALC_VEC_SORT_ORDER ( VX, SORT_ORDER, I3_OUT)   ! Use this rather than SORT_INT1_REAL1 - didn't work for vec 10., 0., 0.
          IF (SORT_ORDER == '     ') THEN                      ! Subr CALC_VEC_SORT_ORDER did not find a sort order so fatal error
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+            !$OMP ATOMIC UPDATE
             FATAL_ERR = FATAL_ERR + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1944) SUBR_NAME, CTX%TYPE, CTX%EID
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1944) SUBR_NAME, CTX%TYPE, CTX%EID
             RETURN
          ENDIF
@@ -747,9 +834,14 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
 
 
          IF (DABS(MAGY) < EPS1) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+            !$OMP ATOMIC UPDATE
             FATAL_ERR = FATAL_ERR + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1938) SUBR_NAME, 'Y', CTX%TYPE, CTX%EID, (VY(I),I=1,3)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1938) SUBR_NAME, 'Y', CTX%TYPE, CTX%EID, (VY(I),I=1,3)
             RETURN
          ENDIF
@@ -763,9 +855,14 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
          MAGZ  = DSQRT(VZ(1)*VZ(1) + VZ(2)*VZ(2) + VZ(3)*VZ(3))
 
          IF (DABS(MAGZ) < EPS1) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+            !$OMP ATOMIC UPDATE
             FATAL_ERR = FATAL_ERR + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1938) SUBR_NAME, 'Z', CTX%TYPE, CTX%EID, (VZ(I),I=1,3)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1938) SUBR_NAME, 'Z', CTX%TYPE, CTX%EID, (VZ(I),I=1,3)
             RETURN
          ENDIF
@@ -816,11 +913,17 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
                   DO J=1,3
                      CTX%OFFDIS_B(1,J) = T0I(J,1)*CTX%OFFDIS_O(1,1) + T0I(J,2)*CTX%OFFDIS_O(1,2) + T0I(J,3)*CTX%OFFDIS_O(1,3)
                   ENDDO
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   write(f06,*)
                ELSE
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+                  !$OMP ATOMIC UPDATE
                   FATAL_ERR = FATAL_ERR + 1
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(ERR,1822) 'COORD SYSTEM ', CTX%BUSH_OCID, CTX%TYPE, CTX%EID
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(F06,1822) 'COORD SYSTEM ', CTX%BUSH_OCID, CTX%TYPE, CTX%EID
                ENDIF
 
@@ -955,9 +1058,14 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
       CTX%ELEM_LEN_AB = DSQRT( LX(1)*LX(1) + LX(2)*LX(2) + LX(3)*LX(3) )
                                                            ! If ELEM_LEN_AB is not equal to zero then write error and return.
       IF (CTX%ELEM_LEN_AB > .0001D0) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,1959) SUBR_NAME, CTX%TYPE, CTX%EID, CTX%ELEM_LEN_AB
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1959) SUBR_NAME, CTX%TYPE, CTX%EID, CTX%ELEM_LEN_AB
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+         !$OMP ATOMIC UPDATE
          FATAL_ERR = FATAL_ERR + 1
          RETURN
       ENDIF
@@ -965,6 +1073,7 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
 ! ----------------------------------------------------------------------------------------------------------------------------------
       IF (DEBUG(110) > 0) THEN
          CALL DEBUG_ELMGM1_FOR_BUSH
+         IF (CTX%REQUIRES_SERIAL) RETURN
       ENDIF
 
 
@@ -1011,50 +1120,80 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
 
 ! **********************************************************************************************************************************
 
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,*)
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,98720)
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,'(A,I8)') ' BUSH element number ', CTX%EID
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,'(A)')    ' ============================'
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,*)
 
       IF (CTX%BUSH_CID >= 0) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,'(A,I8)') '    The element coordinate system will be BUSH_CID coord system   ',CTX%bush_cid
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
       ELSE
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,'(A)') '    The element coordinate system will be determined from the 2 grids and the specified VVEC'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
       ENDIF
 
       IF (CTX%HAS_OFFSET == 'Y') THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) '   OFFDIS_O array of offsets based on input on CBUSH and ELEM_LEN_12 (before any coord transformations)'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,'(A,3(1ES14.6))') '                                     End A  = ', (CTX%OFFDIS_O(1,j),j=1,3)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,'(A,3(1ES14.6))') '                                     End B  = ', (CTX%OFFDIS_O(2,j),j=1,3)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) '   OFFDIS_B array of offsets in basic coords:'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,'(A,3(1ES14.6))') '                                     End A  = ', (CTX%OFFDIS_B(1,j),j=1,3)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,'(A,3(1ES14.6))') '                                     End B  = ', (CTX%OFFDIS_B(2,j),j=1,3)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) '   OFFDIS_G array of offsets transformed to global coords:'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,'(A,3(1ES14.6))') '                                     END A  = ', (CTX%OFFDIS_G(1,J),J=1,3)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,'(A,3(1ES14.6))') '                                     End B  = ', (CTX%OFFDIS_G(2,j),j=1,3)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) '   OFFDIS   array of offsets that will be used as global offsets (must equal OFFDIS_G above)'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,'(A,3(1ES14.6))') '                                     End A  = ', (CTX%OFFDIS(1,j),j=1,3)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,'(A,3(1ES14.6))') '                                     End B  = ', (CTX%OFFDIS(2,j),j=1,3)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
 
       ENDIF
 
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,'(A,3(1ES14.6))') '    ELEM_LEN_AB                             = ',CTX%ELEM_LEN_AB
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,'(A,3(1ES14.6))') '    ELEM_LEN_12                             = ',CTX%ELEM_LEN_12
 
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,*)
 
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,98799)
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,*)
 
 ! **********************************************************************************************************************************
@@ -1180,10 +1319,15 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
 ! If MAGK = 0 then diagonals are parallel so write error and quit
 
       IF (MAGK <=  EPS1) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+         !$OMP ATOMIC UPDATE
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1911) CTX%TYPE, CTX%EID
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1911) CTX%TYPE, CTX%EID
          ELSE
             IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
@@ -1223,10 +1367,15 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
       IF (MAGI <= EPS1) THEN
          SIDE_GRID1 = 1
          SIDE_GRID2 = 2
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+         !$OMP ATOMIC UPDATE
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1908) CTX%TYPE, CTX%EID, SIDE_GRID1, SIDE_GRID2
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1908) CTX%TYPE, CTX%EID, SIDE_GRID1, SIDE_GRID2
          ELSE
             IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
@@ -1255,10 +1404,15 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
 ! If MAGJ =0 then write error and quit.
 
       IF (MAGJ <= EPS1) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+         !$OMP ATOMIC UPDATE
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1912) CTX%TYPE, CTX%EID
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1912) CTX%TYPE, CTX%EID
          ELSE
             IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
@@ -1316,6 +1470,7 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
 
       QUAD_GEOM_ERR = 0
       CALL QUAD_GEOM_CHECK
+      IF (CTX%REQUIRES_SERIAL) RETURN
       IF (QUAD_GEOM_ERR > 0) THEN
          RETURN
       ENDIF
@@ -1361,37 +1516,55 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
 
       IF ((DEBUG(6) == 1) .AND. (CTX%WRT_BUG(0) == 1)) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  Coord transformation matrix that rotates a vector through angle QUAD_DELTA'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  --------------------------------------------------------------------------'
          DO I=1,3
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,90003) (CT_QD(I,J),J=1,3)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  TE matrix if local x is along side 1-2'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  --------------------------------------'
          DO I=1,3
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,90003) (TE_12(I,J),J=1,3)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  TE matrix if local x splits the angle between the diagonals'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  -----------------------------------------------------------'
          DO I=1,3
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,90003) (TE_SD(I,J),J=1,3)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
          IF (QUADAXIS == 'SPLITD') THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  Final TE matrix - local x splits angle between diagonals:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  --------------------------------------------------------'
          ELSE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  Final TE matrix - local x parallel to side 1-2:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  ----------------------------------------------'
          ENDIF
          DO I=1,3
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,90003) (CTX%TE(I,J),J=1,3)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
          CALL CHECK_TE_MATRIX ( CTX%TE, 'TE' )
       ENDIF
@@ -1452,11 +1625,15 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
 
 
       IF ((DEBUG(6) == 1) .AND. (CTX%WRT_BUG(0) == 1)) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  Grid coords in mean plane - using final coord system, TE:'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  --------------------------------------------------------'
          DO I=1,4
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,90003) (CTX%XEL(I,J),J=1,3)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
       ENDIF
 
@@ -1466,6 +1643,7 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
 
       IF (DABS(CTX%HBAR) > CTX%MXWARP) THEN
          CALL CALC_BMEANT
+         IF (CTX%REQUIRES_SERIAL) RETURN
       ENDIF
 
 
@@ -1528,7 +1706,9 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
       X4  = -X14
 
       IF ((DEBUG(6) == 1) .AND. (CTX%WRT_BUG(0) == 1)) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  Variables used in checking quad geometry:'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  ----------------------------------------'
          NAME( 1) = ' X12 = -V12B(t)*IVEC       =  '  ;  VAR( 1) = X12
          NAME( 2) = ' X13 = -V13B(t)*IVEC       =  '  ;  VAR( 2) = X13
@@ -1546,8 +1726,10 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
          NAME(14) = ' L34 = Side 3-4 length     =  '  ;  VAR(14) = L34
          NAME(15) = ' L41 = Side 4-1 length     =  '  ;  VAR(15) = L41
          DO I=1,15
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,90001) NAME(I),VAR(I)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
       ENDIF
 
@@ -1557,10 +1739,15 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
          QUAD_GEOM_ERR = QUAD_GEOM_ERR + 1
          SIDE_GRID1 = 1
          SIDE_GRID2 = 2
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+         !$OMP ATOMIC UPDATE
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1908) CTX%TYPE, CTX%EID, SIDE_GRID1, SIDE_GRID2
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1908) CTX%TYPE, CTX%EID, SIDE_GRID1, SIDE_GRID2
          ELSE
             IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
@@ -1576,10 +1763,15 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
          QUAD_GEOM_ERR = QUAD_GEOM_ERR + 1
          SIDE_GRID1 = 2
          SIDE_GRID2 = 3
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+         !$OMP ATOMIC UPDATE
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1908) CTX%TYPE, CTX%EID, SIDE_GRID1, SIDE_GRID2
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1908) CTX%TYPE, CTX%EID, SIDE_GRID1, SIDE_GRID2
          ELSE
             IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
@@ -1595,10 +1787,15 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
          QUAD_GEOM_ERR = QUAD_GEOM_ERR + 1
          SIDE_GRID1 = 3
          SIDE_GRID2 = 4
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+         !$OMP ATOMIC UPDATE
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1908) CTX%TYPE, CTX%EID, SIDE_GRID1, SIDE_GRID2
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1908) CTX%TYPE, CTX%EID, SIDE_GRID1, SIDE_GRID2
          ELSE
             IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
@@ -1614,10 +1811,15 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
          QUAD_GEOM_ERR = QUAD_GEOM_ERR + 1
          SIDE_GRID1 = 4
          SIDE_GRID2 = 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+         !$OMP ATOMIC UPDATE
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1908) CTX%TYPE, CTX%EID, SIDE_GRID1, SIDE_GRID2
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1908) CTX%TYPE, CTX%EID, SIDE_GRID1, SIDE_GRID2
          ELSE
             IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
@@ -1656,10 +1858,15 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
 
          IF (CW_ERR > 0) THEN
             QUAD_GEOM_ERR = QUAD_GEOM_ERR + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+            !$OMP ATOMIC UPDATE
             FATAL_ERR = FATAL_ERR + 1
             IF (WRT_ERR > 0) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(ERR,1910) CTX%TYPE, CTX%EID
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,1910) CTX%TYPE, CTX%EID
             ELSE
                IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
@@ -1680,20 +1887,29 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
       V13BM = DSQRT(V13B(1)*V13B(1) + V13B(2)*V13B(2) + V13B(3)*V13B(3))
       V24BM = DSQRT(V24B(1)*V24B(1) + V24B(2)*V24B(2) + V24B(3)*V24B(3))
       IF ((DEBUG(6) == 1) .AND. (CTX%WRT_BUG(0) == 1)) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  V13BM, V24BM diagonal lengths (in mean plane):'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  ----------------------------------------------'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,90003) V13BM,V24BM
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
       ENDIF
 
       IF (V13BM < EPS1) THEN
          QUAD_GEOM_ERR = QUAD_GEOM_ERR + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+         !$OMP ATOMIC UPDATE
          FATAL_ERR = FATAL_ERR + 1
          DIAG_GRID1 = 1
          DIAG_GRID2 = 3
          IF (WRT_ERR > 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1909) CTX%TYPE, CTX%EID, DIAG_GRID1, DIAG_GRID2
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1909) CTX%TYPE, CTX%EID, DIAG_GRID1, DIAG_GRID2
          ELSE
             IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
@@ -1707,12 +1923,17 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
 
       IF (V24BM < EPS1) THEN
          QUAD_GEOM_ERR = QUAD_GEOM_ERR + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+         !$OMP ATOMIC UPDATE
          FATAL_ERR = FATAL_ERR + 1
          DIAG_GRID1 = 2
          DIAG_GRID2 = 4
          IF (WRT_ERR > 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1909) CTX%TYPE, CTX%EID, DIAG_GRID1, DIAG_GRID2
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1909) CTX%TYPE, CTX%EID, DIAG_GRID1, DIAG_GRID2
          ELSE
             IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
@@ -1729,10 +1950,13 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
       CTX%WARP_WARN = EPS4*(V13BM + V24BM)/TWO
       DHBAR = DABS(CTX%HBAR)
       IF (DHBAR > CTX%WARP_WARN) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CALL ELEMENT_WARNING ( CTX )
          IF ((WRT_ERR > 0) .AND. (WRITE_WARN == 'Y')) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1915) CTX%TYPE, CTX%EID, DHBAR, CTX%WARP_WARN
             IF (SUPWARN == 'N') THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,1915) CTX%TYPE, CTX%EID, DHBAR, CTX%WARP_WARN
             ENDIF
          ELSE
@@ -1760,10 +1984,15 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
          ENDIF
          IF (IPNT > 0) THEN
             QUAD_GEOM_ERR = QUAD_GEOM_ERR + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+            !$OMP ATOMIC UPDATE
             FATAL_ERR = FATAL_ERR + 1
             IF (WRT_ERR > 0) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(ERR,1914) CTX%TYPE, CTX%EID, IPNT
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,1914) CTX%TYPE, CTX%EID, IPNT
             ELSE
                IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
@@ -1849,11 +2078,15 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
          NAME( 8) = 'CTN(THETA2)                     =  '  ;  VAR( 8) = CTN_TH2
          NAME( 9) = 'DELTA1 = SIN(THETA2-QUAD_GAMMA) =  '  ;  VAR( 9) = DELTA1
          NAME(10) = 'DELTA2 = SIN(THETA1+QUAD_GAMMA) =  '  ;  VAR(10) = DELTA2
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  Variables used in creating BMEAN matrix:'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  ---------------------------------------'
          DO I=1,10
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,90001) NAME(I),VAR(I)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
       ENDIF
 
@@ -2009,10 +2242,15 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
 ! If MAGK = 0 then diagonals are parallel so write error and quit
 
       IF (MAGK <=  EPS1) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+         !$OMP ATOMIC UPDATE
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1911) CTX%TYPE, CTX%EID
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1911) CTX%TYPE, CTX%EID
          ELSE
             IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
@@ -2053,10 +2291,15 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
       IF (MAGI <= EPS1) THEN
          SIDE_GRID1 = 1
          SIDE_GRID2 = 2
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+         !$OMP ATOMIC UPDATE
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1908) CTX%TYPE, CTX%EID, SIDE_GRID1, SIDE_GRID2
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1908) CTX%TYPE, CTX%EID, SIDE_GRID1, SIDE_GRID2
          ELSE
             IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
@@ -2085,10 +2328,15 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
 ! If MAGJ =0 then write error and quit.
 
       IF (MAGJ <= EPS1) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+         !$OMP ATOMIC UPDATE
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1912) CTX%TYPE, CTX%EID
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1912) CTX%TYPE, CTX%EID
          ELSE
             IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
@@ -2145,37 +2393,55 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
 
       IF ((DEBUG(6) == 2) .AND. (CTX%WRT_BUG(0) == 1)) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  Coord transformation matrix that rotates a vector through angle HEXA_DELTA'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  --------------------------------------------------------------------------'
          DO I=1,3
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,90003) (CT_QD(I,J),J=1,3)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  TE matrix if local x is along side 1-2'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  --------------------------------------'
          DO I=1,3
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,90003) (TE_12(I,J),J=1,3)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  TE matrix if local x splits the angle between the diagonals'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  -----------------------------------------------------------'
          DO I=1,3
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,90003) (TE_SD(I,J),J=1,3)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
          IF (HEXAXIS == 'SPLITD') THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  Final TE matrix - local x splits angle between diagonals:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  --------------------------------------------------------'
          ELSE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  Final TE matrix - local x parallel to side 1-2:'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*) '  ----------------------------------------------'
          ENDIF
          DO I=1,3
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,90003) (CTX%TE(I,J),J=1,3)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
          CALL CHECK_TE_MATRIX ( CTX%TE, 'TE' )
       ENDIF
@@ -2212,11 +2478,15 @@ bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformat
       ENDDO
 
       IF ((DEBUG(6) == 1) .AND. (CTX%WRT_BUG(0) == 1)) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  Grid coords in mean plane - using final coord system, TE:'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) '  --------------------------------------------------------'
          DO I=1,4
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,90003) (CTX%XEL(I,J),J=1,3)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
       ENDIF
 

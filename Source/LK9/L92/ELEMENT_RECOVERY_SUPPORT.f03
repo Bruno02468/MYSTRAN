@@ -26,6 +26,7 @@
 
    MODULE ELEMENT_RECOVERY_SUPPORT
 
+      USE ELEMENT_WORKSPACE, ONLY : DEFER_ELEMENT_DIAGNOSTIC
    IMPLICIT NONE
 
    PRIVATE
@@ -520,9 +521,13 @@
             IF (STR_CID /= -2) THEN
 ! Shells don't work because STR_TENSOR_TRANSFORM should be between setting STR_TENSOR and setting stress
 ! and shear strain may need factor of 2 before transforming.
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(ERR,9303)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,9303)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                FATAL_ERR = FATAL_ERR + 1
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                CALL OUTA_HERE ( 'Y' )
 
 ! Some of this code could be replaced with calls to TRANSFORM_SHELL_STR
@@ -538,6 +543,7 @@
                CTX%STRESS(8) = STR_TENSOR(2,3)
 
                CALL STR_TENSOR_TRANSFORM ( CTX, STR_TENSOR, STR_CID )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                                                               ! Transform 2D bending stresses
                STR_TENSOR(1,1) = CTX%STRESS(4)   ;   STR_TENSOR(1,2) = CTX%STRESS(6)   ;   STR_TENSOR(1,3) = ZERO
                STR_TENSOR(2,1) = CTX%STRESS(6)   ;   STR_TENSOR(2,2) = CTX%STRESS(5)   ;   STR_TENSOR(2,3) = ZERO
@@ -548,6 +554,7 @@
                CTX%STRESS(6) = STR_TENSOR(1,2)
 
                CALL STR_TENSOR_TRANSFORM ( CTX, STR_TENSOR, STR_CID )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                                                               ! Transform 2D membrane and transverse shear strains
                STR_TENSOR(1,1) = CTX%STRAIN(1)   ;   STR_TENSOR(1,2) = CTX%STRAIN(3)   ;   STR_TENSOR(1,3) = CTX%STRAIN(7)
                STR_TENSOR(2,1) = CTX%STRAIN(3)   ;   STR_TENSOR(2,2) = CTX%STRAIN(2)   ;   STR_TENSOR(2,3) = CTX%STRAIN(8)
@@ -560,6 +567,7 @@
                CTX%STRAIN(8) = STR_TENSOR(2,3)
 
                CALL STR_TENSOR_TRANSFORM ( CTX, STR_TENSOR, STR_CID )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                                                               ! Transform 2D bending strains
                STR_TENSOR(1,1) = CTX%STRAIN(4)   ;   STR_TENSOR(1,2) = CTX%STRAIN(6)   ;   STR_TENSOR(1,3) = ZERO
                STR_TENSOR(2,1) = CTX%STRAIN(6)   ;   STR_TENSOR(2,2) = CTX%STRAIN(5)   ;   STR_TENSOR(2,3) = ZERO
@@ -570,6 +578,7 @@
                CTX%STRAIN(6) = STR_TENSOR(1,2)
 
                CALL STR_TENSOR_TRANSFORM ( CTX, STR_TENSOR, STR_CID )
+               IF (CTX%REQUIRES_SERIAL) RETURN
 
             ENDIF
 
@@ -594,6 +603,7 @@
                STR_TENSOR(3,1) = CTX%STRESS(6)   ;   STR_TENSOR(3,2) = CTX%STRESS(5)   ;   STR_TENSOR(3,3) = CTX%STRESS(3)
 
                CALL STR_TENSOR_TRANSFORM ( CTX, STR_TENSOR, STR_CID_SOLID )
+               IF (CTX%REQUIRES_SERIAL) RETURN
 
                CTX%STRESS(1) = STR_TENSOR(1,1)
                CTX%STRESS(2) = STR_TENSOR(2,2)
@@ -608,6 +618,7 @@
                STR_TENSOR(3,1) = CTX%STRAIN(6)/2 ;   STR_TENSOR(3,2) = CTX%STRAIN(5)/2 ;   STR_TENSOR(3,3) = CTX%STRAIN(3)
 
                CALL STR_TENSOR_TRANSFORM ( CTX, STR_TENSOR, STR_CID_SOLID )
+               IF (CTX%REQUIRES_SERIAL) RETURN
 
                CTX%STRAIN(1) = STR_TENSOR(1,1)
                CTX%STRAIN(2) = STR_TENSOR(2,2)
@@ -619,9 +630,13 @@
             ELSE
 
                ! We don't know what to do for CORDM <= -2 because it's not defined in Mystran.
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(ERR,9304)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,9304)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                FATAL_ERR = FATAL_ERR + 1
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                CALL OUTA_HERE ( 'Y' )
 
             ENDIF
@@ -631,9 +646,13 @@
                                                            ! Other element types are not an error for STR_CID = -2 or -1,
                                                            ! both of which mean leave them as they are.
             IF (STR_CID /= -2) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(ERR,9203) CTX%TYPE
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,9203) CTX%TYPE
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                FATAL_ERR = FATAL_ERR + 1
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                CALL OUTA_HERE ( 'Y' )
             ENDIF
 
@@ -737,17 +756,20 @@
 
       ELSE IF (CTX%TYPE == 'USERIN  ') THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,9991) CTX%TYPE
 
       ELSE IF (CTX%TYPE == 'BUSH    ') THEN
 
          CALL ELEM_TRANSFORM_LBG ( CTX, 'KE' )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          DO I=1,6
             TEMP_OPT(I) ='N'
          ENDDO
          TEMP_OPT(4) = 'Y'
          CALL ELMOFF ( CTX, TEMP_OPT, 'Y' )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          DO I=1,NROWS
             DO J=1,NCOLS
@@ -856,22 +878,28 @@
 
 
       IF (DEBUG(56) > 0) THEN                              ! Print UEL, PEL to f06 for debug
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,5000)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,5004) TRIM(CTX%TYPE), CTX%EID, SCNUM(INT_SC_NUM)
          J = 0 ; K = 0
          DO I=1,CTX%ELDOF
             J = J+1
             IF (J == 1) THEN
                K = K+1
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,5006) '  GRID, COMP, UEL, PEL = ', CTX%AGRID(K), J, CTX%UEL(I), CTX%PEL(I)
             ELSE
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,5007) '        COMP, UEL, PEL = ', J, CTX%UEL(I), CTX%PEL(I)
             ENDIF
             IF (J == 6) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,*)
                J = 0
             ENDIF
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,5000)
       ENDIF
 

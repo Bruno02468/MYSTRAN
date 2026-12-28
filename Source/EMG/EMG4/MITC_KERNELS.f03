@@ -26,6 +26,7 @@
 
    MODULE MITC_KERNELS
 
+      USE ELEMENT_WORKSPACE, ONLY : DEFER_ELEMENT_DIAGNOSTIC
    IMPLICIT NONE
 
    PRIVATE
@@ -128,6 +129,7 @@
 ! **********************************************************************************************************************************
 
       CALL MITC_SHAPE_FUNCTIONS(CTX, R, S, PSH, DPSHG)
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
       G(:,:) = ZERO
 
@@ -191,6 +193,7 @@
 
                                                            ! Shape function derivatives at R,S
       CALL MITC_SHAPE_FUNCTIONS(CTX, R, S, PSH, DPSHG)
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
                                                            ! Extend shape function derivates to include
                                                            ! thickness direction (0) for convenience.
@@ -204,6 +207,7 @@
 
 ! Jacobian matrix
       CALL MITC_COVARIANT_BASIS( CTX, R, S, T, G )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
 ! Build strain-displacement matrix
 ! From "A continuum mechanics based four-node shell element for general nonlinear analysis" by Dvorkin and Bathe
@@ -294,6 +298,10 @@
 ! **********************************************************************************************************************************
 
       CALL MITC_COVARIANT_BASIS( CTX, R, S, T, G )
+      IF (CTX%REQUIRES_SERIAL) THEN
+         MITC_DETJ = 0
+         RETURN
+      ENDIF
 
       !DET(J) = G_R . (G_S x G_T)
       CALL CROSS(G(:,2), G(:,3), DUM1)
@@ -426,9 +434,13 @@
 
       ELSE
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,*) ' *ERROR: INCORRECT ELEMENT TYPE ', CTX%TYPE
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*) ' *ERROR: INCORRECT ELEMENT TYPE ', CTX%TYPE
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          FATAL_ERR = FATAL_ERR + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CALL OUTA_HERE ( 'Y' )
 
       ENDIF
@@ -440,6 +452,7 @@
       DO GP=1,CTX%ELGP
 
          CALL MITC_SHAPE_FUNCTIONS(CTX, CTX%GP_RS(1,GP), CTX%GP_RS(2,GP), PSH, DPSHG)
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
          TANGENT_R(:)=ZERO
          TANGENT_S(:)=ZERO
@@ -458,6 +471,7 @@
                                                            ! g_r x g_s = 0 there: use the normal at the element center instead.
          IF (DOT_PRODUCT(NORMAL, NORMAL) <= 1.0D-24*DOT_PRODUCT(TANGENT_R, TANGENT_R)*DOT_PRODUCT(TANGENT_S, TANGENT_S)) THEN
             CALL MITC_SHAPE_FUNCTIONS(CTX, ZERO, ZERO, PSH, DPSHG)
+            IF (CTX%REQUIRES_SERIAL) RETURN
             TANGENT_R(:)=ZERO
             TANGENT_S(:)=ZERO
             DO I=1,CTX%ELGP
@@ -505,9 +519,13 @@
                                                            ! 90 degrees would divide by zero and >90 degrees would be
                                                            ! inside-out.
          IF(THICKNESS_FACTOR < 0.01) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,*) ' *ERROR: SNORM IS TOO FAR FROM MIDSURFACE NORMAL'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,*) ' *ERROR: SNORM IS TOO FAR FROM MIDSURFACE NORMAL'
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR = FATAL_ERR + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CALL OUTA_HERE ( 'Y' )
          ENDIF
 
@@ -551,6 +569,7 @@
       IF ((CTX%TYPE(1:5) == 'QUAD4') .OR. (CTX%TYPE(1:5) == 'QUAD8')) THEN
 
          CALL SHP2DQ ( CTX, 0, 0, CTX%ELGP, 'MITC_SHAPE_FUNCTIONS', '', 0, R, S, 'N', PSH, DPSHG )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
                                                            ! Change node numbering to match Bathe's MITC4+ paper.
          IF (CTX%TYPE(1:5) == 'QUAD4') THEN
@@ -568,9 +587,13 @@
 
       ELSE
 
+        IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
         WRITE(ERR,*) ' *ERROR: INCORRECT ELEMENT TYPE ', CTX%TYPE
+        IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
         WRITE(F06,*) ' *ERROR: INCORRECT ELEMENT TYPE ', CTX%TYPE
+        IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
         FATAL_ERR = FATAL_ERR + 1
+        IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
         CALL OUTA_HERE ( 'Y' )
 
       ENDIF
@@ -666,8 +689,10 @@
 
 
       CALL MITC_COVARIANT_BASIS( CTX, R, S, T, G )
+      IF (CTX%REQUIRES_SERIAL) RETURN
       CALL MITC_CONTRAVARIANT_BASIS( G, G_CONTRA )
       E = MITC4_CARTESIAN_LOCAL_BASIS(CTX, R, S, T)
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
       ! The 3x3 transformation matrix A is defined by
       !    A_xy = g^y dot e_x
@@ -712,6 +737,10 @@
 ! **********************************************************************************************************************************
 
       CALL MITC_COVARIANT_BASIS( CTX, R, S, T, G )
+      IF (CTX%REQUIRES_SERIAL) THEN
+         MITC4_CARTESIAN_LOCAL_BASIS = 0
+         RETURN
+      ENDIF
 
       Z = G(:,3)
       Z = Z / DSQRT(DOT_PRODUCT(Z, Z))

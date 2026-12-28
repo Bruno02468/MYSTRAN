@@ -26,6 +26,7 @@
 
    MODULE MATERIAL_PROPERTIES
 
+      USE ELEMENT_WORKSPACE, ONLY : DEFER_ELEMENT_DIAGNOSTIC
    IMPLICIT NONE
 
    PRIVATE
@@ -154,10 +155,13 @@ mem:  IF (CTX%MTRL_TYPE(1) /= 0) THEN
 
             ELSE
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                IERROR = IERROR + 1
                IF (WRT_ERR > 0) THEN
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(ERR,1924) DEN1, CTX%EID, CTX%TYPE
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(F06,1924) DEN1, CTX%EID, CTX%TYPE
                ELSE
                   CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
@@ -317,10 +321,13 @@ mem:  IF (CTX%MTRL_TYPE(1) /= 0) THEN
 
             ELSE
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                IERROR = IERROR + 1
                IF (WRT_ERR > 0) THEN
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(ERR,1930) DEN1, CTX%EID, CTX%TYPE
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(F06,1930) DEN1, CTX%EID, CTX%TYPE
                ELSE
                   CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
@@ -333,11 +340,14 @@ mem:  IF (CTX%MTRL_TYPE(1) /= 0) THEN
          ELSE
 
             PROG_ERR = PROG_ERR + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             MESSAG = 'MEMBRANE'
             IERROR = IERROR + 1
             IF (WRT_ERR > 0) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(ERR,1903) SUBR_NAME, MESSAG, CTX%MTRL_TYPE(1)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,1903) SUBR_NAME, MESSAG, CTX%MTRL_TYPE(1)
             ELSE
                CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
@@ -402,10 +412,13 @@ bend: IF (CTX%MTRL_TYPE(2) /= 0) THEN
 
             ELSE
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                IERROR = IERROR + 1
                IF (WRT_ERR > 0) THEN
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(ERR,1924) DEN1, CTX%EID, CTX%TYPE
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(F06,1924) DEN1, CTX%EID, CTX%TYPE
                ELSE
                   CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
@@ -563,10 +576,13 @@ bend: IF (CTX%MTRL_TYPE(2) /= 0) THEN
 
             ELSE
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                IERROR = IERROR + 1
                IF (WRT_ERR > 0) THEN
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(ERR,1930) DEN1, CTX%EID, CTX%TYPE
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(F06,1930) DEN1, CTX%EID, CTX%TYPE
                ELSE
                   CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
@@ -579,11 +595,14 @@ bend: IF (CTX%MTRL_TYPE(2) /= 0) THEN
          ELSE
 
             PROG_ERR = PROG_ERR + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             MESSAG = 'BENDING'
             IERROR = IERROR + 1
             IF (WRT_ERR > 0) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(ERR,1903) SUBR_NAME, MESSAG, CTX%MTRL_TYPE(2)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,1903) SUBR_NAME, MESSAG, CTX%MTRL_TYPE(2)
             ELSE
                CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
@@ -670,11 +689,14 @@ tshr: IF (CTX%MTRL_TYPE(3) /= 0) THEN
          ELSE
 
             PROG_ERR = PROG_ERR + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             MESSAG = 'TRANSVERSE SHEAR'
             IERROR = IERROR + 1
             IF (WRT_ERR > 0) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(ERR,1903) SUBR_NAME, MESSAG, CTX%MTRL_TYPE(3)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,1903) SUBR_NAME, MESSAG, CTX%MTRL_TYPE(3)
             ELSE
                CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
@@ -739,10 +761,13 @@ coup: IF (CTX%MTRL_TYPE(4) /= 0) THEN
 
             ELSE
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                IERROR = IERROR + 1
                IF (WRT_ERR > 0) THEN
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(ERR,1924) DEN1, CTX%EID, CTX%TYPE
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(F06,1924) DEN1, CTX%EID, CTX%TYPE
                ELSE
                   CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
@@ -900,10 +925,13 @@ coup: IF (CTX%MTRL_TYPE(4) /= 0) THEN
 
             ELSE
 
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                IERROR = IERROR + 1
                IF (WRT_ERR > 0) THEN
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(ERR,1930) DEN1, CTX%EID, CTX%TYPE
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(F06,1930) DEN1, CTX%EID, CTX%TYPE
                ELSE
                   CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
@@ -916,11 +944,14 @@ coup: IF (CTX%MTRL_TYPE(4) /= 0) THEN
          ELSE
 
             PROG_ERR = PROG_ERR + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             MESSAG = 'BENDING'
             IERROR = IERROR + 1
             IF (WRT_ERR > 0) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(ERR,1903) SUBR_NAME, MESSAG, CTX%MTRL_TYPE(4)
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,1903) SUBR_NAME, MESSAG, CTX%MTRL_TYPE(4)
             ELSE
                CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
@@ -937,6 +968,7 @@ coup: IF (CTX%MTRL_TYPE(4) /= 0) THEN
 ! Quit if there was an invalid material type
 
       IF (PROG_ERR > 0) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CALL OUTA_HERE ( 'Y' )
       ENDIF
 
@@ -1062,18 +1094,26 @@ coup: IF (CTX%MTRL_TYPE(4) /= 0) THEN
 
          DEN1 = ONE + NU
          IF (DABS(DEN1) <= EPS1) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1919) CTX%EID,CTX%TYPE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1919) CTX%EID,CTX%TYPE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR = FATAL_ERR + 1
             IERROR = IERROR + 1
          ENDIF
 
          DEN2 = ONE - TWO*NU
          IF (DABS(DEN2) <= EPS1) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1936) CTX%EID,CTX%TYPE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1936) CTX%EID,CTX%TYPE
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             FATAL_ERR = FATAL_ERR + 1
             IERROR = IERROR + 1
          ENDIF
@@ -1133,9 +1173,13 @@ coup: IF (CTX%MTRL_TYPE(4) /= 0) THEN
 
       ELSE
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,1926) CTX%MTRL_TYPE(1)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1926) CTX%MTRL_TYPE(1)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          FATAL_ERR = FATAL_ERR + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CALL OUTA_HERE ( 'Y' )
          IERROR = IERROR + 1
 

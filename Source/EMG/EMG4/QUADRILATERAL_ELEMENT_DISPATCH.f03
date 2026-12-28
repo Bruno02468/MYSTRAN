@@ -26,6 +26,7 @@
 
    MODULE QUADRILATERAL_ELEMENT_DISPATCH
 
+      USE ELEMENT_WORKSPACE, ONLY : DEFER_ELEMENT_DIAGNOSTIC
    USE QUAD_MEMBRANE_SHEAR, ONLY :  QMEM1, QSHEAR
    USE DKQ, ONLY :  QPLT1
    USE MIN4, ONLY :  QPLT2
@@ -143,12 +144,19 @@
       YSD(4) = CTX%XEL(4,2) - CTX%XEL(1,2)
 
       IF ((DEBUG(6) > 0) .AND. (CTX%WRT_BUG(0) > 0)) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) ' Element side differences in x, y coords:'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*) ' ---------------------------------------'
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,98761) XSD(1), YSD(1)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,98762) XSD(2), YSD(2)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,98763) XSD(3), YSD(3)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,98764) XSD(4), YSD(4)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
       ENDIF
 
@@ -156,9 +164,11 @@
 
       AREA = ZERO
       CALL ORDER_GAUSS ( CTX, 2, SSS, HHH )
+      IF (CTX%REQUIRES_SERIAL) RETURN
       DO I=1,2
          DO J=1,2
             CALL JAC2D ( CTX, SSS(I), SSS(J), XSD, YSD, 'N', JAC, JACI, DETJ )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             AREA = AREA + HHH(I)*HHH(J)*DETJ
          ENDDO
       ENDDO
@@ -166,10 +176,14 @@
 ! If AREA <= 0, set error and return
 
       IF (AREA < EPS1) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1925) CTX%EID, CTX%TYPE, 'AREA', AREA
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,1925) CTX%EID, CTX%TYPE, 'AREA', AREA
          ELSE
             IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
@@ -222,6 +236,7 @@
             IORD = IORQ1S
             RED_INT_SHEAR = 'N'
             CALL QSHEAR ( CTX, OPT, IORD, RED_INT_SHEAR, XSD, YSD )
+            IF (CTX%REQUIRES_SERIAL) RETURN
          ENDIF
 
          IF (CTX%TYPE(1:5) == 'QUAD4') THEN
@@ -233,6 +248,7 @@
                   RED_INT_SHEAR = 'N'
                ENDIF
                CALL QMEM1 ( CTX, OPT, INT_ELEM_ID, IORD, RED_INT_SHEAR, AREA, XSD, YSD, BIG_BM )
+               IF (CTX%REQUIRES_SERIAL) RETURN
             ENDIF
          ENDIF
 
@@ -242,15 +258,21 @@
 
                if ((CTX%pcomp_props == 'Y') .and. (CTX%pcomp_lam == 'NON')) then
 
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(ERR,*) ' *ERROR: Code not written for SHELL_B effect on KE yet for QUAD4K elements'
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(ERR,*) '         Or, if QUAD4, make sure that the element has nonzero transverse shear moduli, G1Z, G2Z'
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(F06,*) ' *ERROR :Code not written for SHELL_B effect on KE yet for QUAD4K elements'
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(F06,*) '         Or, if QUAD4, make sure that the element has nonzero transverse shear moduli, G1Z, G2Z'
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   call outa_here ( 'Y' )
 
                endif
 
                CALL QPLT1 ( CTX, OPT, AREA, XSD, YSD )
+               IF (CTX%REQUIRES_SERIAL) RETURN
 
             ENDIF
 
@@ -259,13 +281,19 @@
 
                IF      (QUAD4TYP == 'MIN4  ') THEN
                   CALL QPLT2 ( CTX, OPT, AREA, XSD, YSD, BIG_BB )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                ELSE IF (QUAD4TYP == 'MIN4T ') THEN
                   CALL QPLT3 ( CTX, OPT, AREA, XSD, YSD, BIG_BB )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                ELSE
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   FATAL_ERR = FATAL_ERR + 1
                   IF (WRT_ERR > 0) THEN
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(ERR,1927) SUBR_NAME, QUAD4TYP
+                     IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                      WRITE(F06,1927) SUBR_NAME, QUAD4TYP
                   ELSE
                      IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
@@ -273,6 +301,7 @@
                         CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1) = 1927
                      ENDIF
                   ENDIF
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   CALL OUTA_HERE ( 'Y' )
                ENDIF
 
@@ -293,12 +322,16 @@
             IF      (CTX%TYPE(1:5) == 'QUAD4') THEN
 
                if (CTX%type == 'QUAD4K  ') then
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(ERR,*) ' *ERROR: Code not written for SHELL_B effect on KE yet for QUAD4K elements'
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(F06,*) ' *ERROR :Code not written for SHELL_B effect on KE yet for QUAD4K elements'
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   call outa_here ( 'Y' )
                endif
 
                CALL ORDER_GAUSS ( CTX, IORD_PCOMP, SSS, HHH )
+               IF (CTX%REQUIRES_SERIAL) RETURN
 
                GAUSS_PT = 0
                DO I=1,IORD_PCOMP
@@ -322,6 +355,7 @@
                      ENDDO
 
                      CALL JAC2D ( CTX, SSS(I), SSS(J), XSD, YSD, 'N', JAC, JACI, DETJ )
+                     IF (CTX%REQUIRES_SERIAL) RETURN
                      CALL MATMULT_FFF ( CTX%SHELL_B, BIG_BBI, 3, 3, CTX%ELDOF, DUM1 )
                      CALL MATMULT_FFF_T ( BIG_BMI, DUM1, 3, CTX%ELDOF, CTX%ELDOF, DUM2 )
                      INTFAC = DETJ*HHH(I)*HHH(J)
@@ -339,8 +373,11 @@
             ELSE IF (CTX%TYPE(1:5) == 'TRIA3') THEN
 
                if (CTX%type == 'TRIA3K  ') then
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(ERR,*) ' *ERROR: Code not written for SHELL_B effect on KE yet for TRIA3K elements'
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(F06,*) ' *ERROR :Code not written for SHELL_B effect on KE yet for TRIA3K elements'
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   call outa_here ( 'Y' )
                endif
 

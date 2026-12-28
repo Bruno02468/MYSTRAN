@@ -26,6 +26,7 @@
 
    MODULE SOLID_ELEMENTS
 
+      USE ELEMENT_WORKSPACE, ONLY : DEFER_ELEMENT_DIAGNOSTIC
    USE RESULT_COORDINATES, ONLY: ELMDIS
 
    USE QUADRATURE, ONLY          :  ORDER_GAUSS, ORDER_TRIA, ORDER_TETRA
@@ -254,12 +255,15 @@
       VOLUME = ZERO
       GAUSS_PT = 0
       CALL ORDER_GAUSS ( CTX, IORD, SSS, HHH )
+      IF (CTX%REQUIRES_SERIAL) RETURN
       DO K=1,IORD
          DO J=1,IORD
             DO I=1,IORD
                GAUSS_PT = GAUSS_PT + 1
                CALL SHP3DH ( CTX, I, J, K, CTX%ELGP, SUBR_NAME, IORD_MSG, IORD, SSS(I), SSS(J), SSS(K), 'Y', PSH, DPSHG )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL JAC3D ( CTX, SSS(I), SSS(J), SSS(K), DPSHG, 'Y', JAC, JACI, DETJ(GAUSS_PT) )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                VOLUME = VOLUME + HHH(I)*HHH(J)*HHH(K)*DETJ(GAUSS_PT)
             ENDDO
          ENDDO
@@ -269,9 +273,13 @@
 ! element's own dimensions, so no absolute tolerance (which would depend on the element size and model units) is used here.
 
       IF (VOLUME <= ZERO) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,1925) CTX%EID, CTX%TYPE, 'VOLUME', VOLUME
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1925) CTX%EID, CTX%TYPE, 'VOLUME', VOLUME
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          FATAL_ERR = FATAL_ERR + 1
          RETURN
       ENDIF
@@ -287,12 +295,14 @@
          M_1DOF(:,:) = ZERO
          GAUSS_PT = 0
          CALL ORDER_GAUSS ( CTX, IORD, SSS, HHH )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          DO K=1,IORD
             DO J=1,IORD
                DO I=1,IORD
                   GAUSS_PT = GAUSS_PT + 1
 
                   CALL SHP3DH ( CTX, I, J, K, CTX%ELGP, SUBR_NAME, IORD_MSG, IORD, SSS(I), SSS(J), SSS(K), 'N', PSH, DPSHG )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                   INTFAC = DETJ(GAUSS_PT)*HHH(I)*HHH(J)*HHH(K)
 
                   DO L=1,CTX%ELGP
@@ -307,6 +317,7 @@
 
 
          CALL EXPAND_MASS_DOFS( CTX, M_1DOF )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
       ENDIF
 
@@ -319,6 +330,7 @@
          B = ZERO
 
          CALL ORDER_GAUSS ( CTX, IORD, SSS, HHH )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          IORD_MSG = 'for 3-D solid strains,           input IORD = '
          GAUSS_PT = 0
          DO K=1,IORD
@@ -326,9 +338,12 @@
                DO I=1,IORD
                   GAUSS_PT = GAUSS_PT + 1
                   CALL SHP3DH ( CTX, I, J, K, CTX%ELGP, SUBR_NAME, IORD_MSG, IORD, SSS(I), SSS(J), SSS(K), 'N', PSH,DPSHG )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                   CALL JAC3D ( CTX, SSS(I), SSS(J), SSS(K), DPSHG, 'N', JAC, JACI, DETJ(GAUSS_PT) )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                   DPSHX = MATMUL(JACI, DPSHG)
                   CALL B3D_ISOPARAMETRIC ( CTX, DPSHX, GAUSS_PT, I, J, K, 'direct strains', 'Y', BI )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                   DO L=1,6
                      DO M=1,3*CTX%ELGP
                         B(L,M,GAUSS_PT) = BI(L,M)
@@ -398,6 +413,7 @@
 
                IORD_SH = 2
                CALL ORDER_GAUSS ( CTX, IORD_SH, SSS_SH, HHH_SH )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                IORD_MSG = 'for reduced integration,            IORD_SH = '
                GAUSS_PT = 0
                DO K=1,IORD_SH
@@ -405,9 +421,12 @@
                      DO I=1,IORD_SH
                         GAUSS_PT = GAUSS_PT + 1
                         CALL SHP3DH ( CTX, I, J, K, CTX%ELGP, SUBR_NAME, IORD_MSG, IORD_SH, SSS_SH(I), SSS_SH(J), SSS_SH(K), 'N', PSH,DPSHG )
+                        IF (CTX%REQUIRES_SERIAL) RETURN
                         CALL JAC3D ( CTX, SSS_SH(I), SSS_SH(J), SSS_SH(K), DPSHG, 'N', JAC, JACI, DETJ_SH(GAUSS_PT) )
+                        IF (CTX%REQUIRES_SERIAL) RETURN
                         DPSHX = MATMUL(JACI, DPSHG)
                         CALL B3D_ISOPARAMETRIC ( CTX, DPSHX, GAUSS_PT, I, J, K, 'direct strains', 'Y', BI )
+                        IF (CTX%REQUIRES_SERIAL) RETURN
                         DO L=1,6                           ! Direct rows are needed for direct-shear coupling terms of ES
                            DO M=1,3*CTX%ELGP
                               B_SH(L,M,GAUSS_PT) = BI(L,M)
@@ -423,8 +442,10 @@
 
          IF (HEXA8_EAS) THEN
             CALL BUILD_HEXA8_ASSUMED_STRAIN_DATA ( IERR )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             IF (IERR > 0) RETURN
             IF ((OPT(2) == 'Y') .OR. (OPT(3) == 'Y') .OR. (OPT(6) == 'Y')) CALL BUILD_HEXA8_EAS_THERMAL_DATA
+            IF (CTX%REQUIRES_SERIAL) RETURN
          ENDIF
 
       ENDIF
@@ -453,6 +474,7 @@
                      INTFAC = DETJ(GAUSS_PT)*HHH(I)*HHH(J)*HHH(K)
                      IF (DEBUG(191) == 0) THEN             ! Use temperatures at Gauss points for PTE
                         CALL SHP3DH ( CTX, I, J, K, CTX%ELGP, SUBR_NAME, IORD_MSG, IORD, SSS(I), SSS(J), SSS(K), 'N', PSH, DPSHG )
+                        IF (CTX%REQUIRES_SERIAL) RETURN
                         TGAUSS(1,:) = MATMUL(PSH, GRID_DT_ARRAY)
                         TEMP = TGAUSS(1,N) - TREF1
                      ELSE                                  ! Use avg element temperature for PTE
@@ -511,7 +533,9 @@
                                                            ! Calc SE1,2,3
           IORD_MSG = 'for 3-D solid strains,                      = '
           CALL SHP3DH ( CTX, 0, 0, 0, CTX%ELGP, SUBR_NAME, IORD_MSG, 1, SSI, SSJ, SSK, 'N', PSH, DPSHG )
+          IF (CTX%REQUIRES_SERIAL) RETURN
           CALL HEXA_EXTRAPOLATED_STRAIN_DISPL ( SSI, SSJ, SSK, BI, EPS_Q_PT )
+          IF (CTX%REQUIRES_SERIAL) RETURN
           DUM2 = MATMUL(CTX%ES,BI)
 
           DO I=1,3                                         ! Stress-displ matrices
@@ -564,6 +588,7 @@
 
          IF (RED3) THEN                                       ! Shear and direct-shear coupling energy with 2x2x2 Gauss points
             CALL ORDER_GAUSS ( CTX, 2, SSS_SH, HHH_SH )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             GAUSS_PT = 0
             DO K=1,2
                DO J=1,2
@@ -626,6 +651,7 @@
 
          IF (GENERATE_PRESS_LOAD == 'Y') THEN
             IF (DEBUG(186) > 0) CALL PRESS_LOAD_DEBUG ( '1' )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             FACE_COUNT = 0
             DO J=1,NSUB
 
@@ -638,17 +664,23 @@
                      FACE_COUNT = FACE_COUNT + 1
                      ELIDA = PLOAD4_3D_DATA(I,1)
                      IF (ELIDA /= CTX%EID) THEN
+                        IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                         FATAL_ERR = FATAL_ERR + 1
+                        IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                         WRITE(ERR,1921) SUBR_NAME, ELIDA, CTX%EID
+                        IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                         WRITE(F06,1921) SUBR_NAME, ELIDA, CTX%EID
+                        IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                         CALL OUTA_HERE ( 'Y' )
                      ENDIF
                      GA = PLOAD4_3D_DATA(I,4)
                      GB = PLOAD4_3D_DATA(I,5)
                      CALL PRESS_FACE_GRIDS ( IERR )
+                     IF (CTX%REQUIRES_SERIAL) RETURN
                      IF (IERR > 0) RETURN
 
                      IF (DEBUG(186) > 0) CALL PRESS_LOAD_DEBUG ( '2' )
+                     IF (CTX%REQUIRES_SERIAL) RETURN
 
                      SELECT CASE (FACE_NUM)
                      CASE (1)
@@ -670,14 +702,19 @@
                         PSIGN = -ONE
                         IDELT = 3
                      CASE DEFAULT
+                        IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                         FATAL_ERR = FATAL_ERR + 1
+                        IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                         WRITE(ERR,1922) SUBR_NAME, FACE_NUM
+                        IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                         WRITE(F06,1922) SUBR_NAME, FACE_NUM
+                        IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                         CALL OUTA_HERE ( 'Y' )
                         RETURN
                      END SELECT
 
                      CALL CALC_FACE_AREA
+                     IF (CTX%REQUIRES_SERIAL) RETURN
 
                      DO K=1,4
                         IDOF = 6*(FACE_NODES(FACE_NUM,K) - 1) + IDELT
@@ -685,6 +722,7 @@
                      ENDDO
 
                      IF (DEBUG(186) > 0) CALL PRESS_LOAD_DEBUG ( '3' )
+                     IF (CTX%REQUIRES_SERIAL) RETURN
 
                   ENDIF
 
@@ -692,7 +730,10 @@
 
             ENDDO
 
-            IF ((GENERATE_PRESS_LOAD == 'Y') .AND. (DEBUG(186) > 0)) WRITE(F06,*)
+            IF ((GENERATE_PRESS_LOAD == 'Y') .AND. (DEBUG(186) > 0)) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
+               WRITE(F06,*)
+            ENDIF
 
          ENDIF
 
@@ -704,7 +745,9 @@
       IF ((OPT(6) == 'Y') .AND. (LOAD_ISTEP > 1)) THEN
 
         CALL ELMDIS ( CTX )
+        IF (CTX%REQUIRES_SERIAL) RETURN
         CALL ELEM_STRE_STRN_ARRAYS ( CTX, 1, 'Y' )              ! Stress at the center, in local elem coords like B (not STR_CID coords)
+        IF (CTX%REQUIRES_SERIAL) RETURN
 
         SIGxx = CTX%STRESS(1)
         SIGyy = CTX%STRESS(2)
@@ -756,19 +799,29 @@
         ENDDO
 
         IF (DEBUG(178) >= 1) THEN
+          IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
           WRITE(F06,2001) TRIM(SUBR_NAME), OPT(6), LOAD_ISTEP, CTX%TYPE, CTX%EID
           K = 0
           DO I=1,CTX%ELGP
             K = 6*(I-1) + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,2101) (CTX%KED(K  ,J),J=1,3*CTX%ELGP)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,2101) (CTX%KED(K+1,J),J=1,3*CTX%ELGP)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,2101) (CTX%KED(K+2,J),J=1,3*CTX%ELGP)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,*)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,2101) (CTX%KED(K+3,J),J=1,3*CTX%ELGP)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,2101) (CTX%KED(K+4,J),J=1,3*CTX%ELGP)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,2101) (CTX%KED(K+5,J),J=1,3*CTX%ELGP)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,*)
           ENDDO
+          IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
           WRITE(F06,*)
         ENDIF
 
@@ -828,9 +881,12 @@
 ! **********************************************************************************************************************************
 
       CALL SHP3DH ( CTX, 0, 0, 0, CTX%ELGP, SUBR_NAME, IORD_MSG, 1, XI, ETA, ZETA, 'N', PSH_PT, DPSHG_PT )
+      IF (CTX%REQUIRES_SERIAL) RETURN
       CALL JAC3D ( CTX, XI, ETA, ZETA, DPSHG_PT, 'N', JAC_PT, JACI_PT, DETJ_PT )
+      IF (CTX%REQUIRES_SERIAL) RETURN
       DPSHX_PT = MATMUL(JACI_PT, DPSHG_PT)
       CALL B3D_ISOPARAMETRIC ( CTX, DPSHX_PT, 0, 1, 1, 1, 'all strains', 'N', BMAT )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
       EPS_Q = ZERO
       IF (HEXA8_EAS) THEN
@@ -877,6 +933,7 @@
          GSIGN(2) = MERGE( ONE, -ONE, (IC == 3) .OR. (IC == 4) .OR. (IC == 7) .OR. (IC == 8))
          GSIGN(3) = MERGE( ONE, -ONE, IC >= 5)
          CALL HEXA_STRAIN_DISPL ( GSIGN(1)/S3, GSIGN(2)/S3, GSIGN(3)/S3, BG, EPS_QG )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          LG    = (ONE + S3*GSIGN(1)*XI)*(ONE + S3*GSIGN(2)*ETA)*(ONE + S3*GSIGN(3)*ZETA)/8.0_DOUBLE
          BMAT  = BMAT  + LG*BG
          EPS_Q = EPS_Q + LG*EPS_QG
@@ -925,7 +982,9 @@
       IERR_OUT = 0
 
       CALL SHP3DH ( CTX, 0, 0, 0, CTX%ELGP, SUBR_NAME, IORD_MSG, 1, ZERO, ZERO, ZERO, 'N', PSH0, DPSHG0 )
+      IF (CTX%REQUIRES_SERIAL) RETURN
       CALL JAC3D ( CTX, ZERO, ZERO, ZERO, DPSHG0, 'N', JAC0, JAC0_INV, DETJ0 )
+      IF (CTX%REQUIRES_SERIAL) RETURN
       CALL SOLID_STRAIN_TRANSFORM ( JAC0_INV, EAS_T0 )
 
       EAS_G = ZERO
@@ -966,9 +1025,13 @@
       ENDIF
 
       IF (INFO /= 0) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,1966) CTX%EID, CTX%TYPE, 'EAS INTERNAL MODE STIFFNESS H', INFO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1966) CTX%EID, CTX%TYPE, 'EAS INTERNAL MODE STIFFNESS H', INFO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          FATAL_ERR          = FATAL_ERR + 1
          IERR_OUT           = 1
          RETURN
@@ -976,6 +1039,7 @@
 
       EAS_HINV_G = EAS_G
       CALL HEXA8_EAS_SOLVE ( 3*CTX%ELGP, EAS_HINV_G )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
 ! **********************************************************************************************************************************
  1966 FORMAT(' *ERROR  1966: ELEMENT ',I8,', TYPE ',A,': ',A,' IS NOT POSITIVE DEFINITE (CHOLESKY PIVOT ',I3,').',               &
@@ -1018,6 +1082,7 @@
                INTFAC2 = DETJ(IGP)*HHH(IG)*HHH(JG)*HHH(KG)
                MEALP   = MATMUL(TRANSPOSE(EAS_MODE(:,:,IGP)), EALP)
                CALL SHP3DH ( CTX, IG, JG, KG, CTX%ELGP, SUBR_NAME, IORD_MSG, IORD, SSS(IG), SSS(JG), SSS(KG), 'N', PSH_GP, DPSHG_GP )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                DO NT=1,NTSUB
                   TEMP_GP = SOLID_POINT_TEMPERATURE ( PSH_GP, NT )
                   EAS_HINV_Q(:,NT) = EAS_HINV_Q(:,NT) + MEALP*TEMP_GP*INTFAC2
@@ -1027,6 +1092,7 @@
       ENDDO
 
       CALL HEXA8_EAS_SOLVE ( NTSUB, EAS_HINV_Q )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
 ! **********************************************************************************************************************************
 
@@ -1080,9 +1146,13 @@
 
       CALL DPOTRS ( 'U', EAS_NUM_MODES, NRHS, EAS_HFAC, EAS_NUM_MODES, RHS, EAS_NUM_MODES, INFO )
       IF (INFO /= 0) THEN                                  ! DPOTRS only fails for invalid arguments
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,1921) SUBR_NAME, CTX%EID, CTX%TYPE, INFO, EAS_NUM_MODES, NRHS
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1921) SUBR_NAME, CTX%EID, CTX%TYPE, INFO, EAS_NUM_MODES, NRHS
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          FATAL_ERR = FATAL_ERR + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CALL OUTA_HERE ( 'Y' )
       ENDIF
 
@@ -1306,9 +1376,13 @@
 
       IF (FACE_NUM == 0) THEN
          IERR = IERR + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          FATAL_ERR = FATAL_ERR + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,1961) CTX%TYPE, CTX%EID, GA, GB
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1961) CTX%TYPE, CTX%EID, GA, GB
          RETURN
       ENDIF
@@ -1360,20 +1434,27 @@
 
       FACE_AREA = ZERO
       CALL ORDER_GAUSS ( CTX, 2, SSS, HHH )
+      IF (CTX%REQUIRES_SERIAL) RETURN
       DO II=1,2
          DO JJ=1,2
             IF      (FACE_NUM == 1) THEN
                CALL JAC2D ( CTX, SSS(II), SSS(JJ),-YSD, ZSD, 'N', JAC, JACI, DETJ )
+               IF (CTX%REQUIRES_SERIAL) RETURN
             ELSE IF (FACE_NUM == 2) THEN
                CALL JAC2D ( CTX, SSS(II), SSS(JJ), YSD, ZSD, 'N', JAC, JACI, DETJ )
+               IF (CTX%REQUIRES_SERIAL) RETURN
             ELSE IF (FACE_NUM == 3) THEN
                CALL JAC2D ( CTX, SSS(II), SSS(JJ), XSD, ZSD, 'N', JAC, JACI, DETJ )
+               IF (CTX%REQUIRES_SERIAL) RETURN
             ELSE IF (FACE_NUM == 4) THEN
                CALL JAC2D ( CTX, SSS(II), SSS(JJ),-XSD, ZSD, 'N', JAC, JACI, DETJ )
+               IF (CTX%REQUIRES_SERIAL) RETURN
             ELSE IF (FACE_NUM == 5) THEN
                CALL JAC2D ( CTX, SSS(II), SSS(JJ),-XSD, YSD, 'N', JAC, JACI, DETJ )
+               IF (CTX%REQUIRES_SERIAL) RETURN
             ELSE IF (FACE_NUM == 6) THEN
                CALL JAC2D ( CTX, SSS(II), SSS(JJ), XSD, YSD, 'N', JAC, JACI, DETJ )
+               IF (CTX%REQUIRES_SERIAL) RETURN
             ENDIF
             FACE_AREA = FACE_AREA + HHH(II)*HHH(JJ)*DETJ
          ENDDO
@@ -1403,25 +1484,35 @@
 
 ! **********************************************************************************************************************************
       IF      (WHAT == '1') THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,101) CTX%TYPE, CTX%EID
 
       ELSE IF (WHAT == '2') THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,201) FACE_COUNT, ISCNUM, FACE_NUM
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,202) I, CTX%EID, INT_ELEM_ID, ISCNUM, GA, GB
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,203)
          DO KK=1,4
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,204) KK, KK, FACE_AGRDS(FACE_NUM,KK), FACE_NODES(FACE_NUM,KK)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
 
       ELSE IF (WHAT == '3') THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,301) FACE_AREA, CTX%PRESS(3,J)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,302)
          DO KK=1,6*CTX%ELGP
             IF (CTX%PPE(KK,J) /= 0.D0) THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,303) KK, J, CTX%PPE(KK,J)
             ENDIF
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
 
       ENDIF
@@ -1573,6 +1664,7 @@
 
       CALL ORDER_TRIA  ( IORD_IJ, SS_I, SS_J, HH_IJ )
       CALL ORDER_GAUSS ( CTX, IORD_K , SS_K , HH_K  )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
 ! Calculate volume by Gaussian integration
 
@@ -1583,15 +1675,21 @@
          DO IJ=1,IORD_IJ
             GAUSS_PT = GAUSS_PT + 1
             CALL SHP3DP ( CTX, I, J, K, CTX%ELGP, SUBR_NAME, IORD_MSG, IORD_IJ, IORD_K, SS_I(IJ), SS_J(IJ), SS_K(K), 'Y', PSH, DPSHG )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             CALL JAC3D ( CTX, SS_I(IJ), SS_J(IJ), SS_K(K), DPSHG, 'Y', JAC, JACI, DETJ(GAUSS_PT) )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             VOLUME = VOLUME + HH_IJ(IJ)*HH_K(K)*DETJ(GAUSS_PT)
          ENDDO
       ENDDO
 
       IF (VOLUME <= ZERO) THEN                             ! If VOLUME <= 0, write error and return (det(J) is checked in JAC3D)
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,1925) CTX%EID, CTX%TYPE, 'VOLUME', VOLUME
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1925) CTX%EID, CTX%TYPE, 'VOLUME', VOLUME
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          FATAL_ERR = FATAL_ERR + 1
          RETURN
       ENDIF
@@ -1646,6 +1744,7 @@
                GAUSS_PT = GAUSS_PT + 1
 
                CALL SHP3DP ( CTX, I, J, K, CTX%ELGP, SUBR_NAME, IORD_MSG, IORD_IJ, IORD_K, SS_I(IJ), SS_J(IJ), SS_K(K), 'N', PSH, DPSHG )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                INTFAC = DETJ(GAUSS_PT)*HH_IJ(IJ)*HH_K(K)
 
                DO L=1,CTX%ELGP
@@ -1658,6 +1757,7 @@
 
 
          CALL EXPAND_MASS_DOFS( CTX, M_1DOF )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
       ENDIF
 
@@ -1675,9 +1775,12 @@ opt234:IF ((OPT(2) == 'Y') .OR. (OPT(3) == 'Y') .OR. (OPT(4) == 'Y') .OR. (OPT(6
             DO IJ=1,IORD_IJ
                GAUSS_PT = GAUSS_PT + 1
                CALL SHP3DP ( CTX, IJ, IJ, K, CTX%ELGP, SUBR_NAME, IORD_MSG, IORD_IJ, IORD_K, SS_I(IJ), SS_J(IJ), SS_K(K), 'N', PSH, DPSHG )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL JAC3D ( CTX, SS_I(IJ), SS_J(IJ), SS_K(K), DPSHG, 'N', JAC, JACI, DETJ(GAUSS_PT) )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                CALL MATMULT_FFF ( JACI, DPSHG, 3, 3, CTX%ELGP, DPSHX )
                CALL B3D_ISOPARAMETRIC ( CTX, DPSHX, GAUSS_PT, IJ, IJ, K, 'direct strains', 'Y', BI )
+               IF (CTX%REQUIRES_SERIAL) RETURN
                DO L=1,6
                   DO M=1,3*CTX%ELGP
                      B(L,M,GAUSS_PT) = BI(L,M)
@@ -1758,6 +1861,7 @@ opt234:IF ((OPT(2) == 'Y') .OR. (OPT(3) == 'Y') .OR. (OPT(4) == 'Y') .OR. (OPT(6
                IORD_K_SH  = 2
                CALL ORDER_TRIA  ( IORD_IJ_SH, SS_I_SH, SS_J_SH, HH_IJ_SH )
                CALL ORDER_GAUSS ( CTX, IORD_K_SH , SS_K_SH , HH_K_SH  )
+               IF (CTX%REQUIRES_SERIAL) RETURN
 
                GAUSS_PT = 0
                IORD_MSG = 'reduced: tria-cross-section x z direction   = '
@@ -1766,9 +1870,12 @@ opt234:IF ((OPT(2) == 'Y') .OR. (OPT(3) == 'Y') .OR. (OPT(4) == 'Y') .OR. (OPT(6
                      GAUSS_PT = GAUSS_PT + 1
                      CALL SHP3DP ( CTX, IJ, IJ, K, CTX%ELGP, SUBR_NAME, IORD_MSG, IORD_IJ_SH, IORD_K_SH,                                    &
                                    SS_I_SH(IJ), SS_J_SH(IJ), SS_K_SH(K), 'N', PSH, DPSHG )
+                     IF (CTX%REQUIRES_SERIAL) RETURN
                      CALL JAC3D ( CTX, SS_I_SH(IJ), SS_J_SH(IJ), SS_K_SH(K), DPSHG, 'N', JAC, JACI, DETJ_SH(GAUSS_PT) )
+                     IF (CTX%REQUIRES_SERIAL) RETURN
                      CALL MATMULT_FFF ( JACI, DPSHG, 3, 3, CTX%ELGP, DPSHX )
                      CALL B3D_ISOPARAMETRIC ( CTX, DPSHX, GAUSS_PT, IJ, IJ, K, 'direct strains', 'Y', BI )
+                     IF (CTX%REQUIRES_SERIAL) RETURN
                      DO L=1,6                                ! Direct rows are needed for direct-shear coupling terms of ES
                         DO M=1,3*CTX%ELGP
                            B_SH(L,M,GAUSS_PT) = BI(L,M)
@@ -1815,6 +1922,7 @@ opt234:IF ((OPT(2) == 'Y') .OR. (OPT(3) == 'Y') .OR. (OPT(4) == 'Y') .OR. (OPT(6
                   IF (DEBUG(191) == 0) THEN                ! Use temperatures at Gauss points for PTE
                      CALL SHP3DP ( CTX, IJ, IJ, K, CTX%ELGP, SUBR_NAME, IORD_MSG, IORD_IJ, IORD_K, SS_I(IJ), SS_J(IJ), SS_K(K),             &
                                    'N', PSH, DPSHG )
+                     IF (CTX%REQUIRES_SERIAL) RETURN
                      CALL MATMULT_FFF ( PSH, GRID_DT_ARRAY, 1, CTX%ELGP, NTSUB, TGAUSS )
                      TEMP = TGAUSS(1,N) - TREF1
                   ELSE                                     ! Use avg element temperature for PTE
@@ -1863,9 +1971,12 @@ opt234:IF ((OPT(2) == 'Y') .OR. (OPT(3) == 'Y') .OR. (OPT(4) == 'Y') .OR. (OPT(6
 
           IORD_MSG = 'for triangular-cross section x z direction  = '
           CALL SHP3DP ( CTX, 1, 1, 1, CTX%ELGP, SUBR_NAME, IORD_MSG, 1, 1, SSI, SSJ, SSK, 'N', PSH, DPSHG )
+          IF (CTX%REQUIRES_SERIAL) RETURN
           CALL JAC3D ( CTX, SSI, SSJ, SSK, DPSHG, 'N', JAC, JACI, DUM_DETJ )
+          IF (CTX%REQUIRES_SERIAL) RETURN
           CALL MATMULT_FFF ( JACI, DPSHG, 3, 3, CTX%ELGP, DPSHX )
           CALL B3D_ISOPARAMETRIC ( CTX, DPSHX, 0, 1, 1, 1, 'all strains', 'N', BI )
+          IF (CTX%REQUIRES_SERIAL) RETURN
           CALL MATMULT_FFF ( CTX%ES, BI, 6, 6, 3*CTX%ELGP, DUM2 )
 
           DO I=1,3
@@ -1968,7 +2079,9 @@ opt234:IF ((OPT(2) == 'Y') .OR. (OPT(3) == 'Y') .OR. (OPT(4) == 'Y') .OR. (OPT(6
       IF ((OPT(6) == 'Y') .AND. (LOAD_ISTEP > 1)) THEN
 
         CALL ELMDIS ( CTX )
+        IF (CTX%REQUIRES_SERIAL) RETURN
         CALL ELEM_STRE_STRN_ARRAYS ( CTX, 1, 'Y' )              ! Stress at the center, in local elem coords like B (not STR_CID coords)
+        IF (CTX%REQUIRES_SERIAL) RETURN
 
         SIGxx = CTX%STRESS(1)
         SIGyy = CTX%STRESS(2)
@@ -2029,19 +2142,29 @@ opt234:IF ((OPT(2) == 'Y') .OR. (OPT(3) == 'Y') .OR. (OPT(4) == 'Y') .OR. (OPT(6
         ENDDO
 
         IF (DEBUG(178) >= 1) THEN
+          IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
           WRITE(F06,2001) TRIM(SUBR_NAME), OPT(6), LOAD_ISTEP, CTX%TYPE, CTX%EID
           K = 0
           DO I=1,CTX%ELGP
             K = 6*(I-1) + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,2101) (CTX%KED(K  ,J),J=1,3*CTX%ELGP)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,2101) (CTX%KED(K+1,J),J=1,3*CTX%ELGP)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,2101) (CTX%KED(K+2,J),J=1,3*CTX%ELGP)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,*)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,2101) (CTX%KED(K+3,J),J=1,3*CTX%ELGP)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,2101) (CTX%KED(K+4,J),J=1,3*CTX%ELGP)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,2101) (CTX%KED(K+5,J),J=1,3*CTX%ELGP)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,*)
           ENDDO
+          IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
           WRITE(F06,*)
         ENDIF
 
@@ -2174,7 +2297,9 @@ opt234:IF ((OPT(2) == 'Y') .OR. (OPT(3) == 'Y') .OR. (OPT(4) == 'Y') .OR. (OPT(6
       VOLUME = ZERO
       DO I=1,IORD
          CALL SHP3DT ( CTX, I, CTX%ELGP, SUBR_NAME, IORD_MSG, IORD, SSS_I(I), SSS_J(I), SSS_K(I), 'Y', PSH, DPSHG )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          CALL JAC3D ( CTX, SSS_I(I), SSS_J(I), SSS_K(I), DPSHG, 'Y', JAC, JACI, DETJ(I) )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          VOLUME = VOLUME + HHH_IJK(I)*DETJ(I)
       ENDDO
 
@@ -2182,9 +2307,13 @@ opt234:IF ((OPT(2) == 'Y') .OR. (OPT(3) == 'Y') .OR. (OPT(4) == 'Y') .OR. (OPT(6
 ! element's own dimensions, so no absolute tolerance (which would depend on the element size and model units) is used here.
 
       IF (VOLUME <= ZERO) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(ERR,1925) CTX%EID, CTX%TYPE, 'VOLUME', VOLUME
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,1925) CTX%EID, CTX%TYPE, 'VOLUME', VOLUME
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          FATAL_ERR = FATAL_ERR + 1
          RETURN
       ENDIF
@@ -2238,6 +2367,7 @@ opt234:IF ((OPT(2) == 'Y') .OR. (OPT(3) == 'Y') .OR. (OPT(4) == 'Y') .OR. (OPT(6
             GAUSS_PT = GAUSS_PT + 1
 
             CALL SHP3DT ( CTX, I, CTX%ELGP, SUBR_NAME, IORD_MSG, IORD, SSS_I(I), SSS_J(I), SSS_K(I), 'N', PSH, DPSHG )
+            IF (CTX%REQUIRES_SERIAL) RETURN
             INTFAC = DETJ(I)*HHH_IJK(I)
 
             DO L=1,CTX%ELGP
@@ -2249,6 +2379,7 @@ opt234:IF ((OPT(2) == 'Y') .OR. (OPT(3) == 'Y') .OR. (OPT(4) == 'Y') .OR. (OPT(6
 
 
          CALL EXPAND_MASS_DOFS( CTX, M_1DOF )
+         IF (CTX%REQUIRES_SERIAL) RETURN
 
       ENDIF
 
@@ -2260,9 +2391,12 @@ opt234:IF ((OPT(2) == 'Y') .OR. (OPT(3) == 'Y') .OR. (OPT(4) == 'Y') .OR. (OPT(6
       IORD_MSG = 'for 3-D solid strains,           input IORD = '
       DO I=1,IORD
          CALL SHP3DT ( CTX, I, CTX%ELGP, SUBR_NAME, IORD_MSG, IORD, SSS_I(I), SSS_J(I), SSS_K(I), 'N', PSH, DPSHG )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          CALL JAC3D ( CTX, SSS_I(I), SSS_J(I), SSS_K(I), DPSHG, 'N', JAC, JACI, DETJ(I) )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          CALL MATMULT_FFF ( JACI, DPSHG, 3, 3, CTX%ELGP, DPSHX )
          CALL B3D_ISOPARAMETRIC ( CTX, DPSHX, I, I, I, I, 'direct strains', 'Y', BI )
+         IF (CTX%REQUIRES_SERIAL) RETURN
          DO L=1,6
             DO M=1,3*CTX%ELGP
                B(L,M,I) = BI(L,M)
@@ -2299,6 +2433,7 @@ opt234:IF ((OPT(2) == 'Y') .OR. (OPT(3) == 'Y') .OR. (OPT(4) == 'Y') .OR. (OPT(6
                INTFAC = DETJ(GAUSS_PT)*HHH_IJK(I)
                IF (DEBUG(191) == 0) THEN                ! Use temperatures at Gauss points for PTE
                   CALL SHP3DT ( CTX, I, CTX%ELGP, SUBR_NAME, IORD_MSG, IORD, SSS_I(I), SSS_J(I), SSS_K(I), 'N', PSH, DPSHG )
+                  IF (CTX%REQUIRES_SERIAL) RETURN
                   CALL MATMULT_FFF ( PSH, GRID_DT_ARRAY, 1, CTX%ELGP, NTSUB, TGAUSS )
                   TEMP = TGAUSS(1,N) - TREF1
                ELSE                                     ! Use avg element temperature for PTE
@@ -2342,9 +2477,12 @@ opt234:IF ((OPT(2) == 'Y') .OR. (OPT(3) == 'Y') .OR. (OPT(4) == 'Y') .OR. (OPT(6
           GAUSS_PT = 1                                     ! Calc SE1,2,3
           IORD_MSG = 'for 3-D solid strains,                      = '
           CALL SHP3DT ( CTX, 1, CTX%ELGP, SUBR_NAME, IORD_MSG, 1, SSI, SSJ, SSK, 'N', PSH, DPSHG )
+          IF (CTX%REQUIRES_SERIAL) RETURN
           CALL JAC3D ( CTX, SSI, SSJ, SSK, DPSHG, 'N', JAC, JACI, DUM_DETJ )
+          IF (CTX%REQUIRES_SERIAL) RETURN
           CALL MATMULT_FFF ( JACI, DPSHG, 3, 3, CTX%ELGP, DPSHX )
           CALL B3D_ISOPARAMETRIC ( CTX, DPSHX, 0, 1, 1, 1, 'all strains', 'N', BI )
+          IF (CTX%REQUIRES_SERIAL) RETURN
           CALL MATMULT_FFF ( CTX%ES, BI, 6, 6, 3*CTX%ELGP, DUM2 )
 
           DO I=1,3
@@ -2422,7 +2560,9 @@ opt234:IF ((OPT(2) == 'Y') .OR. (OPT(3) == 'Y') .OR. (OPT(4) == 'Y') .OR. (OPT(6
       IF ((OPT(6) == 'Y') .AND. (LOAD_ISTEP > 1)) THEN
 
         CALL ELMDIS ( CTX )
+        IF (CTX%REQUIRES_SERIAL) RETURN
         CALL ELEM_STRE_STRN_ARRAYS ( CTX, 1, 'Y' )              ! Stress at the center, in local elem coords like B (not STR_CID coords)
+        IF (CTX%REQUIRES_SERIAL) RETURN
 
         SIGxx = CTX%STRESS(1)
         SIGyy = CTX%STRESS(2)
@@ -2485,19 +2625,29 @@ opt234:IF ((OPT(2) == 'Y') .OR. (OPT(3) == 'Y') .OR. (OPT(4) == 'Y') .OR. (OPT(6
         ENDDO
 
         IF (DEBUG(178) >= 1) THEN
+          IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
           WRITE(F06,2001) TRIM(SUBR_NAME), OPT(6), LOAD_ISTEP, CTX%TYPE, CTX%EID
           K = 0
           DO I=1,CTX%ELGP
             K = 6*(I-1) + 1
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,2101) (CTX%KED(K  ,J),J=1,3*CTX%ELGP)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,2101) (CTX%KED(K+1,J),J=1,3*CTX%ELGP)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,2101) (CTX%KED(K+2,J),J=1,3*CTX%ELGP)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,*)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,2101) (CTX%KED(K+3,J),J=1,3*CTX%ELGP)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,2101) (CTX%KED(K+4,J),J=1,3*CTX%ELGP)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,2101) (CTX%KED(K+5,J),J=1,3*CTX%ELGP)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,*)
           ENDDO
+          IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
           WRITE(F06,*)
         ENDIF
 

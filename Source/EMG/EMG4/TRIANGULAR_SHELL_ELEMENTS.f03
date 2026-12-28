@@ -26,6 +26,7 @@
 
    MODULE TRIANGULAR_SHELL_ELEMENTS
 
+      USE ELEMENT_WORKSPACE, ONLY : DEFER_ELEMENT_DIAGNOSTIC
    IMPLICIT NONE
 
    PRIVATE
@@ -140,10 +141,13 @@
          AR = ONE/AR
       ENDIF
       IF (AR > TWO + TENTH) THEN
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          CALL ELEMENT_WARNING ( CTX )
          IF ((WRT_ERR > 0) .AND. (WRITE_WARN == 'Y')) THEN
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(ERR,1924) CTX%TYPE, CTX%EID, AR, TWO
             IF (SUPWARN == 'N') THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,1924) CTX%TYPE, CTX%EID, AR, TWO
             ENDIF
          ELSE
@@ -181,6 +185,7 @@
          IF (CTX%TYPE(1:5) == 'TRIA3') THEN
             IF (CTX%INTL_MID(1) /= 0) THEN
                CALL TMEM1 ( CTX, OPT, AREA, X2E, X3E, Y3E, 'Y', BIG_BM )
+               IF (CTX%REQUIRES_SERIAL) RETURN
             ENDIF
          ENDIF
 
@@ -193,6 +198,7 @@
          IF (CTX%TYPE == 'TRIA3   ') THEN
             IF (CTX%INTL_MID(2) /= 0) THEN
                CALL TPLT2 (CTX, OPT, AREA, X2E, X3E, Y3E, 'Y', IERROR, KV, PTV, PPV, B2V, B3V, S2V, S3V, BIG_BB, MN4T_QD, TRIA_NUM, PSI)
+               IF (CTX%REQUIRES_SERIAL) RETURN
             ENDIF
          ENDIF
 
@@ -209,8 +215,11 @@
             IF ((CTX%PCOMP_PROPS == 'Y') .AND. (CTX%PCOMP_LAM == 'NON')) THEN
 
                if (CTX%type == 'TRIA3K  ') then
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(ERR,*) ' *ERROR: Code not written for SHELL_B effect on KE yet for TRIA3K elements'
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   WRITE(F06,*) ' *ERROR :Code not written for SHELL_B effect on KE yet for TRIA3K elements'
+                  IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                   call outa_here ( 'Y' )
                endif
 
@@ -362,25 +371,37 @@
 
       IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (CTX%WRT_BUG(8) > 0)) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,1101) ELDT_BUG_BMAT_BIT, CTX%TYPE, CTX%EID
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,8901) SUBR_NAME
          DO I=1,3
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,8902) I,(BM(I,J),J=1,CTX%ELDOF)
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(BUG,*)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(BUG,*)
 
       ENDIF
 
       IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (CTX%WRT_BUG(9) > 0)) THEN
         IF (DEBUG(202) > 0) THEN
+           IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
            WRITE(BUG,1101) ELDT_BUG_BCHK_BIT, CTX%TYPE, CTX%EID
+           IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
            WRITE(BUG,9100)
+           IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
            WRITE(BUG,9101)
+           IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
            WRITE(BUG,9102)
+           IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
            WRITE(BUG,9103)
+           IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
            WRITE(BUG,9104)
            CALL BCHECK_2D ( CTX, BM, 'M', ID, 3, 18, 3, CTX%XEL, CTX%XEB, BW )
+           IF (CTX%REQUIRES_SERIAL) RETURN
         ENDIF
       ENDIF
 
@@ -493,10 +514,15 @@
       IF ((OPT(6) == 'Y') .AND. (LOAD_ISTEP > 1)) THEN
 
         IF (CTX%PCOMP_PROPS == 'Y') THEN
+          IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
           FATAL_ERR          = FATAL_ERR + 1
+          IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
           CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+          IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
           WRITE(ERR,*) ' *ERROR: Code not written for CTRIA3 composite buckling or differential stiffness.'
+          IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
           WRITE(F06,*) ' *ERROR: Code not written for CTRIA3 composite buckling or differential stiffness.'
+          IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
           CALL OUTA_HERE ( 'Y' )
         ENDIF
 
@@ -523,6 +549,7 @@
 !        -1  -1
 
         CALL ELMDIS ( CTX )
+        IF (CTX%REQUIRES_SERIAL) RETURN
 
         DO I=1,CTX%ELGP
           DO J=1,CTX%ELGP
@@ -531,6 +558,7 @@
         ENDDO
 
         CALL ELEM_STRE_STRN_ARRAYS (CTX, 1)                     ! Stress at the Gauss point
+        IF (CTX%REQUIRES_SERIAL) RETURN
 
         FORCEx  = CTX%FCONV(1)*CTX%STRESS(1)                       ! Engineering forces at the Gauss point
         FORCEy  = CTX%FCONV(1)*CTX%STRESS(2)
@@ -1403,6 +1431,7 @@
 
             IF (DEBUG(53) > 0) THEN
                CALL DEBUG_ROT_AXES_2
+               IF (CTX%REQUIRES_SERIAL) RETURN
             ENDIF
 
          ENDIF
@@ -1422,6 +1451,7 @@
 ! BB is used in several places below:
 
       CALL BBMIN3 ( CTX, A, B, AREA, '(bending strains)', 'Y', BB )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
 ! **********************************************************************************************************************************
 ! Determine element thermal loads. Code is only valid for materials with ALPHA-12 = 0.
@@ -1647,6 +1677,7 @@
 
          IF (CTX%SHRSUM > EPS1) THEN
             CALL CALC_PHI_SQ ( CTX, IERROR )
+            IF (CTX%REQUIRES_SERIAL) RETURN
          ELSE
             CTX%PHI_SQ = ZERO
          ENDIF
@@ -1664,15 +1695,20 @@
          ENDDO
          IF (DEBUG(54) == 1) THEN
             IF (MN4T_QD == 'Y') THEN
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,'(A,I2,A,A,I8)') ' KV, in TPLT2 for MIN4T QUAD4: tria ', TRIA_NUM, ' of 4 for ',TRIM(CTX%TYPE), CTX%EID
             ELSE
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,'(A,I8)') ' KV in TPLT2 for TRIA3 ', CTX%EID
             ENDIF
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,*) '    Column  3      Column  4      Column  5      Column  9      Column 10      Column 11      Column 15',&
                        '      Column 16      Column 17'
             DO I=1,9
+               IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
                WRITE(F06,'(9ES15.6)') (KV(I,J),J=1,9)
             ENDDO
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,*)
          ENDIF
 
@@ -1694,11 +1730,13 @@
 ! BS (transverse shear strain-displ matrices) is used in several places below:
 
       CALL BBMIN3 ( CTX, A, B, AREA, '(bending strains)', 'N', BB )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
       XI(1) = ONE/THREE
       XI(2) = ONE/THREE
       XI(3) = ONE/THREE
       CALL BSMIN3 ( CTX, XI, A, B, AREA, '(transverse shear strains)', 'Y', BS )
+      IF (CTX%REQUIRES_SERIAL) RETURN
 
 ! Calc BEi matrices regardless of OPT
 
@@ -1852,98 +1890,136 @@
 
 ! Write outputs
 
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,98720)
 
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,'(A,I2,A,I8,A,1ES14.6,A)') ' Data for TRIA_NUM ', tria_num,' of MIN4T QUAD4 elem ', CTX%eid, ' which is to be rotated',&
                                           conv_rad_deg*psi,' deg'
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,55566)
 
       MI(1) = ' Transforms 6 stress and 6x6 matl matrices from tria to quad axes (TF transpose transforms strains)'
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,99664) 'TF', MI(1)
       DO I=1,3
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,99667) (TF(I,J),J=1,6)
       ENDDO
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,*)
       DO I=4,6
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,99667) (TF(I,J),J=1,6)
       ENDDO
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,*)
 
       MI(2) = ' Portion of TF: transforms 3x3 EB_TRIA, EBM_TRIA from tria to quad axes'
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,99664) 'TF_MB', MI(2)
       DO I=1,3
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,99668) (TF_MB(I,J),J=1,3)
       ENDDO
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,*)
 
       MI(3) = '  Portion of TF: transforms 2x2 ET_TRIA from tria to quad axes'
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,99664) 'TF_TS', MI(3)
       DO I=1,2
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,99669) (TF_TS(I,J),J=1,2)
       ENDDO
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,*)
 
       MI(4) = ' Coord transf matrix which will rotate a vector in local elem'
       MI(5) = ' coord system to a vector in the material coord system (Um = TME*Ue)'
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,99664) 'TME', MI(4)   ;   WRITE(F06,99663) MI(5)
       DO I=1,3
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,99668) (TME(I,J),J=1,3)
       ENDDO
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,*)
 
 
 bend: IF ((CTX%MTRL_TYPE(2) == 2) .OR. (CTX%MTRL_TYPE(2) == 8)) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,99665) 'EB_TRIA '
          DO I=1,3
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,99668) (EB0(I,J),J=1,3), (EB_TRIA(I,J),J=1,3)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)   ;   WRITE(F06,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,99665) 'SHELL_D_TRIA'
          DO I=1,3
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,99668) (SHELL_D0_TRIA(I,J),J=1,3), (SHELL_D_TRIA(I,J),J=1,3)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
 
       ENDIF bend
 
 tshr: IF ((CTX%MTRL_TYPE(3) == 2) .OR. (CTX%MTRL_TYPE(3) == 8)) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          write(f06,99665) 'ET_TRIA '
          do i=1,2
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             write(f06,99669) (et0(i,j),j=1,2), (et_tria(i,j),j=1,2)
          enddo
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          write(f06,*)   ;   write(f06,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          write(f06,99665) 'SHELL_T_TRIA'
          DO I=1,2
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,99669) (SHELL_T0_TRIA(I,J),J=1,2), (SHELL_T_TRIA(I,J),J=1,2)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
 
       ENDIF tshr
 
 mbend:IF ((CTX%MTRL_TYPE(4) == 2) .OR. (CTX%MTRL_TYPE(4) == 8)) THEN
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,99665) 'EBM_TRIA'
          DO I=1,3
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,99668) (EBM0(I,J),J=1,3), (EBM_TRIA(I,J),J=1,3)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)   ;   WRITE(F06,*)
 
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,99665) 'SHELL_B_TRIA'
          DO I=1,3
+            IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
             WRITE(F06,99668) (SHELL_B0_TRIA(I,J),J=1,3), (SHELL_B_TRIA(I,J),J=1,3)
          ENDDO
+         IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
          WRITE(F06,*)
 
       ENDIF mbend
 
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,*)
 
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,98799)
 
+      IF (DEFER_ELEMENT_DIAGNOSTIC(CTX)) RETURN
       WRITE(F06,*)
 
 ! **********************************************************************************************************************************
