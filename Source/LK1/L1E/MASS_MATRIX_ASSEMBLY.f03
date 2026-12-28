@@ -28,8 +28,7 @@
 
    USE ELEMENT_TRANSFORMATIONS, ONLY:  ELEM_TRANSFORM_LBG
    USE PENTIUM_II_KIND, ONLY       :  LONG, DOUBLE, SPARSE_INDEX
-   USE ASSEMBLY_PATTERN, ONLY      :  GRID_PAIR_PATTERN, PATTERN_INIT, PATTERN_ADD_ELEM, PATTERN_NTERM, PATTERN_FILL, PATTERN_FREE,   &
-                                      CSR_SLOT, COMPACT_CSR
+   USE SPARSE_ASSEMBLY, ONLY      :  SPARSE_ACCUMULATOR, ACCUM_INIT, ACCUM_ADD, ACCUM_NTERM, ACCUM_FILL, COMPACT_CSR
 
    IMPLICIT NONE
 
@@ -58,24 +57,24 @@
 
 ! Element mass processor
 
-! EMP generates the portion of the G-set mass matrix due to element mass, MGGE, directly in compressed row storage. Subr EMP_SYMBOLIC
-! first finds the exact pattern of MGGE and allocates it with sorted col numbers in each row. Each nonzero element mass term is then
-! added into its slot. Only terms on and above the diagonal are kept if PARAM SPARSTOR = SYM. Assembled terms that are exactly zero
-! (from cancellation of element contributions) are removed in subr SPARSE_MGG.
+! EMP generates element mass MGGE in one element pass using growable sparse rows. Element terms are transformed
+! and filtered before insertion, and the final rows are copied into sorted CRS with the requested SPARSTOR.
+! SPARSE_MGG removes exactly zero assembled terms and merges the other mass contributions as before.
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE, SPARSE_INDEX
       USE IOUNT1, ONLY                :  ERR, F06, SC1, WRT_BUG, WRT_ERR
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, ELDT_BUG_ME_BIT, ELDT_F22_ME_BIT, IBIT, LINKNO, MBUG, MELDOF, NDOFG, NELE, &
-                                         NGRID, NSUB
+                                         NGRID, NSUB, LTERM_MGGE, NTERM_MGGE
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
       USE CONSTANTS_1, ONLY           :  ZERO
-      USE PARAMS, ONLY                :  SPARSTOR
+      USE PARAMS, ONLY                :  SPARSTOR, SUPINFO
       USE DOF_TABLES, ONLY            :  TDOF, TDOF_ROW_START
       USE MODEL_STUF, ONLY            :  AGRID, ELDT, ELDOF, ELGP, GRID_ID, NUM_EMG_FATAL_ERRS, ME, OELDT, PLY_NUM, TYPE
       USE SPARSE_MATRICES, ONLY       :  I_MGGE, J_MGGE, MGGE
       USE ELEMENT_TRANSFORMATIONS, ONLY:  ELEM_TRANSFORM_LBG
 
       USE EMG_MOD, ONLY               :  EMG
+      USE LINK1_WORKSPACE_LIFECYCLE, ONLY:  ALLOCATE_L1_MGG
       USE TEMP_FILE_WRITERS, ONLY     :  WRITE_FIJFIL
       USE DOF_ARRAY_INDEXING, ONLY    :  GET_ARRAY_ROW_NUM, GET_GRID_NUM_COMPS
       USE DOF_NUMBERING, ONLY         :  TDOF_COL_NUM
@@ -104,7 +103,9 @@
       INTEGER(LONG)                   :: NUM_COMPS         ! 6 if GRID is a physical grid, 1 if a scalar point
       INTEGER(LONG)                   :: ROW_NUM_START     ! DOF number where TDOF data begins for a grid
       INTEGER(LONG)                   :: TDOF_ROW_NUM      ! Row number in array TDOF
-      INTEGER(SPARSE_INDEX)           :: POS               ! Slot in MGGE where a term is added
+      INTEGER(SPARSE_INDEX)           :: POS               ! Position within the accumulator row
+      TYPE(SPARSE_ACCUMULATOR)         :: ACCUM
+      REAL(DOUBLE)                    :: TERM_SUM
 
       REAL(DOUBLE)                    :: DQE(MELDOF,NSUB)  ! Dummy array in call to ELEM_TRANSFORM_LBG
 
@@ -128,14 +129,14 @@
       OPT(5) = 'N'                                         ! OPT(5) is for calc of PPE
       OPT(6) = 'N'                                         ! OPT(6) is for calc of KE-diff stiff
 
-! Find the pattern of MGGE and allocate it
+! Initialise the sparse accumulator (no symbolic element pass)
 
-      CALL EMP_SYMBOLIC ( OPT )
+      CALL ACCUM_INIT ( ACCUM, NDOFG )
 
 ! Process the elements:
 
       IF ((DEBUG(10) == 22) .OR. (DEBUG(10) == 23) .OR. (DEBUG(10) == 32) .OR. (DEBUG(10) == 33)) THEN
-         CALL DUMPEMS ( '0', 0, 0, 0, 0, 0_SPARSE_INDEX )
+         CALL DUMPEMS ( '0', 0, 0, 0, 0, 0_SPARSE_INDEX, ZERO )
       ENDIF
 
       CALL TDOF_COL_NUM ( 'G ',  G_SET_COL_NUM )
@@ -189,7 +190,7 @@
             CALL ELEM_TRANSFORM_LBG ( 'ME', ME, DQE )
          ENDIF
 
-! Remove roundoff-level terms from ME (must be the same as in subr EMP_SYMBOLIC)
+! Remove roundoff-level terms from ME before inserting into the accumulator
 
          CALL FILTER_ELEM_MASS_MATRIX
 
@@ -222,11 +223,10 @@ mgg_cols:   DO K = KSTART,ELDOF
                   ENDIF
                ENDIF
 
-               POS = CSR_SLOT ( I_MGGE, J_MGGE, MGG_ROW, MGG_COL )
-               MGGE(POS) = MGGE(POS) + ME(J,K)
+               CALL ACCUM_ADD ( ACCUM, MGG_ROW, MGG_COL, ME(J,K), POS, TERM_SUM )
 
                IF ((DEBUG(10) == 22) .OR. (DEBUG(10) == 23) .OR. (DEBUG(10) == 32) .OR. (DEBUG(10) == 33)) THEN
-                  CALL DUMPEMS ( 'A', J, K, MGG_ROW, MGG_COL, POS )
+                  CALL DUMPEMS ( 'A', J, K, MGG_ROW, MGG_COL, POS, TERM_SUM )
                ENDIF
 
             ENDDO mgg_cols
@@ -237,6 +237,24 @@ mgg_cols:   DO K = KSTART,ELDOF
       ENDDO elems
 
       WRITE(SC1,*) CR13
+
+! Quit if IERROR > 0
+
+      IF (IERROR > 0) THEN
+         WRITE(ERR,9876) IERROR
+         WRITE(F06,9876) IERROR
+         CALL OUTA_HERE ( 'Y' )                                    ! IERROR is count of all subr EMG errors, so quit
+      ENDIF
+
+
+! The final number of distinct terms (including cancellation to zero) is now known.
+
+      NTERM_MGGE = ACCUM_NTERM ( ACCUM )
+      LTERM_MGGE = NTERM_MGGE
+      WRITE(ERR,3) NTERM_MGGE
+      IF (SUPINFO == 'N') WRITE(F06,3) NTERM_MGGE
+      CALL ALLOCATE_L1_MGG ( 'MGGE', SUBR_NAME )
+      CALL ACCUM_FILL ( ACCUM, I_MGGE, J_MGGE, MGGE )
 
 ! Debug output:
 
@@ -251,18 +269,11 @@ mgg_cols:   DO K = KSTART,ELDOF
          WRITE(F06,*)
       ENDIF
 
-! Quit if IERROR > 0
-
-      IF (IERROR > 0) THEN
-         WRITE(ERR,9876) IERROR
-         WRITE(F06,9876) IERROR
-         CALL OUTA_HERE ( 'Y' )                                    ! IERROR is count of all subr EMG errors, so quit
-      ENDIF
-
-
       RETURN
 
 ! **********************************************************************************************************************************
+    3 FORMAT(' *INFORMATION: NUMBER OF TERMS IN THE ASSEMBLED MGGE MASS MATRIX IS                  = ',I12)
+
  1260 FORMAT(/,'          ROW              POS     MGGE COL          MGGE')
 
  1261 FORMAT(1X,I12,1X,I16,1X,I12,3X,1ES21.14)
@@ -280,7 +291,7 @@ mgg_cols:   DO K = KSTART,ELDOF
 
 ! ##################################################################################################################################
 
-      SUBROUTINE DUMPEMS ( WHAT, J, K, MGG_ROW, MGG_COL, POS )
+      SUBROUTINE DUMPEMS ( WHAT, J, K, MGG_ROW, MGG_COL, POS, TERM_SUM )
 
 ! Prints out info on the assembly of the element mass matrix in subr EMP
 
@@ -293,9 +304,10 @@ mgg_cols:   DO K = KSTART,ELDOF
       INTEGER(LONG)    , INTENT(IN)   :: K                 ! Col number of elem mass matrix term, ME(J,K)
       INTEGER(LONG)    , INTENT(IN)   :: MGG_COL           ! Col number of MGG matrix where ME(J,K) goes
       INTEGER(LONG)    , INTENT(IN)   :: MGG_ROW           ! Row number of MGG matrix where ME(J,K) goes
-      INTEGER(SPARSE_INDEX), INTENT(IN) :: POS             ! Slot in MGGE where the term was added
+      INTEGER(SPARSE_INDEX), INTENT(IN) :: POS             ! Current row-local position of the term
+      REAL(DOUBLE), INTENT(IN)        :: TERM_SUM
 
-      CHARACTER(LEN=*), PARAMETER     :: HDR = "(4X,'ELEM       J       K MGG_ROW MGG_COL          POS         SUM')"
+      CHARACTER(LEN=*), PARAMETER     :: HDR = "(4X,'ELEM       J       K MGG_ROW MGG_COL     ROW_POS         SUM')"
       CHARACTER(LEN=*), PARAMETER     :: ROW = "(1X,'A',I6,I8,I8,I8,I8,I13,1ES12.3)"
 
 ! **********************************************************************************************************************************
@@ -312,97 +324,6 @@ mgg_cols:   DO K = KSTART,ELDOF
       END SUBROUTINE EMP
 
 ! ##################################################################################################################################
-
-      SUBROUTINE EMP_SYMBOLIC ( OPT )
-
-! Finds the exact pattern of the G-set element mass matrix, MGGE, and allocates MGGE in CRS form with that pattern, sorted col
-! numbers in each row and zero values. The element mass matrices are generated, transformed and filtered as in subr EMP, but only to
-! find which terms are nonzero (see module ASSEMBLY_PATTERN). Sets LTERM_MGGE and NTERM_MGGE to the number of terms.
-
-      USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE, SPARSE_INDEX
-      USE IOUNT1, ONLY                :  ERR, F06, SC1, WRT_BUG
-      USE SCONTR, ONLY                :  BLNK_SUB_NAM, LTERM_MGGE, MELDOF, NELE, NSUB, NTERM_MGGE
-      USE PARAMS, ONLY                :  SUPINFO
-      USE CONSTANTS_1, ONLY           :  ZERO
-      USE MODEL_STUF, ONLY            :  NUM_EMG_FATAL_ERRS, ME, PLY_NUM, TYPE
-      USE SPARSE_MATRICES, ONLY       :  I_MGGE, J_MGGE
-
-      USE EMG_MOD, ONLY               :  EMG
-      USE FILE_LIFECYCLE, ONLY        :  OUTA_HERE
-      USE LINK1_WORKSPACE_LIFECYCLE, ONLY:  ALLOCATE_L1_MGG
-      USE PROGRESS_COUNTERS, ONLY     :  COUNTER_INIT, COUNTER_PROGRESS
-
-      IMPLICIT NONE
-
-      CHARACTER, PARAMETER            :: CR13 = CHAR(13)   ! This causes a carriage return simulating the "+" action in a FORMAT
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'EMP_SYMBOLIC'
-      CHARACTER( 1*BYTE), INTENT(IN)  :: OPT(6)            ! Option flags for subr EMG, as set up in subr EMP
-
-      INTEGER(LONG)                   :: I                 ! DO loop index
-      INTEGER(LONG)                   :: IERROR            ! Count of EMG errors
-
-      REAL(DOUBLE)                    :: DQE(MELDOF,NSUB)  ! Dummy array in call to ELEM_TRANSFORM_LBG
-
-      TYPE(GRID_PAIR_PATTERN)         :: PAT               ! Pattern of MGGE
-
-! **********************************************************************************************************************************
-      DQE = ZERO
-
-      CALL PATTERN_INIT ( PAT )
-
-      IERROR = 0
-      CALL COUNTER_INIT('     Mass matrix pattern. Process elem       ', NELE)
-elems:DO I=1,NELE
-
-         WRT_BUG = 0
-         NUM_EMG_FATAL_ERRS = 0
-         PLY_NUM = 0
-         CALL EMG ( I, OPT, 'N', SUBR_NAME, 'N' )          ! 'N' means do not write to BUG file
-
-         IF (NUM_EMG_FATAL_ERRS /= 0) THEN
-            IERROR = IERROR + NUM_EMG_FATAL_ERRS
-            CYCLE elems
-         ENDIF
-
-         IF ((TYPE(1:4) /= 'ELAS') .AND. (TYPE /= 'USERIN  ')) THEN
-            CALL ELEM_TRANSFORM_LBG ( 'ME', ME, DQE )
-         ENDIF
-         CALL FILTER_ELEM_MASS_MATRIX
-
-         CALL PATTERN_ADD_ELEM ( PAT, ME, ZERO, .TRUE. )
-
-         CALL COUNTER_PROGRESS(I)
-      ENDDO elems
-      WRITE(SC1,*) CR13
-
-      IF (IERROR > 0) THEN
-         WRITE(ERR,9876) IERROR
-         WRITE(F06,9876) IERROR
-         CALL OUTA_HERE ( 'Y' )                            ! IERROR is count of all subr EMG errors, so quit
-      ENDIF
-
-! Count the terms and allocate MGGE
-
-      NTERM_MGGE = PATTERN_NTERM ( PAT, 'MASS' )
-      LTERM_MGGE = NTERM_MGGE
-      WRITE(ERR,3) NTERM_MGGE
-      IF (SUPINFO == 'N') WRITE(F06,3) NTERM_MGGE
-
-      CALL ALLOCATE_L1_MGG ( 'MGGE', SUBR_NAME )
-      CALL PATTERN_FILL ( PAT, I_MGGE, J_MGGE )
-      CALL PATTERN_FREE ( PAT )
-
-      RETURN
-
-! **********************************************************************************************************************************
-    3 FORMAT(' *INFORMATION: NUMBER OF TERMS IN THE ASSEMBLED MGGE MASS MATRIX IS                  = ',I12)
-
- 9876 FORMAT(/,' PROCESSING ABORTED DUE TO ABOVE ',I8,' ELEMENT GENERATION ERRORS')
-
-! **********************************************************************************************************************************
-
-      END SUBROUTINE EMP_SYMBOLIC
-
 
       SUBROUTINE MGGC_MASS_MATRIX
 
@@ -1116,8 +1037,7 @@ j_do2:   DO
       SUBROUTINE FILTER_ELEM_MASS_MATRIX
 
 ! Removes roundoff-level terms from the current element mass matrix ME (after it has been transformed to global coords) using subr
-! FILTER_MASS_MATRIX. This must be called identically by subr EMP_SYMBOLIC (which finds the pattern of MGGE) and subr EMP (which
-! assembles it), so that every term EMP adds is in the pattern.
+! FILTER_MASS_MATRIX before assembling into MGGE.
 
 ! ELAS and USERIN elements are not transformed, and USERIN mass is user-supplied, so their ME is not filtered here (callers only
 ! skip exact zeros).
