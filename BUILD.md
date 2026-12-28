@@ -242,11 +242,14 @@ Only SOLLIB is necessary; the other lines show their defaults.
 - `AMGITER`: positive maximum PCG iterations per RHS.
 - `AMGSMTH`: `AUTO` (default) selects `SGS` if any independent L-set
   rotational DOFs (GRID components 4--6) remain after reduction/AUTOSPC,
-  or if the DOF table cannot be classified; otherwise it selects `SPAI0`.
+  if the model contains any higher-order elements (`TETRA10`, `PENTA15`,
+  `HEXA20`, `TRIA6`, `QUAD8`), or if either classification is unavailable;
+  otherwise it selects `SPAI0`. The element types are classified in LINK0,
+  on fresh runs and restarts, before the element data is freed.
   `SPAI0` is a zero-fill sparse approximate inverse (parallel, low storage).
   `SGS` is symmetric Gauss-Seidel (potentially fewer iterations, but
   AMGCL's parallel SGS makes two additional reordered matrix copies).
-  The active-DOF rule is a conservative heuristic, not an SPD test;
+  These selection rules are conservative heuristics, not an SPD test;
   a reference grid with surviving rotations can select SGS even on a
   predominantly solid model. Explicit `SPAI0` and `SGS` bypass AUTO
   selection and automatic smoother retries.
@@ -288,7 +291,8 @@ and subsequent RHS use the same direct factors.
 
 The F06 reports setup time, solve time, iteration count, number of
 candidate modes, hierarchy bytes including scaling, residuals and fallback
-status. AUTO additionally reports the active rotational L-set DOF count
+status. AUTO additionally reports the first higher-order element type
+found (or `NONE` or `UNKNOWN`), the active rotational L-set DOF count
 (or unavailable classification), initial selection, and any smoother retry.
 Each logged setup/solve time belongs to that attempt, while the linear
 solution phase timing includes retries. Hierarchy bytes exclude the original MYSTRAN matrix, temporary

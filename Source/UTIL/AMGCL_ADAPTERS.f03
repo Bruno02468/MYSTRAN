@@ -7,7 +7,11 @@ MODULE AMGCL_ADAPTERS
 
    IMPLICIT NONE
    PRIVATE
-   PUBLIC :: AMG_SETUP_KLL, AMG_SOLVE_KLL, AMG_FREE, AMG_BUILD_BASIS
+   PUBLIC :: AMG_SETUP_KLL, AMG_SOLVE_KLL, AMG_FREE, AMG_BUILD_BASIS, AMG_CLASSIFY_ELEMENTS
+
+   ! Retain only the first higher-order element type found in LINK0, before
+   ! ETYPE is deallocated. NONE means no listed higher-order type was found.
+   CHARACTER(8) :: AMG_HIGHER_ORDER_TYPE = 'UNKNOWN'
 
    ! Keep these status values in sync with enum mys_amg_status in amgcl_bridge.h.
    INTEGER(LONG), PARAMETER :: AMG_SETUP_FAILED = 3, AMG_BREAKDOWN = 5, AMG_NO_CONVERGENCE = 6
@@ -56,9 +60,29 @@ MODULE AMGCL_ADAPTERS
 
 CONTAINS
 
-   ! Select from actual surviving L-set DOFs, not element types or GRID NDOF.
-   ! A solid model with an independent rotational reference grid is deliberately
-   ! treated conservatively; no unvalidated rotational-fraction threshold.
+   SUBROUTINE AMG_CLASSIFY_ELEMENTS
+      USE MODEL_STUF, ONLY : ETYPE
+      USE SCONTR, ONLY : NELE
+
+      INTEGER(LONG) :: I
+
+      AMG_HIGHER_ORDER_TYPE = 'UNKNOWN'
+      IF (.NOT. ALLOCATED(ETYPE)) RETURN
+      IF (NELE < 0 .OR. NELE > SIZE(ETYPE)) RETURN
+
+      AMG_HIGHER_ORDER_TYPE = 'NONE'
+      DO I=1,NELE
+         SELECT CASE (ETYPE(I))
+         CASE ('TETRA10', 'PENTA15', 'HEXA20', 'TRIA6', 'QUAD8')
+            AMG_HIGHER_ORDER_TYPE = ETYPE(I)
+            RETURN
+         END SELECT
+      ENDDO
+   END SUBROUTINE AMG_CLASSIFY_ELEMENTS
+
+   ! Select SGS for any supported higher-order element or surviving L-set
+   ! rotational DOF. Use SPAI0 only when both classifications are available
+   ! and neither criterion applies. No unvalidated fraction threshold.
    SUBROUTINE AMG_SELECT_SMOOTHER ( N, REQUESTED, SMOOTHER )
       USE DOF_TABLES, ONLY : TDOFI
       USE DOF_LOOKUP_UTILS, ONLY : TDOF_COL_NUM
@@ -73,6 +97,8 @@ CONTAINS
       IF (REQUESTED /= AMG_AUTO) RETURN
 
       SMOOTHER = AMG_SGS
+      WRITE(SC1,902) TRIM(AMG_HIGHER_ORDER_TYPE)
+      WRITE(F06,902) TRIM(AMG_HIGHER_ORDER_TYPE)
       NACTIVE = 0
       NROT = 0
       IF (ALLOCATED(TDOFI)) THEN
@@ -89,7 +115,7 @@ CONTAINS
                   IF (COMP >= 4) NROT = NROT + 1
                ENDDO
                IF (I > NDOFG .AND. NACTIVE == N) THEN
-                  IF (NROT == 0) SMOOTHER = AMG_SPAI0
+                  IF (NROT == 0 .AND. AMG_HIGHER_ORDER_TYPE == 'NONE') SMOOTHER = AMG_SPAI0
                   WRITE(SC1,901) NROT, SMOOTHER
                   WRITE(F06,901) NROT, SMOOTHER
                   RETURN
@@ -101,6 +127,7 @@ CONTAINS
       WRITE(SC1,*) ' AMGCL AUTO: L-SET DOF CLASSIFICATION UNAVAILABLE; SELECTED SGS.'
       WRITE(F06,*) ' AMGCL AUTO: L-SET DOF CLASSIFICATION UNAVAILABLE; SELECTED SGS.'
  901  FORMAT(' AMGCL AUTO: ACTIVE ROTATIONAL L-SET DOFS = ',I0,', SELECTED SMOOTHER (0=SGS, 1=SPAI0) = ',I1)
+ 902  FORMAT(' AMGCL AUTO: FIRST HIGHER-ORDER ELEMENT TYPE = ',A)
    END SUBROUTINE AMG_SELECT_SMOOTHER
 
    SUBROUTINE AMG_REPORT_RETRY ( PHASE, STATUS )

@@ -38,6 +38,9 @@
 
       SUBROUTINE LINK0
       USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
+#ifdef _STATIC_AMGCL
+      USE AMGCL_ADAPTERS, ONLY : AMG_CLASSIFY_ELEMENTS
+#endif
 
 ! LINK0:
 
@@ -636,6 +639,11 @@ res14:IF (RESTART == 'N') THEN
 
 
       ENDIF res14
+
+#ifdef _STATIC_AMGCL
+      ! Both fresh runs and restarts have ETYPE here; it is freed before LINK3.
+      CALL AMG_CLASSIFY_ELEMENTS
+#endif
 
       ! Subcase processing
       CALL ALLOCATE_MODEL_STUF ( 'GROUT, ELOUT', SUBR_NAME )
