@@ -35,6 +35,7 @@
    CONTAINS
 
       SUBROUTINE CALC_ELEM_STRAINS ( SIZE_ALLOCATED, NUM1, NUM_FEMAP_ROWS, WRITE_OGEL, WRITE_FEMAP )
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Calls routines that process the STRAIN array calculated in subr ELEM_STRE_STRN_ARRAYS to obtain element specific strain values
 ! that will be written to the F06 file.
@@ -43,7 +44,6 @@
       USE IOUNT1, ONLY                :  ERR, F06
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, FATAL_ERR
       USE TIMDAT, ONLY                :  TSEC
-      USE MODEL_STUF, ONLY            :  TYPE
       USE CONSTANTS_1, ONLY           :  ZERO
       USE ROD_BAR_OUTPUT, ONLY        :  ROD_MARGIN
 
@@ -66,21 +66,21 @@
 ! **********************************************************************************************************************************
 ! Calculate STRAIN for shell and solid elements
 
-      IF      ((TYPE(1:3) == 'BAR'  ) .OR. (TYPE(1:4) == 'BUSH') .OR. (TYPE(1:4) == 'ELAS') .OR. (TYPE(1:3) == 'ROD'  )) THEN
+      IF      ((SERIAL_ELEMENT%TYPE(1:3) == 'BAR'  ) .OR. (SERIAL_ELEMENT%TYPE(1:4) == 'BUSH') .OR. (SERIAL_ELEMENT%TYPE(1:4) == 'ELAS') .OR. (SERIAL_ELEMENT%TYPE(1:3) == 'ROD'  )) THEN
          CALL ONE_D_STRAIN_OUTPUTS ( SIZE_ALLOCATED, NUM1, NUM_FEMAP_ROWS, WRITE_OGEL, WRITE_FEMAP )
 
-      ELSE IF ((TYPE(1:5) == 'TRIA3') .OR. (TYPE(1:5) == 'QUAD4') .OR. (TYPE(1:5) == 'QUAD8') .OR. (TYPE(1:5) == 'TRIA6') .OR.                                 &
-               (TYPE(1:5) == 'SHEAR') .OR. (TYPE(1:6) == 'USERIN')) THEN
+      ELSE IF ((SERIAL_ELEMENT%TYPE(1:5) == 'TRIA3') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD4') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6') .OR.                                 &
+               (SERIAL_ELEMENT%TYPE(1:5) == 'SHEAR') .OR. (SERIAL_ELEMENT%TYPE(1:6) == 'USERIN')) THEN
          CALL SHELL_STRAIN_OUTPUTS ( SIZE_ALLOCATED, NUM1, NUM_FEMAP_ROWS, WRITE_OGEL, WRITE_FEMAP )
 
-      ELSE IF ((TYPE(1:4) == 'HEXA' ) .OR. (TYPE(1:5) == 'PENTA') .OR. (TYPE(1:5) == 'TETRA')) THEN
+      ELSE IF ((SERIAL_ELEMENT%TYPE(1:4) == 'HEXA' ) .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'PENTA') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TETRA')) THEN
          CALL SOLID_STRAIN_OUTPUTS ( SIZE_ALLOCATED, NUM1, NUM_FEMAP_ROWS, WRITE_OGEL, WRITE_FEMAP )
 
       ELSE
 
          FATAL_ERR = FATAL_ERR + 1
-         WRITE(ERR,9203) SUBR_NAME, TYPE
-         WRITE(F06,9203) SUBR_NAME, TYPE
+         WRITE(ERR,9203) SUBR_NAME, SERIAL_ELEMENT%TYPE
+         WRITE(F06,9203) SUBR_NAME, SERIAL_ELEMENT%TYPE
          CALL OUTA_HERE ( 'Y' )
 
       ENDIF
@@ -99,6 +99,7 @@
 
 
       SUBROUTINE ONE_D_STRAIN_OUTPUTS ( SIZE_ALLOCATED, NUM1, NUM_FEMAP_ROWS, WRITE_OGEL, WRITE_FEMAP )
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Calculates element strains for 1D ROD, BAR, ELAS, BUSH elements
 ! Calculates element specific strain output from array STRAIN (calc'd in subr ELEM_STRE_STRN_ARRAYS) for 1-D elements (ELAS, ROD,
@@ -109,7 +110,6 @@
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, FATAL_ERR
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO
-      USE MODEL_STUF, ONLY            :  STRAIN, STRESS, TYPE, ZS
       USE LINK9_STUFF, ONLY           :  MSPRNT, OGEL
       USE FEMAP_ARRAYS, ONLY          :  FEMAP_EL_VECS
       USE PARAMS, ONLY                :  PRTNEU
@@ -150,34 +150,34 @@
 ! **********************************************************************************************************************************
 ! Calc engineering strains from array STRAIN and put into array OGEL
 
-      IF      (TYPE == 'BAR     ') THEN                    ! BAR1 elements
+      IF      (SERIAL_ELEMENT%TYPE == 'BAR     ') THEN                    ! BAR1 elements
          ! TODO: not validated
-         C1 = ZS(1)
-         C2 = ZS(2)
-         D1 = ZS(3)
-         D2 = ZS(4)
-         E1 = ZS(5)
-         E2 = ZS(6)
-         F1 = ZS(7)
-         F2 = ZS(8)
-         SA    =   STRAIN(1)
-         SA1   = -(C1*STRAIN(2) + C2*STRAIN(3))
-         SA2   = -(D1*STRAIN(2) + D2*STRAIN(3))
-         SA3   = -(E1*STRAIN(2) + E2*STRAIN(3))
-         SA4   = -(F1*STRAIN(2) + F2*STRAIN(3))
-         SB1   = -(C1*STRAIN(4) + C2*STRAIN(5))
-         SB2   = -(D1*STRAIN(4) + D2*STRAIN(5))
-         SB3   = -(E1*STRAIN(4) + E2*STRAIN(5))
-         SB4   = -(F1*STRAIN(4) + F2*STRAIN(5))
-         ST    =   STRAIN(6)
+         C1 = SERIAL_ELEMENT%ZS(1)
+         C2 = SERIAL_ELEMENT%ZS(2)
+         D1 = SERIAL_ELEMENT%ZS(3)
+         D2 = SERIAL_ELEMENT%ZS(4)
+         E1 = SERIAL_ELEMENT%ZS(5)
+         E2 = SERIAL_ELEMENT%ZS(6)
+         F1 = SERIAL_ELEMENT%ZS(7)
+         F2 = SERIAL_ELEMENT%ZS(8)
+         SA    =   SERIAL_ELEMENT%STRAIN(1)
+         SA1   = -(C1*SERIAL_ELEMENT%STRAIN(2) + C2*SERIAL_ELEMENT%STRAIN(3))
+         SA2   = -(D1*SERIAL_ELEMENT%STRAIN(2) + D2*SERIAL_ELEMENT%STRAIN(3))
+         SA3   = -(E1*SERIAL_ELEMENT%STRAIN(2) + E2*SERIAL_ELEMENT%STRAIN(3))
+         SA4   = -(F1*SERIAL_ELEMENT%STRAIN(2) + F2*SERIAL_ELEMENT%STRAIN(3))
+         SB1   = -(C1*SERIAL_ELEMENT%STRAIN(4) + C2*SERIAL_ELEMENT%STRAIN(5))
+         SB2   = -(D1*SERIAL_ELEMENT%STRAIN(4) + D2*SERIAL_ELEMENT%STRAIN(5))
+         SB3   = -(E1*SERIAL_ELEMENT%STRAIN(4) + E2*SERIAL_ELEMENT%STRAIN(5))
+         SB4   = -(F1*SERIAL_ELEMENT%STRAIN(4) + F2*SERIAL_ELEMENT%STRAIN(5))
+         ST    =   SERIAL_ELEMENT%STRAIN(6)
          SAMAX = SA + DMAX1(SA1,SA2,SA3,SA4)
          SBMAX = SA + DMAX1(SB1,SB2,SB3,SB4)
          SAMIN = SA + DMIN1(SA1,SA2,SA3,SA4)
          SBMIN = SA + DMIN1(SB1,SB2,SB3,SB4)
          ICOL = 1
          IF (WRITE_OGEL == 'Y') THEN
-            CALL BAR_SECTION_RESULTS ( STRESS, ZS, STRESS_A, STRESS_B, STRESS_MAX_A, STRESS_MAX_B, STRESS_MIN_A, STRESS_MIN_B )
-            CALL BAR_MARGIN ( ICOL, STRESS_MAX_A, STRESS_MAX_B, STRESS_MIN_A, STRESS_MIN_B, STRESS(6),                        &
+            CALL BAR_SECTION_RESULTS ( SERIAL_ELEMENT%STRESS, SERIAL_ELEMENT%ZS, STRESS_A, STRESS_B, STRESS_MAX_A, STRESS_MAX_B, STRESS_MIN_A, STRESS_MIN_B )
+            CALL BAR_MARGIN ( ICOL, STRESS_MAX_A, STRESS_MAX_B, STRESS_MIN_A, STRESS_MIN_B, SERIAL_ELEMENT%STRESS(6),                        &
                               MS1, MS2, MS3, MSP1, MSP2, MSP3 )
             NUM1 = NUM1 + 1
             IF (NUM1 > SIZE_ALLOCATED) THEN
@@ -230,7 +230,7 @@
             FEMAP_EL_VECS(NUM_FEMAP_ROWS,12) = SBMIN
          ENDIF
 
-      ELSE IF (TYPE(1:4) == 'BUSH') THEN                        ! BUSH elements
+      ELSE IF (SERIAL_ELEMENT%TYPE(1:4) == 'BUSH') THEN                        ! BUSH elements
          IF (WRITE_OGEL == 'Y') THEN
             NUM1 = NUM1 + 1
             IF (NUM1 > SIZE_ALLOCATED) THEN
@@ -239,22 +239,22 @@
                FATAL_ERR = FATAL_ERR + 1
                CALL OUTA_HERE ( 'Y' )
             ENDIF
-            OGEL(NUM1,1) = STRAIN(1)
-            OGEL(NUM1,2) = STRAIN(2)
-            OGEL(NUM1,3) = STRAIN(3)
-            OGEL(NUM1,4) = STRAIN(4)
-            OGEL(NUM1,5) = STRAIN(5)
-            OGEL(NUM1,6) = STRAIN(6)
+            OGEL(NUM1,1) = SERIAL_ELEMENT%STRAIN(1)
+            OGEL(NUM1,2) = SERIAL_ELEMENT%STRAIN(2)
+            OGEL(NUM1,3) = SERIAL_ELEMENT%STRAIN(3)
+            OGEL(NUM1,4) = SERIAL_ELEMENT%STRAIN(4)
+            OGEL(NUM1,5) = SERIAL_ELEMENT%STRAIN(5)
+            OGEL(NUM1,6) = SERIAL_ELEMENT%STRAIN(6)
          ENDIF
          IF (WRITE_NEU .AND. (WRITE_FEMAP == 'Y')) THEN
-            FEMAP_EL_VECS(NUM_FEMAP_ROWS,1) = STRAIN(1)
-            FEMAP_EL_VECS(NUM_FEMAP_ROWS,2) = STRAIN(2)
-            FEMAP_EL_VECS(NUM_FEMAP_ROWS,3) = STRAIN(3)
-            FEMAP_EL_VECS(NUM_FEMAP_ROWS,4) = STRAIN(4)
-            FEMAP_EL_VECS(NUM_FEMAP_ROWS,5) = STRAIN(5)
-            FEMAP_EL_VECS(NUM_FEMAP_ROWS,6) = STRAIN(6)
+            FEMAP_EL_VECS(NUM_FEMAP_ROWS,1) = SERIAL_ELEMENT%STRAIN(1)
+            FEMAP_EL_VECS(NUM_FEMAP_ROWS,2) = SERIAL_ELEMENT%STRAIN(2)
+            FEMAP_EL_VECS(NUM_FEMAP_ROWS,3) = SERIAL_ELEMENT%STRAIN(3)
+            FEMAP_EL_VECS(NUM_FEMAP_ROWS,4) = SERIAL_ELEMENT%STRAIN(4)
+            FEMAP_EL_VECS(NUM_FEMAP_ROWS,5) = SERIAL_ELEMENT%STRAIN(5)
+            FEMAP_EL_VECS(NUM_FEMAP_ROWS,6) = SERIAL_ELEMENT%STRAIN(6)
          ENDIF
-      ELSE IF (TYPE(1:4) == 'ELAS') THEN                   ! Strains for ELAS elements
+      ELSE IF (SERIAL_ELEMENT%TYPE(1:4) == 'ELAS') THEN                   ! Strains for ELAS elements
          IF (WRITE_OGEL == 'Y') THEN
             NUM1 = NUM1 + 1
             IF (NUM1 > SIZE_ALLOCATED) THEN
@@ -263,17 +263,17 @@
                FATAL_ERR = FATAL_ERR + 1
                CALL OUTA_HERE ( 'Y' )
             ENDIF
-            OGEL(NUM1,1) = STRAIN(1)
+            OGEL(NUM1,1) = SERIAL_ELEMENT%STRAIN(1)
          ENDIF
          IF (WRITE_NEU .AND. (WRITE_FEMAP == 'Y')) THEN
-            FEMAP_EL_VECS(NUM_FEMAP_ROWS,1) = STRAIN(1)
-            FEMAP_EL_VECS(NUM_FEMAP_ROWS,2) = STRAIN(1)
+            FEMAP_EL_VECS(NUM_FEMAP_ROWS,1) = SERIAL_ELEMENT%STRAIN(1)
+            FEMAP_EL_VECS(NUM_FEMAP_ROWS,2) = SERIAL_ELEMENT%STRAIN(1)
          ENDIF
 
-      ELSE IF (TYPE == 'ROD     ') THEN                    ! ROD1 elements
+      ELSE IF (SERIAL_ELEMENT%TYPE == 'ROD     ') THEN                    ! ROD1 elements
          ! TODO: not validated
-         SA = STRAIN(1)
-         ST = STRAIN(2)
+         SA = SERIAL_ELEMENT%STRAIN(1)
+         ST = SERIAL_ELEMENT%STRAIN(2)
          ICOL = 1
          CALL ROD_MARGIN ( ICOL, SA, ST, MS1, MS2, MSP1, MSP2 )
          IF (WRITE_OGEL == 'Y') THEN
@@ -301,8 +301,8 @@
       ELSE
 
          FATAL_ERR = FATAL_ERR + 1
-         WRITE(ERR,9203) SUBR_NAME, TYPE
-         WRITE(F06,9203) SUBR_NAME, TYPE
+         WRITE(ERR,9203) SUBR_NAME, SERIAL_ELEMENT%TYPE
+         WRITE(F06,9203) SUBR_NAME, SERIAL_ELEMENT%TYPE
          CALL OUTA_HERE ( 'Y' )
 
       ENDIF
@@ -325,6 +325,7 @@
 
 
       SUBROUTINE SHELL_STRAIN_OUTPUTS ( SIZE_ALLOCATED, NUM1, NUM_FEMAP_ROWS, WRITE_OGEL, WRITE_FEMAP )
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Calculates element specific strain output from array STRAIN (calc'd in subr ELEM_STRE_STRN_ARRAYS) for shell elements (TRIA3,
 ! QUAD4, SHEAR) and puts results into array OGEL for later output to F06 file.
@@ -333,7 +334,7 @@
       USE IOUNT1, ONLY                :  ERR, F06
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, FATAL_ERR
       USE CONSTANTS_1, ONLY           :  ZERO
-      USE MODEL_STUF, ONLY            :  ANY_FAILURE_THEORY, FAILURE_THEORY, PCOMP_PROPS, STRAIN, STRESS, TYPE, ZS
+      USE MODEL_STUF, ONLY            :  ANY_FAILURE_THEORY
       USE CC_OUTPUT_DESCRIBERS, ONLY  :  STRN_OPT, STRN_CUR
       USE LINK9_STUFF, ONLY           :  FTNAME, OGEL
       USE FEMAP_ARRAYS, ONLY          :  FEMAP_EL_VECS
@@ -380,17 +381,17 @@
 ! **********************************************************************************************************************************
 ! Calculates strain output for shell elements (TRIA3, QUAD4, SHEAR) and puts results into array OGEL for later output to F06 file
 
-      IF ((TYPE(1:5) == 'TRIA3') .OR. (TYPE(1:5) == 'QUAD4') .OR. (TYPE(1:5) == 'QUAD8') .OR. (TYPE(1:5) == 'SHEAR') .OR.      &
-          (TYPE(1:5) == 'TRIA6')) THEN
+      IF ((SERIAL_ELEMENT%TYPE(1:5) == 'TRIA3') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD4') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'SHEAR') .OR.      &
+          (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6')) THEN
 
-         IF (PCOMP_PROPS == 'Y') THEN
+         IF (SERIAL_ELEMENT%PCOMP_PROPS == 'Y') THEN
 
-            SX  = STRAIN(1)
-            SY  = STRAIN(2)
+            SX  = SERIAL_ELEMENT%STRAIN(1)
+            SY  = SERIAL_ELEMENT%STRAIN(2)
 
-            SXY = STRAIN(3)
-            SXZ = STRAIN(7)
-            SYZ = STRAIN(8)
+            SXY = SERIAL_ELEMENT%STRAIN(3)
+            SXZ = SERIAL_ELEMENT%STRAIN(7)
+            SYZ = SERIAL_ELEMENT%STRAIN(8)
             CALL PRINCIPAL_STRAIN_2D ( SX, SY, SXY, ANGLE, SMAJ, SMIN, SXYMAX, MEAN, VONMISES )
             IF (WRITE_OGEL == 'Y') THEN
                NUM1 = NUM1 + 1
@@ -415,41 +416,41 @@
                CALL GET_COMP_SHELL_ALLOWS ( STRE_ALLOWABLES, STRN_ALLOWABLES )
 
                FAILURE_INDEX = ZERO
-               IF (FAILURE_THEORY == 'NONE') THEN
+               IF (SERIAL_ELEMENT%FAILURE_THEORY == 'NONE') THEN
 
                   FTNAME(NUM1)  = 'None'
 
                ELSE
 
-                  STREi(1) = STRESS(1)                      ! STREi stress order for failure theory calc has #1 = x  direct stress
-                  STREi(2) = STRESS(2)                      ! STREi stress order for failure theory calc has #2 = y  direct stress
+                  STREi(1) = SERIAL_ELEMENT%STRESS(1)                      ! STREi stress order for failure theory calc has #1 = x  direct stress
+                  STREi(2) = SERIAL_ELEMENT%STRESS(2)                      ! STREi stress order for failure theory calc has #2 = y  direct stress
                   STREi(3) = ZERO                           ! STREi stress order for failure theory calc has #3 = z  direct stress
-                  STREi(4) = STRESS(8)                      ! STREi stress order for failure theory calc has #4 = yz shear  stress
-                  STREi(5) = STRESS(7)                      ! STREi stress order for failure theory calc has #5 = zx shear  stress
-                  STREi(6) = STRESS(3)                      ! STREi stress order for failure theory calc has #6 = xy shear  stress
+                  STREi(4) = SERIAL_ELEMENT%STRESS(8)                      ! STREi stress order for failure theory calc has #4 = yz shear  stress
+                  STREi(5) = SERIAL_ELEMENT%STRESS(7)                      ! STREi stress order for failure theory calc has #5 = zx shear  stress
+                  STREi(6) = SERIAL_ELEMENT%STRESS(3)                      ! STREi stress order for failure theory calc has #6 = xy shear  stress
 
-                  STRNi(1) = STRAIN(1)                      ! STRNi strain order for failure theory calc has #1 = x  direct strain
-                  STRNi(2) = STRAIN(2)                      ! STRNi strain order for failure theory calc has #2 = y  direct strain
+                  STRNi(1) = SERIAL_ELEMENT%STRAIN(1)                      ! STRNi strain order for failure theory calc has #1 = x  direct strain
+                  STRNi(2) = SERIAL_ELEMENT%STRAIN(2)                      ! STRNi strain order for failure theory calc has #2 = y  direct strain
                   STRNi(3) = ZERO                           ! STRNi strain order for failure theory calc has #3 = z  direct strain
-                  STRNi(4) = STRAIN(8)                      ! STRNi strain order for failure theory calc has #4 = yz shear  strain
-                  STRNi(5) = STRAIN(7)                      ! STRNi strain order for failure theory calc has #5 = zx shear  strain
-                  STRNi(6) = STRAIN(3)                      ! STRNi strain order for failure theory calc has #6 = xy shear  strain
+                  STRNi(4) = SERIAL_ELEMENT%STRAIN(8)                      ! STRNi strain order for failure theory calc has #4 = yz shear  strain
+                  STRNi(5) = SERIAL_ELEMENT%STRAIN(7)                      ! STRNi strain order for failure theory calc has #5 = zx shear  strain
+                  STRNi(6) = SERIAL_ELEMENT%STRAIN(3)                      ! STRNi strain order for failure theory calc has #6 = xy shear  strain
 
                   ANY_FAILURE_THEORY = 'Y'
 
-                  IF ((FAILURE_THEORY == 'HILL') .OR. (FAILURE_THEORY == 'HOFF') .OR. (FAILURE_THEORY == 'TSAI')) THEN
+                  IF ((SERIAL_ELEMENT%FAILURE_THEORY == 'HILL') .OR. (SERIAL_ELEMENT%FAILURE_THEORY == 'HOFF') .OR. (SERIAL_ELEMENT%FAILURE_THEORY == 'TSAI')) THEN
                      CALL POLY_FAILURE_INDEX  ( STREi, STRE_ALLOWABLES, FAILURE_INDEX )
-                  ELSE IF ((FAILURE_THEORY == 'STRE') .OR. (FAILURE_THEORY == 'STRN')) THEN
+                  ELSE IF ((SERIAL_ELEMENT%FAILURE_THEORY == 'STRE') .OR. (SERIAL_ELEMENT%FAILURE_THEORY == 'STRN')) THEN
                      CALL INDEP_FAILURE_INDEX ( STREi, STRNi, STRE_ALLOWABLES, STRN_ALLOWABLES, FAILURE_INDEX )
                   ELSE
                      FATAL_ERR = FATAL_ERR + 1
-                     WRITE(ERR,9205) '', FAILURE_THEORY, 'HILL, HOFF or TSAI'
-                     WRITE(F06,9205) '', FAILURE_THEORY, 'HILL, HOFF or TSAI'
+                     WRITE(ERR,9205) '', SERIAL_ELEMENT%FAILURE_THEORY, 'HILL, HOFF or TSAI'
+                     WRITE(F06,9205) '', SERIAL_ELEMENT%FAILURE_THEORY, 'HILL, HOFF or TSAI'
                      CALL OUTA_HERE ( 'Y' )
                   ENDIF
 
                   OGEL(NUM1,10) = FAILURE_INDEX
-                  FTNAME(NUM1)  = FAILURE_THEORY(1:4)
+                  FTNAME(NUM1)  = SERIAL_ELEMENT%FAILURE_THEORY(1:4)
 
                ENDIF
 
@@ -474,24 +475,24 @@
          ELSE                                              ! Not PCOMP
 
             NUM_ROWS = 2
-            IF (TYPE(1:5) == 'SHEAR') THEN
+            IF (SERIAL_ELEMENT%TYPE(1:5) == 'SHEAR') THEN
                NUM_ROWS = 1
             ENDIF
 
             DO I=1,NUM_ROWS
                IF      (STRN_CUR == 'FIBER') THEN
-                  FIBER_Z = ZS(I)
-                  SX  = STRAIN(1) + ZS(I)*STRAIN(4)
-                  SY  = STRAIN(2) + ZS(I)*STRAIN(5)
-                  SXY = STRAIN(3) + ZS(I)*STRAIN(6)
+                  FIBER_Z = SERIAL_ELEMENT%ZS(I)
+                  SX  = SERIAL_ELEMENT%STRAIN(1) + SERIAL_ELEMENT%ZS(I)*SERIAL_ELEMENT%STRAIN(4)
+                  SY  = SERIAL_ELEMENT%STRAIN(2) + SERIAL_ELEMENT%ZS(I)*SERIAL_ELEMENT%STRAIN(5)
+                  SXY = SERIAL_ELEMENT%STRAIN(3) + SERIAL_ELEMENT%ZS(I)*SERIAL_ELEMENT%STRAIN(6)
                ELSE
                   FIBER_Z = 1 - I                          ! 0 for membrane strain row and -1 for curvature row.
-                  SX  = (FIBER_Z + 1) * STRAIN(1) + FIBER_Z * STRAIN(4)
-                  SY  = (FIBER_Z + 1) * STRAIN(2) + FIBER_Z * STRAIN(5)
-                  SXY = (FIBER_Z + 1) * STRAIN(3) + FIBER_Z * STRAIN(6)
+                  SX  = (FIBER_Z + 1) * SERIAL_ELEMENT%STRAIN(1) + FIBER_Z * SERIAL_ELEMENT%STRAIN(4)
+                  SY  = (FIBER_Z + 1) * SERIAL_ELEMENT%STRAIN(2) + FIBER_Z * SERIAL_ELEMENT%STRAIN(5)
+                  SXY = (FIBER_Z + 1) * SERIAL_ELEMENT%STRAIN(3) + FIBER_Z * SERIAL_ELEMENT%STRAIN(6)
                ENDIF
-               SXZ = STRAIN(7)
-               SYZ = STRAIN(8)
+               SXZ = SERIAL_ELEMENT%STRAIN(7)
+               SYZ = SERIAL_ELEMENT%STRAIN(8)
                CALL PRINCIPAL_STRAIN_2D ( SX, SY, SXY, ANGLE, SMAJ, SMIN, SXYMAX, MEAN, VONMISES )
                IF (WRITE_OGEL == 'Y') THEN
                   NUM1 = NUM1 + 1
@@ -501,7 +502,7 @@
                      FATAL_ERR = FATAL_ERR + 1
                      CALL OUTA_HERE ( 'Y' )
                   ENDIF
-                  IF (TYPE(1:5) == 'SHEAR') THEN
+                  IF (SERIAL_ELEMENT%TYPE(1:5) == 'SHEAR') THEN
                      OGEL(NUM1, 1) = SX
                      OGEL(NUM1, 2) = SY
                      OGEL(NUM1, 3) = SXY
@@ -560,7 +561,7 @@
 
          ENDIF
 
-      ELSE IF (TYPE(1:6) == 'USERIN') THEN                 ! Stresses for USERIN elements
+      ELSE IF (SERIAL_ELEMENT%TYPE(1:6) == 'USERIN') THEN                 ! Stresses for USERIN elements
 
          IF (WRITE_OGEL == 'Y') THEN
             NUM1 = NUM1 + 1
@@ -571,20 +572,20 @@
                CALL OUTA_HERE ( 'Y' )
             ENDIF
             DO J=1,9
-               OGEL(NUM1,J) = STRAIN(J)
+               OGEL(NUM1,J) = SERIAL_ELEMENT%STRAIN(J)
             ENDDO
          ENDIF
          IF (WRITE_NEU .AND. (WRITE_FEMAP == 'Y')) THEN
             DO J=1,9
-               FEMAP_EL_VECS(NUM_FEMAP_ROWS,J) = STRAIN(J)
+               FEMAP_EL_VECS(NUM_FEMAP_ROWS,J) = SERIAL_ELEMENT%STRAIN(J)
             ENDDO
          ENDIF
 
       ELSE
 
          FATAL_ERR = FATAL_ERR + 1
-         WRITE(ERR,9203) SUBR_NAME, TYPE
-         WRITE(F06,9203) SUBR_NAME, TYPE
+         WRITE(ERR,9203) SUBR_NAME, SERIAL_ELEMENT%TYPE
+         WRITE(F06,9203) SUBR_NAME, SERIAL_ELEMENT%TYPE
          CALL OUTA_HERE ( 'Y' )
 
       ENDIF
@@ -610,6 +611,7 @@
 
 
       SUBROUTINE SOLID_STRAIN_OUTPUTS ( SIZE_ALLOCATED, NUM1, NUM_FEMAP_ROWS, WRITE_OGEL, WRITE_FEMAP )
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Calculates element specific strain outputs from array STRESS (generated in subr ELEM_STRE_STRN_ARRAYS) for solid elements
 
@@ -618,7 +620,6 @@
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, FATAL_ERR
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, HALF, TWO, THREE
-      USE MODEL_STUF, ONLY            :  STRAIN, TYPE
       USE CC_OUTPUT_DESCRIBERS, ONLY  :  STRN_OPT
       USE LINK9_STUFF, ONLY           :  OGEL
       USE FEMAP_ARRAYS, ONLY          :  FEMAP_EL_VECS
@@ -655,9 +656,9 @@
 ! **********************************************************************************************************************************
 ! Calc engineering strains from array STRAIN and put into array OGEL
 
-      IF ((TYPE(1:4) == 'HEXA') .OR. (TYPE(1:5) == 'PENTA') .OR. (TYPE(1:5) == 'TETRA')) THEN
-         STRAIN_T(1:3) = STRAIN(1:3)                         ! STRAIN holds engineering shear strain (gamma = 2*tensor shear), which is what is
-         STRAIN_T(4:6) = HALF*STRAIN(4:6)                    ! printed and stored in OGEL; principal values need the tensor shear strain
+      IF ((SERIAL_ELEMENT%TYPE(1:4) == 'HEXA') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'PENTA') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TETRA')) THEN
+         STRAIN_T(1:3) = SERIAL_ELEMENT%STRAIN(1:3)                         ! STRAIN holds engineering shear strain (gamma = 2*tensor shear), which is what is
+         STRAIN_T(4:6) = HALF*SERIAL_ELEMENT%STRAIN(4:6)                    ! printed and stored in OGEL; principal values need the tensor shear strain
          CALL PRINCIPAL_3D ( STRAIN_T, PRINCIPAL_STRAIN, MEAN, VONMISES, SIG_OCT, TAU_OCT )
          VONMISES = TWO*VONMISES/THREE                       ! PRINCIPAL_3D returns the stress form sqrt(3*J2). von Mises strain is 2/3 of it
                                                              ! (as MSC writes it, and as PRINCIPAL_STRAIN_2D already does for plates)
@@ -670,7 +671,7 @@
                CALL OUTA_HERE ( 'Y' )                      ! Coding error (dim of array OGEL too small), so quit
             ENDIF
             DO J=1,6
-               OGEL(NUM1,J) = STRAIN(J)
+               OGEL(NUM1,J) = SERIAL_ELEMENT%STRAIN(J)
             ENDDO
             IF (STRN_OPT == 'VONMISES') THEN
                OGEL(NUM1,7) = VONMISES
@@ -686,7 +687,7 @@
          ENDIF
          IF (WRITE_NEU .AND. (WRITE_FEMAP == 'Y')) THEN
             DO J=1,6
-               FEMAP_EL_VECS(NUM_FEMAP_ROWS,J) = STRAIN(J)
+               FEMAP_EL_VECS(NUM_FEMAP_ROWS,J) = SERIAL_ELEMENT%STRAIN(J)
             ENDDO
             FEMAP_EL_VECS(NUM_FEMAP_ROWS, 7) = PRINCIPAL_STRAIN(1)
             FEMAP_EL_VECS(NUM_FEMAP_ROWS, 8) = PRINCIPAL_STRAIN(2)
@@ -704,8 +705,8 @@
       ELSE
 
          FATAL_ERR = FATAL_ERR + 1
-         WRITE(ERR,9203) SUBR_NAME, TYPE
-         WRITE(F06,9203) SUBR_NAME, TYPE
+         WRITE(ERR,9203) SUBR_NAME, SERIAL_ELEMENT%TYPE
+         WRITE(F06,9203) SUBR_NAME, SERIAL_ELEMENT%TYPE
          CALL OUTA_HERE ( 'Y' )
 
       ENDIF

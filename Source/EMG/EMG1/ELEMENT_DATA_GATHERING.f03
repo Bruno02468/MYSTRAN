@@ -36,7 +36,8 @@
 
    CONTAINS
 
-      SUBROUTINE ELMDAT1 ( INT_ELEM_ID, WRITE_WARN )
+      RECURSIVE SUBROUTINE ELMDAT1 ( CTX, INT_ELEM_ID, WRITE_WARN )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Generates small arrays of elem data, for use by subroutine EMG, one elem at a time for all elems. Arrays generated are:
 
@@ -61,17 +62,12 @@
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, ONEPM4, ONE, TWO
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
-      USE MODEL_STUF, ONLY            :  AGRID, BAROFF, BUSH_CID, BUSH_OCID, BUSH_VVEC, BUSH_VVEC_OR_CID, BUSHOFF, BGRID,          &
-                                         CAN_ELEM_TYPE_OFFSET, CORD, DOFPIN, EDAT, EID, ELAS_COMP, ELDOF, ELEM_LEN_12, ELGP,       &
-                                         ELMTYP, EMAT, EOFF, NUM_EMG_FATAL_ERRS, EPROP, EPNT, ETYPE, GRID, RGRID, GRID_ID,         &
-                                         INTL_MID, INTL_PID, ISOLID, MATANGLE, MATL, MTRL_TYPE, NUM_SEi, OFFDIS, OFFDIS_O, OFFSET, &
-                                         PBAR, PBEAM, PCOMP, PCOMP_PROPS, PLATEOFF, PLATETHICK, PROD, PSHEAR, PSHEL, PSOLID,       &
-                                         PUSER1, PUSERIN, RMATL, RPBAR, RPBEAM, RPBUSH, RPELAS, RPROD, RPSHEAR, RPSHEL, RPUSER1,   &
-                                         TYPE, VVEC, XEB, ZOFFS
+      USE MODEL_STUF, ONLY            :  BAROFF, BUSHOFF, CORD, EDAT, ELMTYP, EOFF, EPNT, ETYPE, GRID, RGRID, GRID_ID, &
+                                         MATANGLE, MATL, NUM_SEi, PBAR, PBEAM, PCOMP, PLATEOFF, PLATETHICK, PROD, PSHEAR, &
+                                         PSHEL, PSOLID, PUSER1, PUSERIN, RMATL, RPBAR, RPBEAM, RPBUSH, RPELAS, RPROD, &
+                                         RPSHEAR, RPSHEL, RPUSER1, VVEC
 
-      USE MODEL_STUF, ONLY            :  USERIN_ACT_GRIDS, USERIN_ACT_COMPS, USERIN_CID0, USERIN_IN4_INDEX,                        &
-                                         USERIN_MAT_NAMES, USERIN_NUM_BDY_DOF, USERIN_NUM_ACT_GRDS, USERIN_NUM_SPOINTS,            &
-                                         USERIN_MASS_MAT_NAME, USERIN_LOAD_MAT_NAME, USERIN_RBM0_MAT_NAME, USERIN_STIF_MAT_NAME
+      USE MODEL_STUF, ONLY            :  USERIN_MAT_NAMES
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
       USE FILE_LIFECYCLE, ONLY   :  OUTA_HERE
@@ -81,8 +77,9 @@
       USE MODEL_STORAGE_ALLOCATION, ONLY:  ALLOCATE_MODEL_STUF
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'ELMDAT1'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'ELMDAT1'
       CHARACTER(LEN=*), INTENT(IN)    :: WRITE_WARN         ! If 'Y' write warning messages, otherwise do not
       CHARACTER( 1*BYTE)              :: GET_VVEC           ! If 'Y' run code to get VVEC
       CHARACTER( 1*BYTE)              :: VVEC_DEFINED       ! If 'Y' then a VVEC was found for elements that require one
@@ -131,23 +128,23 @@
       EPS1 = EPSIL(1)
 
       EPNTK     = EPNT(INT_ELEM_ID)
-      TYPE      = ETYPE(INT_ELEM_ID)
-      EID       = EDAT(EPNTK)
-      INTL_PID  = EDAT(EPNTK+1)
+      CTX%TYPE      = ETYPE(INT_ELEM_ID)
+      CTX%EID       = EDAT(EPNTK)
+      CTX%INTL_PID  = EDAT(EPNTK+1)
 
 ! ELGP is the number of G.P.'s for this elem. Call GET_ELGP to find out how many grids there are for elem type TYPE
 
-      CALL GET_ELGP ( INT_ELEM_ID )
+      CALL GET_ELGP ( CTX, INT_ELEM_ID )
 
 
 ! Make sure that NUM_SEi < ELGP+1 (for all but USERIN). This required in LINK9 where stresses are output with element corner values
 
-      IF (TYPE(1:6) /= 'USERIN') THEN
+      IF (CTX%TYPE(1:6) /= 'USERIN') THEN
          DO J=1,METYPE
-            IF (ELMTYP(J) == TYPE) THEN
-               IF (NUM_SEi(J) > (ELGP + 1)) THEN
-                  WRITE(ERR,1957) SUBR_NAME, TYPE, NUM_SEi(J), ELGP
-                  WRITE(F06,1957) SUBR_NAME, TYPE, NUM_SEi(J), ELGP
+            IF (ELMTYP(J) == CTX%TYPE) THEN
+               IF (NUM_SEi(J) > (CTX%ELGP + 1)) THEN
+                  WRITE(ERR,1957) SUBR_NAME, CTX%TYPE, NUM_SEi(J), CTX%ELGP
+                  WRITE(F06,1957) SUBR_NAME, CTX%TYPE, NUM_SEi(J), CTX%ELGP
                   FATAL_ERR = FATAL_ERR + 1
                   CALL OUTA_HERE ( 'Y' )
                ENDIF
@@ -158,58 +155,58 @@
 ! Set CAN_ELEM_TYPE_OFFSET and test to make sure we have dimensioned OFFDIS, OFFSET properly
 
       ! *** NOTE: CHECK CODE FOR 3D ELEMS IF THEY ARE TO HAVE OFFSET. GRID ORDER MAY GET CHANGED IN SUBR EDAT_FIXUP (SEE EMG)
-      IF ((TYPE == 'BAR     ') .OR. (TYPE == 'BEAM    ') .OR. (TYPE == 'BUSH    ') .OR. (TYPE(1:5) == 'TRIA3'   ) .OR.             &
-          (TYPE(1:5) == 'QUAD4'   ) .OR. (TYPE(1:5) == 'QUAD8'   ) .OR. (TYPE == 'TRIA6   ')) THEN
-         CAN_ELEM_TYPE_OFFSET = 'Y'
+      IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR. (CTX%TYPE == 'BUSH    ') .OR. (CTX%TYPE(1:5) == 'TRIA3'   ) .OR.             &
+          (CTX%TYPE(1:5) == 'QUAD4'   ) .OR. (CTX%TYPE(1:5) == 'QUAD8'   ) .OR. (CTX%TYPE == 'TRIA6   ')) THEN
+         CTX%CAN_ELEM_TYPE_OFFSET = 'Y'
       ELSE
-         CAN_ELEM_TYPE_OFFSET = 'N'
+         CTX%CAN_ELEM_TYPE_OFFSET = 'N'
       ENDIF
 
-      IF ((CAN_ELEM_TYPE_OFFSET == 'Y') .AND. (ELGP > MOFFSET)) THEN
-         WRITE(ERR,1954) SUBR_NAME, MOFFSET, ELGP, TYPE
-         WRITE(F06,1954) SUBR_NAME, MOFFSET, ELGP, TYPE
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+      IF ((CTX%CAN_ELEM_TYPE_OFFSET == 'Y') .AND. (CTX%ELGP > MOFFSET)) THEN
+         WRITE(ERR,1954) SUBR_NAME, MOFFSET, CTX%ELGP, CTX%TYPE
+         WRITE(F06,1954) SUBR_NAME, MOFFSET, CTX%ELGP, CTX%TYPE
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
       ENDIF
 
 ! **********************************************************************************************************************************
 ! AGRID/BGRID contain the G.P. no's (actual/internal) for points that the elem connects to (not for the v vector)
 
-      CALL GET_ELEM_AGRID_BGRID ( INT_ELEM_ID, 'Y' )
+      CALL GET_ELEM_AGRID_BGRID ( CTX, INT_ELEM_ID, 'Y' )
 
 ! ELDOF are the number of DOF's for this elem
 
-      ELDOF = 0
-      DO I=1,ELGP
-         CALL GET_GRID_NUM_COMPS ( BGRID(I), NUM_COMPS, SUBR_NAME )
-         ELDOF = ELDOF + NUM_COMPS
+      CTX%ELDOF = 0
+      DO I=1,CTX%ELGP
+         CALL GET_GRID_NUM_COMPS ( CTX%BGRID(I), NUM_COMPS, SUBR_NAME )
+         CTX%ELDOF = CTX%ELDOF + NUM_COMPS
       ENDDO
 
 ! Obtain the coordinates of the G.P.'s for this element
 
-      XEB = ZERO
+      CTX%XEB = ZERO
 
-      DO I=1,ELGP
-         XEB(I,1) = RGRID(BGRID(I),1)
-         XEB(I,2) = RGRID(BGRID(I),2)
-         XEB(I,3) = RGRID(BGRID(I),3)
+      DO I=1,CTX%ELGP
+         CTX%XEB(I,1) = RGRID(CTX%BGRID(I),1)
+         CTX%XEB(I,2) = RGRID(CTX%BGRID(I),2)
+         CTX%XEB(I,3) = RGRID(CTX%BGRID(I),3)
       ENDDO
 
 ! For BUSH, make sure CID (field 9 of CBUSH) was specified if the 2 grids are coincident
 
-      IF (TYPE == 'BUSH    ') THEN
-         BUSH_CID = EDAT(EPNTK+6)
-         IF (ELGP > 1) THEN
-            DXI = XEB(2,1) - XEB(1,1)
-            DYI = XEB(2,2) - XEB(1,2)
-            DZI = XEB(2,3) - XEB(1,3)
+      IF (CTX%TYPE == 'BUSH    ') THEN
+         CTX%BUSH_CID = EDAT(EPNTK+6)
+         IF (CTX%ELGP > 1) THEN
+            DXI = CTX%XEB(2,1) - CTX%XEB(1,1)
+            DYI = CTX%XEB(2,2) - CTX%XEB(1,2)
+            DZI = CTX%XEB(2,3) - CTX%XEB(1,3)
 !xx         IF (DXI*DXI + DYI*DYI + DZI*DZI < ONEPM6) THEN
             IF ((DABS(DXI) < ONEPM4) .AND. (DABS(DYI) < ONEPM4) .AND. (DABS(DZI) < ONEPM4)) THEN
-               IF (BUSH_CID < 0) THEN
+               IF (CTX%BUSH_CID < 0) THEN
                   FATAL_ERR = FATAL_ERR + 1
-                  NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS +1
-                  WRITE(ERR,1960) TYPE, EID, BUSH_CID
-                  WRITE(F06,1960) TYPE, EID, BUSH_CID
+                  CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS +1
+                  WRITE(ERR,1960) CTX%TYPE, CTX%EID, CTX%BUSH_CID
+                  WRITE(F06,1960) CTX%TYPE, CTX%EID, CTX%BUSH_CID
                ENDIF
             ENDIF
          ENDIF
@@ -225,20 +222,20 @@
 
       GET_VVEC         = 'Y'
       VVEC_DEFINED     = 'N'
-      BUSH_VVEC_OR_CID = 'Y'
+      CTX%BUSH_VVEC_OR_CID = 'Y'
       VV = ZERO
-      IF ((TYPE == 'BAR     ') .OR. (TYPE == 'BEAM    ') .OR. (TYPE == 'BUSH    ') .OR. (TYPE == 'USER1   ')) THEN
+      IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR. (CTX%TYPE == 'BUSH    ') .OR. (CTX%TYPE == 'USER1   ')) THEN
 
          VVEC_FLAG = 0
-         IF     ((TYPE == 'BAR     ') .OR. (TYPE == 'BEAM    ')) THEN
+         IF     ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ')) THEN
             VVEC_FLAG = EDAT(EPNTK+4)
-         ELSE IF (TYPE == 'USER1   ') THEN
+         ELSE IF (CTX%TYPE == 'USER1   ') THEN
             VVEC_FLAG = EDAT(EPNTK+6)
-         ELSE IF (TYPE == 'BUSH    ') THEN
+         ELSE IF (CTX%TYPE == 'BUSH    ') THEN
             VVEC_FLAG = EDAT(EPNTK+5)
-            BUSH_VVEC = VVEC_FLAG                          ! BUSH_VVEC is in module MODEL_STUF and is used in subr ELMGM1_BUSH
+            CTX%BUSH_VVEC = VVEC_FLAG                          ! BUSH_VVEC is in module MODEL_STUF and is used in subr ELMGM1_BUSH
 !xx         ACID = BUSH_CID
-            IF (BUSH_CID >= 0) THEN                        ! CID >= 0 for BUSH means VVEC is defined by coord sys in BUSH_CID
+            IF (CTX%BUSH_CID >= 0) THEN                        ! CID >= 0 for BUSH means VVEC is defined by coord sys in BUSH_CID
                GET_VVEC = 'N'
             ENDIF
          ENDIF
@@ -248,22 +245,22 @@
 
                CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, VVEC_FLAG, IGID_V )
                IF (IGID_V == -1) THEN
-                  WRITE(ERR,1900) AGRID(I),EID,TYPE
-                  WRITE(F06,1900) AGRID(I),EID,TYPE
-                  NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+                  WRITE(ERR,1900) CTX%AGRID(I),CTX%EID,CTX%TYPE
+                  WRITE(F06,1900) CTX%AGRID(I),CTX%EID,CTX%TYPE
+                  CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                   FATAL_ERR = FATAL_ERR + 1
                ELSE
                   VVEC_DEFINED = 'Y'
-                  XEB(ELGP+1,1) = RGRID(IGID_V,1)
-                  XEB(ELGP+1,2) = RGRID(IGID_V,2)
-                  XEB(ELGP+1,3) = RGRID(IGID_V,3)
+                  CTX%XEB(CTX%ELGP+1,1) = RGRID(IGID_V,1)
+                  CTX%XEB(CTX%ELGP+1,2) = RGRID(IGID_V,2)
+                  CTX%XEB(CTX%ELGP+1,3) = RGRID(IGID_V,3)
                ENDIF
 
             ELSE IF (VVEC_FLAG < 0) THEN                   ! V vector is an actual vector
 
-               IF (BGRID(1) /= -1) THEN                    ! If grid not defined an error was set in subr GET_ELEM_AGRID_BGRID
+               IF (CTX%BGRID(1) /= -1) THEN                    ! If grid not defined an error was set in subr GET_ELEM_AGRID_BGRID
 
-                  ACID = GRID(BGRID(1),3)                  ! Global coord sys ID
+                  ACID = GRID(CTX%BGRID(1),3)                  ! Global coord sys ID
                   IVVEC = -VVEC_FLAG
                   IF (ACID /= 0) THEN                      ! Need to transform V vector to basic coords
                      DO I=1,NCORD
@@ -273,18 +270,18 @@
                         ENDIF
                      ENDDO
 
-                     CALL GEN_T0L ( BGRID(1), ICID, THETAD, PHID, T0G )
+                     CALL GEN_T0L ( CTX%BGRID(1), ICID, THETAD, PHID, T0G )
                      DO J=1,3
                         VV(J) = T0G(J,1)*VVEC(IVVEC,1) + T0G(J,2)*VVEC(IVVEC,2) + T0G(J,3)*VVEC(IVVEC,3)
                      ENDDO
                      DO J=1,3
-                        XEB(ELGP+1,J) = XEB(1,J) + VV(J)   ! Basic coords at end of V vector
+                        CTX%XEB(CTX%ELGP+1,J) = CTX%XEB(1,J) + VV(J)   ! Basic coords at end of V vector
                      ENDDO
 
                   ELSE                                     ! V vector was in basic coords
 
                      DO J=1,3
-                        XEB(ELGP+1,J) = XEB(1,J) + VVEC(IVVEC,J)
+                        CTX%XEB(CTX%ELGP+1,J) = CTX%XEB(1,J) + VVEC(IVVEC,J)
                      ENDDO
 
                   ENDIF
@@ -295,8 +292,8 @@
 
             ELSE IF (VVEC_FLAG == 0)  THEN
 
-               IF (TYPE == 'BUSH    ') THEN                ! vvec and CID not spec for BUSH so need to test EPROP later
-                  BUSH_VVEC_OR_CID = 'N'                   ! (NOTE: already made sure CID was defined if GA, GB coincident)
+               IF (CTX%TYPE == 'BUSH    ') THEN                ! vvec and CID not spec for BUSH so need to test EPROP later
+                  CTX%BUSH_VVEC_OR_CID = 'N'                   ! (NOTE: already made sure CID was defined if GA, GB coincident)
                ENDIF
 
             ENDIF
@@ -305,7 +302,7 @@
 
       ENDIF
 
-      IF ((TYPE == 'BUSH    ') .AND. (DEBUG(110) > 0)) THEN
+      IF ((CTX%TYPE == 'BUSH    ') .AND. (DEBUG(110) > 0)) THEN
          write(f06,*) ' ==================================================================='
          write(f06,*) ' DEBUG(110) for subr DEBUG_ELMDAT1_FOR_BUSH needs rewrite 2021-08-28'
          write(f06,*) ' ==================================================================='
@@ -314,11 +311,11 @@
 
 ! If BAR, BEAM elem, make sure a V vector was specified.
 
-      IF ((TYPE == 'BAR     ') .OR. (TYPE == 'BEAM    ') .AND. (GET_VVEC == 'Y')) THEN
+      IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .AND. (GET_VVEC == 'Y')) THEN
          IF (VVEC_DEFINED /= 'Y') THEN
-            WRITE(ERR,1902) TYPE, EID
-            WRITE(F06,1902) TYPE, EID
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+            WRITE(ERR,1902) CTX%TYPE, CTX%EID
+            WRITE(F06,1902) CTX%TYPE, CTX%EID
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             FATAL_ERR = FATAL_ERR + 1
          ENDIF
       ENDIF
@@ -326,83 +323,83 @@
 ! **********************************************************************************************************************************
 ! For BUSH, get coord systems
 
-      IF (TYPE == 'BUSH    ') THEN
-         BUSH_CID  = EDAT(EPNTK+6)
-         BUSH_OCID = EDAT(EPNTK+7)
+      IF (CTX%TYPE == 'BUSH    ') THEN
+         CTX%BUSH_CID  = EDAT(EPNTK+6)
+         CTX%BUSH_OCID = EDAT(EPNTK+7)
       ENDIF
 
 ! **********************************************************************************************************************************
 ! Generate EPROP elem properties for this element. Shell elems with PCOMP props are handled in subr SHELL_ABD_MATRICES.
 ! Note solid elements have no real property data
 
-      EPROP = ZERO
+      CTX%EPROP = ZERO
 
-      IF      (TYPE == 'BAR     ') THEN
+      IF      (CTX%TYPE == 'BAR     ') THEN
          DO I=1,MRPBAR
-            EPROP(I) = RPBAR(INTL_PID,I)
+            CTX%EPROP(I) = RPBAR(CTX%INTL_PID,I)
          ENDDO
 
-      ELSE IF (TYPE == 'BEAM    ') THEN
+      ELSE IF (CTX%TYPE == 'BEAM    ') THEN
          DO I=1,MRPBEAM
-            EPROP(I) = RPBEAM(INTL_PID,I)
+            CTX%EPROP(I) = RPBEAM(CTX%INTL_PID,I)
          ENDDO
 
-      ELSE IF (TYPE == 'BUSH    ') THEN
+      ELSE IF (CTX%TYPE == 'BUSH    ') THEN
          DO I=1,MRPBUSH
-            EPROP(I) = RPBUSH(INTL_PID,I)
-            IF (BUSH_VVEC_OR_CID == 'N') THEN              ! Check K2,3,5,6 and B2,3,5,6 = zero when no vvec or CID on BUSH
+            CTX%EPROP(I) = RPBUSH(CTX%INTL_PID,I)
+            IF (CTX%BUSH_VVEC_OR_CID == 'N') THEN              ! Check K2,3,5,6 and B2,3,5,6 = zero when no vvec or CID on BUSH
                DO J=1,6                                    ! (NOTE: already made sure CID was defined if GA, GB coincident)
-                  K_BUSH(J) = EPROP(J)
-                  B_BUSH(J) = EPROP(J+6)
+                  K_BUSH(J) = CTX%EPROP(J)
+                  B_BUSH(J) = CTX%EPROP(J+6)
                ENDDO
                IF ((ABS(K_BUSH(2)) > 0) .OR. (ABS(K_BUSH(3)) > 0) .OR. (ABS(K_BUSH(5)) > 0) .OR. (ABS(K_BUSH(6)) > 0) .OR.         &
                    (ABS(B_BUSH(2)) > 0) .OR. (ABS(B_BUSH(3)) > 0) .OR. (ABS(B_BUSH(5)) > 0) .OR. (ABS(B_BUSH(6)) > 0)) THEN
-                  WRITE(ERR,1902) TYPE, EID
-                  WRITE(F06,1902) TYPE, EID
-                  NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+                  WRITE(ERR,1902) CTX%TYPE, CTX%EID
+                  WRITE(F06,1902) CTX%TYPE, CTX%EID
+                  CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                   FATAL_ERR = FATAL_ERR + 1
                ENDIF
             ENDIF
          ENDDO
 
-      ELSE IF (TYPE(1:4) == 'ELAS') THEN
+      ELSE IF (CTX%TYPE(1:4) == 'ELAS') THEN
          DO I=1,MRPELAS
-            EPROP(I) = RPELAS(INTL_PID,I)
+            CTX%EPROP(I) = RPELAS(CTX%INTL_PID,I)
          ENDDO
 
-      ELSE IF (TYPE == 'ROD     ') THEN
+      ELSE IF (CTX%TYPE == 'ROD     ') THEN
          DO I=1,MRPROD
-            EPROP(I) = RPROD(INTL_PID,I)
+            CTX%EPROP(I) = RPROD(CTX%INTL_PID,I)
          ENDDO
 
-      ELSE IF (TYPE == 'SHEAR   ') THEN
+      ELSE IF (CTX%TYPE == 'SHEAR   ') THEN
          DO I=1,MRPSHEAR
-            EPROP(I) = RPSHEAR(INTL_PID,I)
+            CTX%EPROP(I) = RPSHEAR(CTX%INTL_PID,I)
          ENDDO
 
-      ELSE IF ((TYPE(1:5) == 'TRIA3') .OR. (TYPE(1:5) == 'QUAD4') .OR. (TYPE(1:5) == 'QUAD8') .OR. (TYPE == 'TRIA6   ')) THEN
+      ELSE IF ((CTX%TYPE(1:5) == 'TRIA3') .OR. (CTX%TYPE(1:5) == 'QUAD4') .OR. (CTX%TYPE(1:5) == 'QUAD8') .OR. (CTX%TYPE == 'TRIA6   ')) THEN
 
                                                            ! For elems that not composites do EPROP in subr SHELL_ABD_MATRICES)
-         IF (PCOMP_PROPS == 'N') THEN                      ! Shell properties are in array PSHELL (except maybe membrane thickness)
+         IF (CTX%PCOMP_PROPS == 'N') THEN                      ! Shell properties are in array PSHELL (except maybe membrane thickness)
 
-            EPROP( 2) = RPSHEL(INTL_PID, 2)                ! 12*IB/(TM^3)
+            CTX%EPROP( 2) = RPSHEL(CTX%INTL_PID, 2)                ! 12*IB/(TM^3)
 
-            IF (PSHEL(INTL_PID,6) == 0) THEN               ! Use TS/TM from PSHEL card for EPROP( 3)
-               EPROP( 3) = RPSHEL(INTL_PID, 3)
+            IF (PSHEL(CTX%INTL_PID,6) == 0) THEN               ! Use TS/TM from PSHEL card for EPROP( 3)
+               CTX%EPROP( 3) = RPSHEL(CTX%INTL_PID, 3)
             ELSE                                           ! Use default TS/TM (=5/6 unless PARAM TSTM card reset this)
-               EPROP( 3) = TSTM_DEF
+               CTX%EPROP( 3) = TSTM_DEF
             ENDIF
 
-            EPROP( 4) = RPSHEL(INTL_PID, 4)                ! NSM
-            EPROP( 5) = RPSHEL(INTL_PID, 5)                ! ZS(1)
-            EPROP( 6) = RPSHEL(INTL_PID, 6)                ! ZS(2)
+            CTX%EPROP( 4) = RPSHEL(CTX%INTL_PID, 4)                ! NSM
+            CTX%EPROP( 5) = RPSHEL(CTX%INTL_PID, 5)                ! ZS(1)
+            CTX%EPROP( 6) = RPSHEL(CTX%INTL_PID, 6)                ! ZS(2)
 
             THICK_AVG = ZERO                               ! DELTA locates where thickness key is in EDAT (rel to EID) for plates
-            IF (TYPE(1:5) == 'QUAD4') THEN
+            IF (CTX%TYPE(1:5) == 'QUAD4') THEN
                DELTA = DEDAT_Q4_THICK_KEY
-            ELSE IF (TYPE(1:5) == 'TRIA3') THEN
+            ELSE IF (CTX%TYPE(1:5) == 'TRIA3') THEN
                DELTA = DEDAT_T3_THICK_KEY
-            ELSE IF (TYPE(1:5) == 'QUAD8') THEN
+            ELSE IF (CTX%TYPE(1:5) == 'QUAD8') THEN
                DELTA = DEDAT_Q8_THICK_KEY
             ELSE
                DELTA = DEDAT_T6_THICK_KEY
@@ -410,25 +407,25 @@
 
             IF (EDAT(EPNTK+DELTA) > 0) THEN                ! Membrane thickness was defined as grid thicknesses on connection entry
                IPNTR = EDAT(EPNTK+DELTA)
-               DO I=1,ELGP
-                  EPROP(6+I) = PLATETHICK(IPNTR+I-1)
-                  THICK_AVG  = THICK_AVG + PLATETHICK(IPNTR+I-1)/ELGP
+               DO I=1,CTX%ELGP
+                  CTX%EPROP(6+I) = PLATETHICK(IPNTR+I-1)
+                  THICK_AVG  = THICK_AVG + PLATETHICK(IPNTR+I-1)/CTX%ELGP
                ENDDO
-               IF (DABS(EPROP(5)) == ZERO) THEN            ! Since thick was defined on conn entry, reset Z1,2 if they were zero
-                  EPROP(5) = -THICK_AVG/TWO
+               IF (DABS(CTX%EPROP(5)) == ZERO) THEN            ! Since thick was defined on conn entry, reset Z1,2 if they were zero
+                  CTX%EPROP(5) = -THICK_AVG/TWO
                ENDIF
-               IF (DABS(EPROP(6)) == ZERO) THEN
-                  EPROP(6) =  THICK_AVG/TWO
+               IF (DABS(CTX%EPROP(6)) == ZERO) THEN
+                  CTX%EPROP(6) =  THICK_AVG/TWO
                ENDIF
             ELSE                                           ! Membrane thickness was defined on PSHELL
-               THICK_AVG = RPSHEL(INTL_PID,1)
+               THICK_AVG = RPSHEL(CTX%INTL_PID,1)
             ENDIF
 
-            EPROP(1) = THICK_AVG
+            CTX%EPROP(1) = THICK_AVG
             IF (DABS(THICK_AVG) < DABS(EPS1)) THEN         ! Membrane thickness cannot be zero
-               WRITE(ERR,1949) TYPE, EID, THICK_AVG
-               WRITE(F06,1949) TYPE, EID, THICK_AVG
-               NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+               WRITE(ERR,1949) CTX%TYPE, CTX%EID, THICK_AVG
+               WRITE(F06,1949) CTX%TYPE, CTX%EID, THICK_AVG
+               CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                FATAL_ERR          = FATAL_ERR + 1
             ENDIF
 
@@ -437,9 +434,9 @@
          ENDIF
 
 
-      ELSE IF (TYPE == 'USER1   ') THEN
+      ELSE IF (CTX%TYPE == 'USER1   ') THEN
          DO I=1,MRPUSER1
-            EPROP(I) = RPUSER1(INTL_PID,I)
+            CTX%EPROP(I) = RPUSER1(CTX%INTL_PID,I)
          ENDDO
 
       ENDIF
@@ -447,9 +444,9 @@
 ! **********************************************************************************************************************************
 ! Generate ISOLID array of solid element integer data (matl coord system, integration order, stress location, scheme)
 
-      IF ((TYPE(1:4) == 'HEXA') .OR. (TYPE(1:5) == 'PENTA') .OR. (TYPE(1:5) == 'TETRA')) THEN
+      IF ((CTX%TYPE(1:4) == 'HEXA') .OR. (CTX%TYPE(1:5) == 'PENTA') .OR. (CTX%TYPE(1:5) == 'TETRA')) THEN
          DO I=1,MPSOLID
-            ISOLID(I) = PSOLID(INTL_PID,I)
+            CTX%ISOLID(I) = PSOLID(CTX%INTL_PID,I)
          ENDDO
       ENDIF
 
@@ -459,47 +456,47 @@
 ! REDUCED) or the standard isoparametric (ISOP = FULL) element with that integration order. IN = BUBBLE is an explicit request for
 ! the enhanced element, so it selects it whatever ISOP says (Nastran defines BUBBLE only with ISOP blank or REDUCED).
 
-      HEXA8_BUBBLE = (TYPE == 'HEXA8') .AND. (ISOLID(4) == 0)
+      HEXA8_BUBBLE = (CTX%TYPE == 'HEXA8') .AND. (CTX%ISOLID(4) == 0)
 
-      IF ((TYPE == 'HEXA20') .OR. (TYPE(1:5) == 'PENTA') .OR. (TYPE(1:5) == 'TETRA')) THEN
-         IF (ISOLID(4) == 0) THEN                          ! IN = BUBBLE is only meaningful for HEXA8
-            WRITE(ERR,1965) "IN","BUBBLE",TYPE
-            WRITE(F06,1965) "IN","BUBBLE",TYPE
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+      IF ((CTX%TYPE == 'HEXA20') .OR. (CTX%TYPE(1:5) == 'PENTA') .OR. (CTX%TYPE(1:5) == 'TETRA')) THEN
+         IF (CTX%ISOLID(4) == 0) THEN                          ! IN = BUBBLE is only meaningful for HEXA8
+            WRITE(ERR,1965) "IN","BUBBLE",CTX%TYPE
+            WRITE(F06,1965) "IN","BUBBLE",CTX%TYPE
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             FATAL_ERR = FATAL_ERR + 1
          ENDIF
       ENDIF
 
-      IF (ISOLID(4) == -1) THEN
+      IF (CTX%ISOLID(4) == -1) THEN
 
-        IF (TYPE == 'HEXA8'  ) THEN
-            ISOLID(4) = 0
-        ELSE IF (TYPE == 'HEXA20' ) THEN
-            ISOLID(4) = 3
-        ELSE IF (TYPE == 'PENTA6' ) THEN
-            WRITE(ERR,1964) TYPE
-            WRITE(F06,1964) TYPE
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+        IF (CTX%TYPE == 'HEXA8'  ) THEN
+            CTX%ISOLID(4) = 0
+        ELSE IF (CTX%TYPE == 'HEXA20' ) THEN
+            CTX%ISOLID(4) = 3
+        ELSE IF (CTX%TYPE == 'PENTA6' ) THEN
+            WRITE(ERR,1964) CTX%TYPE
+            WRITE(F06,1964) CTX%TYPE
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             FATAL_ERR = FATAL_ERR + 1
-        ELSE IF (TYPE == 'PENTA15') THEN
-            ISOLID(4) = 3
-        ELSE IF (TYPE == 'TETRA4' ) THEN
-            ISOLID(4) = 2
-        ELSE IF (TYPE == 'TETRA10') THEN
-            ISOLID(4) = 3
+        ELSE IF (CTX%TYPE == 'PENTA15') THEN
+            CTX%ISOLID(4) = 3
+        ELSE IF (CTX%TYPE == 'TETRA4' ) THEN
+            CTX%ISOLID(4) = 2
+        ELSE IF (CTX%TYPE == 'TETRA10') THEN
+            CTX%ISOLID(4) = 3
         ELSE
             WRITE(ERR,1967) SUBR_NAME
             WRITE(F06,1967) SUBR_NAME
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             FATAL_ERR = FATAL_ERR + 1
         ENDIF
 
-      ELSE IF (ISOLID(4) == 2) THEN
+      ELSE IF (CTX%ISOLID(4) == 2) THEN
 
-        IF (TYPE == 'TETRA10') THEN
-            WRITE(ERR,1965) "IN","TWO",TYPE
-            WRITE(F06,1965) "IN","TWO",TYPE
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+        IF (CTX%TYPE == 'TETRA10') THEN
+            WRITE(ERR,1965) "IN","TWO",CTX%TYPE
+            WRITE(F06,1965) "IN","TWO",CTX%TYPE
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             FATAL_ERR = FATAL_ERR + 1
         END IF
 
@@ -507,64 +504,64 @@
 
 ! Set reduced/standard integration option if ISOP = blank, 0, or 1
 
-      IF (ISOLID(6) == -3) then ! -3 means ISOP = 1
+      IF (CTX%ISOLID(6) == -3) then ! -3 means ISOP = 1
 
-        IF ((TYPE == 'HEXA8'  ) .OR. (TYPE == 'HEXA20' ) .OR. (TYPE == 'PENTA6' ) .OR. (TYPE == 'PENTA15')) THEN
-          ISOLID(6) = 1
-        ELSE IF ((TYPE == 'TETRA4' ) .OR. (TYPE == 'TETRA10')) THEN
-            WRITE(ERR,1965) "ISOP","1",TYPE
-            WRITE(F06,1965) "ISOP","1",TYPE
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+        IF ((CTX%TYPE == 'HEXA8'  ) .OR. (CTX%TYPE == 'HEXA20' ) .OR. (CTX%TYPE == 'PENTA6' ) .OR. (CTX%TYPE == 'PENTA15')) THEN
+          CTX%ISOLID(6) = 1
+        ELSE IF ((CTX%TYPE == 'TETRA4' ) .OR. (CTX%TYPE == 'TETRA10')) THEN
+            WRITE(ERR,1965) "ISOP","1",CTX%TYPE
+            WRITE(F06,1965) "ISOP","1",CTX%TYPE
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             FATAL_ERR = FATAL_ERR + 1
         ELSE
             WRITE(ERR,1967) SUBR_NAME
             WRITE(F06,1967) SUBR_NAME
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             FATAL_ERR = FATAL_ERR + 1
         ENDIF
 
-      ELSE IF (ISOLID(6) == -2) then ! -2 means ISOP = 0
+      ELSE IF (CTX%ISOLID(6) == -2) then ! -2 means ISOP = 0
 
-        IF ((TYPE == 'HEXA8'  ) .OR. (TYPE == 'HEXA20' ) .OR. (TYPE == 'PENTA6' ) .OR. (TYPE == 'PENTA15')) THEN
-          ISOLID(6) = 0
-        ELSE IF ((TYPE == 'TETRA4' ) .OR. (TYPE == 'TETRA10')) THEN
-            WRITE(ERR,1965) "ISOP","0",TYPE
-            WRITE(F06,1965) "ISOP","0",TYPE
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+        IF ((CTX%TYPE == 'HEXA8'  ) .OR. (CTX%TYPE == 'HEXA20' ) .OR. (CTX%TYPE == 'PENTA6' ) .OR. (CTX%TYPE == 'PENTA15')) THEN
+          CTX%ISOLID(6) = 0
+        ELSE IF ((CTX%TYPE == 'TETRA4' ) .OR. (CTX%TYPE == 'TETRA10')) THEN
+            WRITE(ERR,1965) "ISOP","0",CTX%TYPE
+            WRITE(F06,1965) "ISOP","0",CTX%TYPE
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             FATAL_ERR = FATAL_ERR + 1
         ELSE
             WRITE(ERR,1967) SUBR_NAME
             WRITE(F06,1967) SUBR_NAME
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             FATAL_ERR = FATAL_ERR + 1
         ENDIF
 
-      ELSE IF (ISOLID(6) == -1) then ! -1 means ISOP = blank
+      ELSE IF (CTX%ISOLID(6) == -1) then ! -1 means ISOP = blank
 
-        IF ((TYPE == 'HEXA8'  ) .OR. (TYPE == 'HEXA20' ) .OR. (TYPE == 'PENTA6' ) .OR. (TYPE == 'PENTA15')) THEN
-          ISOLID(6) = 0
-        ELSE IF ((TYPE == 'TETRA4' ) .OR. (TYPE == 'TETRA10')) THEN
-          ISOLID(6) = 1
+        IF ((CTX%TYPE == 'HEXA8'  ) .OR. (CTX%TYPE == 'HEXA20' ) .OR. (CTX%TYPE == 'PENTA6' ) .OR. (CTX%TYPE == 'PENTA15')) THEN
+          CTX%ISOLID(6) = 0
+        ELSE IF ((CTX%TYPE == 'TETRA4' ) .OR. (CTX%TYPE == 'TETRA10')) THEN
+          CTX%ISOLID(6) = 1
         ELSE
             WRITE(ERR,1967) SUBR_NAME
             WRITE(F06,1967) SUBR_NAME
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             FATAL_ERR = FATAL_ERR + 1
         ENDIF
 
-      ELSE IF (ISOLID(6) == 0) then ! 0 means ISOP = REDUCED
+      ELSE IF (CTX%ISOLID(6) == 0) then ! 0 means ISOP = REDUCED
 
-        IF ((TYPE == 'TETRA4' ) .OR. (TYPE == 'TETRA10')) THEN
-            WRITE(ERR,1965) "ISOP","REDUCED",TYPE
-            WRITE(F06,1965) "ISOP","REDUCED",TYPE
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+        IF ((CTX%TYPE == 'TETRA4' ) .OR. (CTX%TYPE == 'TETRA10')) THEN
+            WRITE(ERR,1965) "ISOP","REDUCED",CTX%TYPE
+            WRITE(F06,1965) "ISOP","REDUCED",CTX%TYPE
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             FATAL_ERR = FATAL_ERR + 1
         ENDIF
 
       END IF
 
-      IF ((TYPE == 'HEXA8') .AND. (ISOLID(4) == 0) .AND. (.NOT. HEXA8_BUBBLE) .AND. (ISOLID(6) == 1)) THEN
-         ISOLID(4) = 2                                     ! IN = blank, ISOP = FULL: standard isoparametric element, 2x2x2
+      IF ((CTX%TYPE == 'HEXA8') .AND. (CTX%ISOLID(4) == 0) .AND. (.NOT. HEXA8_BUBBLE) .AND. (CTX%ISOLID(6) == 1)) THEN
+         CTX%ISOLID(4) = 2                                     ! IN = blank, ISOP = FULL: standard isoparametric element, 2x2x2
       ENDIF
 
 
@@ -574,105 +571,105 @@
 
       DO I=1,MEMATR
          DO J=1,MEMATC
-            EMAT(I,J) = ZERO
+            CTX%EMAT(I,J) = ZERO
          ENDDO
       ENDDO
 
       DO I=1,MEMATC
-         MTRL_TYPE(I) = 0
+         CTX%MTRL_TYPE(I) = 0
       ENDDO
 
-      IF      (TYPE == 'BAR     ') THEN
+      IF      (CTX%TYPE == 'BAR     ') THEN
 
-         INTL_MID(1)  = PBAR(INTL_PID,2)
-         MTRL_TYPE(1) = MATL(INTL_MID(1),2)
-         IF (MTRL_TYPE(1) /= 1) THEN                       ! Must be MAT1 for BAR
-            WRITE(ERR,1915) TYPE, EID
-            WRITE(F06,1915) TYPE, EID
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%INTL_MID(1)  = PBAR(CTX%INTL_PID,2)
+         CTX%MTRL_TYPE(1) = MATL(CTX%INTL_MID(1),2)
+         IF (CTX%MTRL_TYPE(1) /= 1) THEN                       ! Must be MAT1 for BAR
+            WRITE(ERR,1915) CTX%TYPE, CTX%EID
+            WRITE(F06,1915) CTX%TYPE, CTX%EID
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             FATAL_ERR = FATAL_ERR + 1
          ENDIF
          NUMMAT = 1
 
-      ELSE IF (TYPE == 'BEAM    ') THEN
+      ELSE IF (CTX%TYPE == 'BEAM    ') THEN
 
-         INTL_MID(1)  = PBEAM(INTL_PID,2)
-         MTRL_TYPE(1) = MATL(INTL_MID(1),2)
-         IF (MTRL_TYPE(1) /= 1) THEN                       ! Must be MAT1 for BEAM
-            WRITE(ERR,1915) TYPE, EID
-            WRITE(F06,1915) TYPE, EID
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%INTL_MID(1)  = PBEAM(CTX%INTL_PID,2)
+         CTX%MTRL_TYPE(1) = MATL(CTX%INTL_MID(1),2)
+         IF (CTX%MTRL_TYPE(1) /= 1) THEN                       ! Must be MAT1 for BEAM
+            WRITE(ERR,1915) CTX%TYPE, CTX%EID
+            WRITE(F06,1915) CTX%TYPE, CTX%EID
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             FATAL_ERR = FATAL_ERR + 1
          ENDIF
          NUMMAT = 1
 
-      ELSE IF ((TYPE(1:4) == 'HEXA') .OR. (TYPE(1:5) == 'PENTA') .OR. (TYPE(1:5) == 'TETRA')) THEN
+      ELSE IF ((CTX%TYPE(1:4) == 'HEXA') .OR. (CTX%TYPE(1:5) == 'PENTA') .OR. (CTX%TYPE(1:5) == 'TETRA')) THEN
 
-         INTL_MID(1) = PSOLID(INTL_PID,2)
-         MTRL_TYPE(1) = MATL(INTL_MID(1),2)                ! Must be MAT1 or MAT9 for solids
-         IF ((MTRL_TYPE(1) /= 1) .AND. (MTRL_TYPE(1) /= 9)) THEN
-            WRITE(ERR,1958) TYPE, EID
-            WRITE(F06,1958) TYPE, EID
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%INTL_MID(1) = PSOLID(CTX%INTL_PID,2)
+         CTX%MTRL_TYPE(1) = MATL(CTX%INTL_MID(1),2)                ! Must be MAT1 or MAT9 for solids
+         IF ((CTX%MTRL_TYPE(1) /= 1) .AND. (CTX%MTRL_TYPE(1) /= 9)) THEN
+            WRITE(ERR,1958) CTX%TYPE, CTX%EID
+            WRITE(F06,1958) CTX%TYPE, CTX%EID
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             FATAL_ERR = FATAL_ERR + 1
          ENDIF
          NUMMAT = 1
 
-      ELSE IF (TYPE == 'ROD     ') THEN
+      ELSE IF (CTX%TYPE == 'ROD     ') THEN
 
-         INTL_MID(1) = PROD(INTL_PID,2)
-         MTRL_TYPE(1) = MATL(INTL_MID(1),2)
-         IF (MTRL_TYPE(1) /= 1) THEN                       ! Must be MAT1 for ROD
-            WRITE(ERR,1915) TYPE, EID
-            WRITE(F06,1915) TYPE, EID
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%INTL_MID(1) = PROD(CTX%INTL_PID,2)
+         CTX%MTRL_TYPE(1) = MATL(CTX%INTL_MID(1),2)
+         IF (CTX%MTRL_TYPE(1) /= 1) THEN                       ! Must be MAT1 for ROD
+            WRITE(ERR,1915) CTX%TYPE, CTX%EID
+            WRITE(F06,1915) CTX%TYPE, CTX%EID
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             FATAL_ERR = FATAL_ERR + 1
          ENDIF
          NUMMAT = 1
 
-      ELSE IF (TYPE == 'SHEAR   ') THEN
+      ELSE IF (CTX%TYPE == 'SHEAR   ') THEN
 
-         INTL_MID(1)  = PSHEAR(INTL_PID,2)
-         MTRL_TYPE(1) = MATL(INTL_MID(1),2)
-         IF (MTRL_TYPE(1) /= 1) THEN                       ! Must be MAT1 for SHEAR
-            WRITE(ERR,1915) TYPE, EID
-            WRITE(F06,1915) TYPE, EID
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%INTL_MID(1)  = PSHEAR(CTX%INTL_PID,2)
+         CTX%MTRL_TYPE(1) = MATL(CTX%INTL_MID(1),2)
+         IF (CTX%MTRL_TYPE(1) /= 1) THEN                       ! Must be MAT1 for SHEAR
+            WRITE(ERR,1915) CTX%TYPE, CTX%EID
+            WRITE(F06,1915) CTX%TYPE, CTX%EID
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             FATAL_ERR = FATAL_ERR + 1
          ENDIF
          NUMMAT = 1
 
-      ELSE IF ((TYPE(1:5) == 'TRIA3') .OR. (TYPE(1:5) == 'QUAD4') .OR. (TYPE(1:5) == 'QUAD8') .OR. (TYPE == 'TRIA6   ')) THEN
+      ELSE IF ((CTX%TYPE(1:5) == 'TRIA3') .OR. (CTX%TYPE(1:5) == 'QUAD4') .OR. (CTX%TYPE(1:5) == 'QUAD8') .OR. (CTX%TYPE == 'TRIA6   ')) THEN
                                                            ! For elems that are not composites do EMAT in subr SHELL_ABD_MATRICES)
-         IF (PCOMP_PROPS == 'N') THEN
-            INTL_MID(1) = PSHEL(INTL_PID,2)
-            IF (INTL_MID(1) /= 0) THEN
-               MTRL_TYPE(1) = MATL(INTL_MID(1),2)
+         IF (CTX%PCOMP_PROPS == 'N') THEN
+            CTX%INTL_MID(1) = PSHEL(CTX%INTL_PID,2)
+            IF (CTX%INTL_MID(1) /= 0) THEN
+               CTX%MTRL_TYPE(1) = MATL(CTX%INTL_MID(1),2)
             ENDIF
 
-            INTL_MID(2) = PSHEL(INTL_PID,3)
-            IF (INTL_MID(2) /= 0) THEN
-               MTRL_TYPE(2) = MATL(INTL_MID(2),2)
+            CTX%INTL_MID(2) = PSHEL(CTX%INTL_PID,3)
+            IF (CTX%INTL_MID(2) /= 0) THEN
+               CTX%MTRL_TYPE(2) = MATL(CTX%INTL_MID(2),2)
             ENDIF
 
-            INTL_MID(3) = PSHEL(INTL_PID,4)
-            IF (INTL_MID(3) /= 0) THEN
-               MTRL_TYPE(3) = MATL(INTL_MID(3),2)
+            CTX%INTL_MID(3) = PSHEL(CTX%INTL_PID,4)
+            IF (CTX%INTL_MID(3) /= 0) THEN
+               CTX%MTRL_TYPE(3) = MATL(CTX%INTL_MID(3),2)
             ENDIF
 
-            INTL_MID(4) = PSHEL(INTL_PID,5)
-            IF (INTL_MID(4) /= 0) THEN
-               MTRL_TYPE(4) = MATL(INTL_MID(4),2)
+            CTX%INTL_MID(4) = PSHEL(CTX%INTL_PID,5)
+            IF (CTX%INTL_MID(4) /= 0) THEN
+               CTX%MTRL_TYPE(4) = MATL(CTX%INTL_MID(4),2)
             ENDIF
 
             NUMMAT = 4
 
             DO I=1,NUMMAT                                  ! Must be MAT1, MAT2 or MAT8 for plate elems
-               IF (MTRL_TYPE(I) /= 0) THEN                 ! as long as a material was defined
-                  IF ((MTRL_TYPE(I) /= 1) .AND. (MTRL_TYPE(I) /= 2) .AND. (MTRL_TYPE(I) /= 8)) THEN
-                     WRITE(ERR,1920) TYPE, EID
-                     WRITE(F06,1920) TYPE, EID
-                     NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+               IF (CTX%MTRL_TYPE(I) /= 0) THEN                 ! as long as a material was defined
+                  IF ((CTX%MTRL_TYPE(I) /= 1) .AND. (CTX%MTRL_TYPE(I) /= 2) .AND. (CTX%MTRL_TYPE(I) /= 8)) THEN
+                     WRITE(ERR,1920) CTX%TYPE, CTX%EID
+                     WRITE(F06,1920) CTX%TYPE, CTX%EID
+                     CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                      FATAL_ERR = FATAL_ERR + 1
                   ENDIF
                ENDIF
@@ -680,36 +677,36 @@
 
          ENDIF
 
-      ELSE IF (TYPE == 'USER1   ') THEN
+      ELSE IF (CTX%TYPE == 'USER1   ') THEN
 
-         INTL_MID(1)  = PUSER1(INTL_PID,2)
-         MTRL_TYPE(1) = MATL(INTL_MID(1),2)
+         CTX%INTL_MID(1)  = PUSER1(CTX%INTL_PID,2)
+         CTX%MTRL_TYPE(1) = MATL(CTX%INTL_MID(1),2)
 
-         INTL_MID(2)  = PUSER1(INTL_PID,3)
-         MTRL_TYPE(2) = MATL(INTL_MID(2),2)
+         CTX%INTL_MID(2)  = PUSER1(CTX%INTL_PID,3)
+         CTX%MTRL_TYPE(2) = MATL(CTX%INTL_MID(2),2)
 
-         INTL_MID(3)  = PUSER1(INTL_PID,4)
-         MTRL_TYPE(3) = MATL(INTL_MID(3),2)
+         CTX%INTL_MID(3)  = PUSER1(CTX%INTL_PID,4)
+         CTX%MTRL_TYPE(3) = MATL(CTX%INTL_MID(3),2)
 
          NUMMAT = 3
 
          DO I=1,NUMMAT                                     ! Must be MAT1 or MAT8 for USER1 elements
-            IF ((MTRL_TYPE(I) /= 1) .AND. (MTRL_TYPE(I) /= 8)) THEN
-               WRITE(ERR,1920) TYPE, EID
-               WRITE(F06,1920) TYPE, EID
-               NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+            IF ((CTX%MTRL_TYPE(I) /= 1) .AND. (CTX%MTRL_TYPE(I) /= 8)) THEN
+               WRITE(ERR,1920) CTX%TYPE, CTX%EID
+               WRITE(F06,1920) CTX%TYPE, CTX%EID
+               CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                FATAL_ERR = FATAL_ERR + 1
             ENDIF
          ENDDO
 
       ENDIF
 
-      IF ((TYPE /= 'BUSH    ') .AND. (TYPE(1:4) /= 'ELAS') .AND. (TYPE /= 'PLOTEL  ') .AND.                                        &
-          (TYPE /= 'USERIN  ') .AND. (PCOMP_PROPS == 'N')) THEN
+      IF ((CTX%TYPE /= 'BUSH    ') .AND. (CTX%TYPE(1:4) /= 'ELAS') .AND. (CTX%TYPE /= 'PLOTEL  ') .AND.                                        &
+          (CTX%TYPE /= 'USERIN  ') .AND. (CTX%PCOMP_PROPS == 'N')) THEN
          DO I=1,MRMATLC
             DO J=1,NUMMAT                                  ! NUMMAT are num of matls for this elem type (e.g. 4 for TRIA's & QUAD's)
-               IF (INTL_MID(J) /= 0) THEN
-                  EMAT(I,J) = RMATL(INTL_MID(J),I)
+               IF (CTX%INTL_MID(J) /= 0) THEN
+                  CTX%EMAT(I,J) = RMATL(CTX%INTL_MID(J),I)
                ENDIF
             ENDDO
          ENDDO
@@ -718,18 +715,18 @@
 ! Set transverse shear alloawbles to same as in-plane shear allowables for non PCOMP shells. The transverse shear allowables go
 ! in rows 19 and 20 of EMAT
 
-      IF ((TYPE(1:5) == 'TRIA3') .OR. (TYPE(1:5) == 'QUAD4') .OR. (TYPE == 'TRIA6   ') .OR. (TYPE == 'QUAD8   ')) THEN
-         if (PCOMP_PROPS == 'N') THEN
+      IF ((CTX%TYPE(1:5) == 'TRIA3') .OR. (CTX%TYPE(1:5) == 'QUAD4') .OR. (CTX%TYPE == 'TRIA6   ') .OR. (CTX%TYPE == 'QUAD8   ')) THEN
+         if (CTX%PCOMP_PROPS == 'N') THEN
             DO I=1,NUMMAT
-               IF      (INTL_MID(I) == 1) THEN
-                  EMAT(19,I) = EMAT(10,I)
-                  EMAT(20,I) = EMAT(10,I)
-               ELSE IF (INTL_MID(I) == 2) THEN
-                  EMAT(19,I) = EMAT(15,I)
-                  EMAT(20,I) = EMAT(15,I)
-               ELSE IF (INTL_MID(I) == 8) THEN
-                  EMAT(19,I) = EMAT(15,I)
-                  EMAT(20,I) = EMAT(15,I)
+               IF      (CTX%INTL_MID(I) == 1) THEN
+                  CTX%EMAT(19,I) = CTX%EMAT(10,I)
+                  CTX%EMAT(20,I) = CTX%EMAT(10,I)
+               ELSE IF (CTX%INTL_MID(I) == 2) THEN
+                  CTX%EMAT(19,I) = CTX%EMAT(15,I)
+                  CTX%EMAT(20,I) = CTX%EMAT(15,I)
+               ELSE IF (CTX%INTL_MID(I) == 8) THEN
+                  CTX%EMAT(19,I) = CTX%EMAT(15,I)
+                  CTX%EMAT(20,I) = CTX%EMAT(15,I)
                ENDIF
             ENDDO
          ENDIF
@@ -740,44 +737,44 @@
 ! is integer for each G.P. and is stored in EDAT. Call this IPIN(I) for each G.P. and convert this to a list of (up
 ! to 6 times the no.of elem G.P.'s) DOF numbers for the pinned DOF's. Call this list, DOFPIN.
 
-      DO I=1,ELDOF
-         DOFPIN(I) = 0
+      DO I=1,CTX%ELDOF
+         CTX%DOFPIN(I) = 0
       ENDDO
 
 ! Process pin flag data in EDAT
 
-      IF ((TYPE == 'BAR     ') .OR. (TYPE == 'BEAM    ')) THEN
+      IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ')) THEN
 
          NFLAG = 0
 
-         IF (ELGP > 2) THEN                                ! IPIN is only dimensioned to 2 so set error
+         IF (CTX%ELGP > 2) THEN                                ! IPIN is only dimensioned to 2 so set error
 
-            WRITE(ERR,1953) SUBR_NAME, ELGP,TYPE
-            WRITE(F06,1953) SUBR_NAME, ELGP,TYPE
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+            WRITE(ERR,1953) SUBR_NAME, CTX%ELGP,CTX%TYPE
+            WRITE(F06,1953) SUBR_NAME, CTX%ELGP,CTX%TYPE
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             FATAL_ERR = FATAL_ERR + 1
 
          ELSE
 
-            DO I=1,ELGP
+            DO I=1,CTX%ELGP
                IPIN(I) = EDAT(EPNTK+4+I)
                DO J=1,6
                   IREM    = MOD(IPIN(I),10)                ! e.g., if IPIN(I) = 136 then IREM = 6
                   IPIN(I) = FLOOR(DBLE(IPIN(I)/10))        ! e.g., if IPIN(I) = 136 then IPIN(I) is changed to 13
                   IF ((IREM < 0) .OR. (IREM > 6)) THEN
-                     WRITE(ERR,1901) EID,TYPE
-                     WRITE(F06,1901) EID,TYPE
-                     NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+                     WRITE(ERR,1901) CTX%EID,CTX%TYPE
+                     WRITE(F06,1901) CTX%EID,CTX%TYPE
+                     CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                      FATAL_ERR = FATAL_ERR + 1
                   ENDIF
                   IF (IREM > 0) THEN
                      NFLAG = NFLAG + 1
-                     DOFPIN(NFLAG) = IREM + 6*(I-1)
+                     CTX%DOFPIN(NFLAG) = IREM + 6*(I-1)
                   ENDIF
                ENDDO
             ENDDO
             IF ((DEBUG(9) > 0) .AND. (NFLAG > 0)) THEN
-               WRITE(F06,*) 'In ELMDAT1: DOFPIN for ',type,eid,' is = ',(dofpin(i),i=1,nflag)
+               WRITE(F06,*) 'In ELMDAT1: DOFPIN for ',CTX%type,CTX%eid,' is = ',(CTX%dofpin(i),i=1,nflag)
                WRITE(F06,*)
             ENDIF
 
@@ -791,173 +788,176 @@
 
 ! Distance between grids 1 and 2 is:
 
-      ELEM_LEN_12 = DSQRT( (XEB(2,1) - XEB(1,1))*(XEB(2,1) - XEB(1,1))                                                             &
-                         + (XEB(2,2) - XEB(1,2))*(XEB(2,2) - XEB(1,2))                                                             &
-                         + (XEB(2,3) - XEB(1,3))*(XEB(2,3) - XEB(1,3)) )
-      IF (CAN_ELEM_TYPE_OFFSET == 'Y') THEN
+      CTX%ELEM_LEN_12 = DSQRT( (CTX%XEB(2,1) - CTX%XEB(1,1))*(CTX%XEB(2,1) - CTX%XEB(1,1))                                                             &
+                         + (CTX%XEB(2,2) - CTX%XEB(1,2))*(CTX%XEB(2,2) - CTX%XEB(1,2))                                                             &
+                         + (CTX%XEB(2,3) - CTX%XEB(1,3))*(CTX%XEB(2,3) - CTX%XEB(1,3)) )
+      CTX%HAS_OFFSET = 'N'
+      IF (CTX%CAN_ELEM_TYPE_OFFSET == 'Y') THEN
 
-         OFFDIS = ZERO
+         CTX%OFFDIS = ZERO
 
-         IF      ((TYPE == 'BAR     ') .OR. (TYPE == 'BEAM    ')) THEN
+         IF      ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ')) THEN
 
             IROW = EDAT(EPNTK + 7)
             IF (IROW > 0) THEN
-               EOFF(INT_ELEM_ID) = 'Y'
-               OFFDIS(1,1) = BAROFF(IROW,1)
-               OFFDIS(1,2) = BAROFF(IROW,2)
-               OFFDIS(1,3) = BAROFF(IROW,3)
-               OFFDIS(2,1) = BAROFF(IROW,4)
-               OFFDIS(2,2) = BAROFF(IROW,5)
-               OFFDIS(2,3) = BAROFF(IROW,6)
+               CTX%HAS_OFFSET = 'Y'
+               CTX%OFFDIS(1,1) = BAROFF(IROW,1)
+               CTX%OFFDIS(1,2) = BAROFF(IROW,2)
+               CTX%OFFDIS(1,3) = BAROFF(IROW,3)
+               CTX%OFFDIS(2,1) = BAROFF(IROW,4)
+               CTX%OFFDIS(2,2) = BAROFF(IROW,5)
+               CTX%OFFDIS(2,3) = BAROFF(IROW,6)
             ELSE
-               EOFF(INT_ELEM_ID) = 'N'
+               CTX%HAS_OFFSET = 'N'
             ENDIF
 
-         ELSE IF (TYPE(1:4) == 'BUSH') THEN
+         ELSE IF (CTX%TYPE(1:4) == 'BUSH') THEN
             IROW = EDAT(EPNTK + 8)
             IF (IROW > 0) THEN
-                  IF(BUSH_OCID == -1) THEN                 ! Offsets are along line GA-GB and use only S
-                     IF (ELEM_LEN_12 >= .0001) THEN
+                  IF(CTX%BUSH_OCID == -1) THEN                 ! Offsets are along line GA-GB and use only S
+                     IF (CTX%ELEM_LEN_12 >= .0001) THEN
                                                            ! Offsets require an axis, so nonzero length
-                        EOFF(INT_ELEM_ID) = 'Y'            ! is needed since we can't use GA-GB when OCID=-1
-                        OFFDIS(1,1) = ELEM_LEN_12*BUSHOFF(IROW,1)
-                        OFFDIS(1,2) = ELEM_LEN_12*BUSHOFF(IROW,2)
-                        OFFDIS(1,3) = ELEM_LEN_12*BUSHOFF(IROW,3)
+                        CTX%HAS_OFFSET = 'Y'            ! is needed since we can't use GA-GB when OCID=-1
+                        CTX%OFFDIS(1,1) = CTX%ELEM_LEN_12*BUSHOFF(IROW,1)
+                        CTX%OFFDIS(1,2) = CTX%ELEM_LEN_12*BUSHOFF(IROW,2)
+                        CTX%OFFDIS(1,3) = CTX%ELEM_LEN_12*BUSHOFF(IROW,3)
 
-                        OFFDIS(2,1) =-ELEM_LEN_12*(ONE - BUSHOFF(IROW,1))
-                        OFFDIS(2,2) = ELEM_LEN_12*BUSHOFF(IROW,2)
-                        OFFDIS(2,3) = ELEM_LEN_12*BUSHOFF(IROW,3)
+                        CTX%OFFDIS(2,1) =-CTX%ELEM_LEN_12*(ONE - BUSHOFF(IROW,1))
+                        CTX%OFFDIS(2,2) = CTX%ELEM_LEN_12*BUSHOFF(IROW,2)
+                        CTX%OFFDIS(2,3) = CTX%ELEM_LEN_12*BUSHOFF(IROW,3)
                      ELSE
-                        EOFF(INT_ELEM_ID) = 'N'           ! No axis, no OCID, no offset.
+                        CTX%HAS_OFFSET = 'N'           ! No axis, no OCID, no offset.
                      END IF
                   ELSE
                                                ! Offsets are 3 dimensional and we can't get OFFDIS for grid GB yet
-                     EOFF(INT_ELEM_ID) = 'Y'            ! is required since we can't use GA-GB (OCID=-1)
+                     CTX%HAS_OFFSET = 'Y'            ! is required since we can't use GA-GB (OCID=-1)
 
-                     OFFDIS(1,1) = BUSHOFF(IROW,1)
-                     OFFDIS(1,2) = BUSHOFF(IROW,2)
-                     OFFDIS(1,3) = BUSHOFF(IROW,3)
+                     CTX%OFFDIS(1,1) = BUSHOFF(IROW,1)
+                     CTX%OFFDIS(1,2) = BUSHOFF(IROW,2)
+                     CTX%OFFDIS(1,3) = BUSHOFF(IROW,3)
                                                            ! We can't calc OFFDIS for grid GB if OCID >= 0 until subr ELMGM1_BUSH
-                     OFFDIS(2,1) = OFFDIS(1,1)             ! So just load grid GA values into OFFDIS for grid GB temporarily
-                     OFFDIS(2,2) = OFFDIS(1,2)
-                     OFFDIS(2,3) = OFFDIS(1,3)
+                     CTX%OFFDIS(2,1) = CTX%OFFDIS(1,1)             ! So just load grid GA values into OFFDIS for grid GB temporarily
+                     CTX%OFFDIS(2,2) = CTX%OFFDIS(1,2)
+                     CTX%OFFDIS(2,3) = CTX%OFFDIS(1,3)
 
                   ENDIF
 
 
                DO I=1,MOFFSET                              ! Now set OFFDIS_O to be these original OFFDIS values so we can preserve
                   DO J=1,3                                 ! the original values based on input
-                     OFFDIS_O(I,J) = OFFDIS(I,J)
+                     CTX%OFFDIS_O(I,J) = CTX%OFFDIS(I,J)
                   ENDDO
                ENDDO
 
             ELSE
-               EOFF(INT_ELEM_ID) = 'N'
+               CTX%HAS_OFFSET = 'N'
             ENDIF
 
-         ELSE IF (TYPE(1:5) == 'TRIA3') THEN
+         ELSE IF (CTX%TYPE(1:5) == 'TRIA3') THEN
 
             IROW = EDAT(EPNTK + DEDAT_T3_POFFS_KEY)
             IF (IROW > 0) THEN                             ! Elem has offset. IROW > 0 is the row in PLATEOFF where ZOFFS is
-               EOFF(INT_ELEM_ID) = 'Y'
-               ZOFFS = PLATEOFF(IROW)
-               IF (PCOMP_PROPS == 'N') THEN                ! This elem has PSHELL props so OK to have offset
-                  OFFDIS(1,3) = ZOFFS
-                  OFFDIS(2,3) = ZOFFS
-                  OFFDIS(3,3) = ZOFFS
+               CTX%HAS_OFFSET = 'Y'
+               CTX%ZOFFS = PLATEOFF(IROW)
+               IF (CTX%PCOMP_PROPS == 'N') THEN                ! This elem has PSHELL props so OK to have offset
+                  CTX%OFFDIS(1,3) = CTX%ZOFFS
+                  CTX%OFFDIS(2,3) = CTX%ZOFFS
+                  CTX%OFFDIS(3,3) = CTX%ZOFFS
                ELSE                                        ! This elem has PCOMP props so not OK to have offset
-                  IF (DABS(ZOFFS) > 0.D0) THEN
-                     WRITE(ERR,1945) TYPE, EID, ZOFFS, PCOMP(INTL_PID,1)
-                     WRITE(F06,1945) TYPE, EID, ZOFFS, PCOMP(INTL_PID,1)
-                     NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+                  IF (DABS(CTX%ZOFFS) > 0.D0) THEN
+                     WRITE(ERR,1945) CTX%TYPE, CTX%EID, CTX%ZOFFS, PCOMP(CTX%INTL_PID,1)
+                     WRITE(F06,1945) CTX%TYPE, CTX%EID, CTX%ZOFFS, PCOMP(CTX%INTL_PID,1)
+                     CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                      FATAL_ERR = FATAL_ERR + 1
                   ENDIF
                ENDIF
             ELSE
-               EOFF(INT_ELEM_ID) = 'N'
-               ZOFFS = ZERO
+               CTX%HAS_OFFSET = 'N'
+               CTX%ZOFFS = ZERO
             ENDIF
 
-         ELSE IF (TYPE == 'TRIA6   ') THEN
+         ELSE IF (CTX%TYPE == 'TRIA6   ') THEN
 
             IROW = EDAT(EPNTK + DEDAT_T6_POFFS_KEY)
             IF (IROW > 0) THEN                             ! Elem has offset. IROW > 0 is the row in PLATEOFF where ZOFFS is
-               EOFF(INT_ELEM_ID) = 'Y'
-               ZOFFS = PLATEOFF(IROW)
-               IF (PCOMP_PROPS == 'N') THEN                ! This elem has PSHELL props so OK to have offset
-                  OFFDIS(1:6,3) = ZOFFS
+               CTX%HAS_OFFSET = 'Y'
+               CTX%ZOFFS = PLATEOFF(IROW)
+               IF (CTX%PCOMP_PROPS == 'N') THEN                ! This elem has PSHELL props so OK to have offset
+                  CTX%OFFDIS(1:6,3) = CTX%ZOFFS
                ELSE                                        ! This elem has PCOMP props so not OK to have offset
-                  IF (DABS(ZOFFS) > 0.D0) THEN
-                     WRITE(ERR,1945) TYPE, EID, ZOFFS, PCOMP(INTL_PID,1)
-                     WRITE(F06,1945) TYPE, EID, ZOFFS, PCOMP(INTL_PID,1)
-                     NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+                  IF (DABS(CTX%ZOFFS) > 0.D0) THEN
+                     WRITE(ERR,1945) CTX%TYPE, CTX%EID, CTX%ZOFFS, PCOMP(CTX%INTL_PID,1)
+                     WRITE(F06,1945) CTX%TYPE, CTX%EID, CTX%ZOFFS, PCOMP(CTX%INTL_PID,1)
+                     CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                      FATAL_ERR = FATAL_ERR + 1
                   ENDIF
                ENDIF
             ELSE
-               EOFF(INT_ELEM_ID) = 'N'
-               ZOFFS = ZERO
+               CTX%HAS_OFFSET = 'N'
+               CTX%ZOFFS = ZERO
             ENDIF
 
-         ELSE IF (TYPE(1:5) == 'QUAD4') THEN
+         ELSE IF (CTX%TYPE(1:5) == 'QUAD4') THEN
 
             IROW = EDAT(EPNTK + DEDAT_Q4_POFFS_KEY)
             IF (IROW > 0) THEN                             ! Elem has offset. IROW > 0 is the row in PLATEOFF where ZOFFS is
-               EOFF(INT_ELEM_ID) = 'Y'
-               ZOFFS = PLATEOFF(IROW)
-               IF (PCOMP_PROPS == 'N') THEN                ! This elem has PSHELL props so OK to have offset
-                  OFFDIS(1,3) = ZOFFS
-                  OFFDIS(2,3) = ZOFFS
-                  OFFDIS(3,3) = ZOFFS
-                  OFFDIS(4,3) = ZOFFS
+               CTX%HAS_OFFSET = 'Y'
+               CTX%ZOFFS = PLATEOFF(IROW)
+               IF (CTX%PCOMP_PROPS == 'N') THEN                ! This elem has PSHELL props so OK to have offset
+                  CTX%OFFDIS(1,3) = CTX%ZOFFS
+                  CTX%OFFDIS(2,3) = CTX%ZOFFS
+                  CTX%OFFDIS(3,3) = CTX%ZOFFS
+                  CTX%OFFDIS(4,3) = CTX%ZOFFS
                ELSE                                        ! This elem has PCOMP props so not OK to have offset
-                  IF (DABS(ZOFFS) > 0.D0) THEN
-                     WRITE(ERR,1945) TYPE, EID, ZOFFS, PCOMP(INTL_PID,1)
-                     WRITE(F06,1945) TYPE, EID, ZOFFS, PCOMP(INTL_PID,1)
-                     NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+                  IF (DABS(CTX%ZOFFS) > 0.D0) THEN
+                     WRITE(ERR,1945) CTX%TYPE, CTX%EID, CTX%ZOFFS, PCOMP(CTX%INTL_PID,1)
+                     WRITE(F06,1945) CTX%TYPE, CTX%EID, CTX%ZOFFS, PCOMP(CTX%INTL_PID,1)
+                     CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                      FATAL_ERR = FATAL_ERR + 1
                   ENDIF
                ENDIF
             ELSE
-               EOFF(INT_ELEM_ID) = 'N'
-               ZOFFS = ZERO
+               CTX%HAS_OFFSET = 'N'
+               CTX%ZOFFS = ZERO
             ENDIF
 
-         ELSE IF (TYPE(1:5) == 'QUAD8') THEN
+         ELSE IF (CTX%TYPE(1:5) == 'QUAD8') THEN
 
             IROW = EDAT(EPNTK + DEDAT_Q8_POFFS_KEY)
             IF (IROW > 0) THEN                             ! Elem has offset. IROW > 0 is the row in PLATEOFF where ZOFFS is
-               EOFF(INT_ELEM_ID) = 'Y'
-               ZOFFS = PLATEOFF(IROW)
-               IF (PCOMP_PROPS == 'N') THEN                ! This elem has PSHELL props so OK to have offset
-                  OFFDIS(1:8,3) = ZOFFS                    ! Turned into the normal at each grid by subr MITC8_OFFSET_NORMALS
+               CTX%HAS_OFFSET = 'Y'
+               CTX%ZOFFS = PLATEOFF(IROW)
+               IF (CTX%PCOMP_PROPS == 'N') THEN                ! This elem has PSHELL props so OK to have offset
+                  CTX%OFFDIS(1:8,3) = CTX%ZOFFS                    ! Turned into the normal at each grid by subr MITC8_OFFSET_NORMALS
                ELSE                                        ! This elem has PCOMP props so not OK to have offset
-                  IF (DABS(ZOFFS) > 0.D0) THEN
-                     WRITE(ERR,1945) TYPE, EID, ZOFFS, PCOMP(INTL_PID,1)
-                     WRITE(F06,1945) TYPE, EID, ZOFFS, PCOMP(INTL_PID,1)
-                     NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+                  IF (DABS(CTX%ZOFFS) > 0.D0) THEN
+                     WRITE(ERR,1945) CTX%TYPE, CTX%EID, CTX%ZOFFS, PCOMP(CTX%INTL_PID,1)
+                     WRITE(F06,1945) CTX%TYPE, CTX%EID, CTX%ZOFFS, PCOMP(CTX%INTL_PID,1)
+                     CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                      FATAL_ERR = FATAL_ERR + 1
                   ENDIF
                ENDIF
             ELSE
-               EOFF(INT_ELEM_ID) = 'N'
-               ZOFFS = ZERO
+               CTX%HAS_OFFSET = 'N'
+               CTX%ZOFFS = ZERO
             ENDIF
 
          ENDIF
 
+         IF (.NOT. CTX%PRIVATE_WORKSPACE) EOFF(INT_ELEM_ID) = CTX%HAS_OFFSET
+
 ! Determine which grids have finite offsets for this element
 
-         DO I=1,ELGP
-            OFFSET(I) = 'N'
+         DO I=1,CTX%ELGP
+            CTX%OFFSET(I) = 'N'
          ENDDO
 
-         DO I=1,ELGP
-            DXI = DABS(OFFDIS(I,1))
-            DYI = DABS(OFFDIS(I,2))
-            DZI = DABS(OFFDIS(I,3))
+         DO I=1,CTX%ELGP
+            DXI = DABS(CTX%OFFDIS(I,1))
+            DYI = DABS(CTX%OFFDIS(I,2))
+            DZI = DABS(CTX%OFFDIS(I,3))
             IF ((DXI >= EPS1) .OR. (DYI >= EPS1) .OR. (DZI >= EPS1)) THEN
-               OFFSET(I) = 'Y'
+               CTX%OFFSET(I) = 'Y'
             ENDIF
          ENDDO
 
@@ -966,25 +966,25 @@
 ! **********************************************************************************************************************************
 ! For ELAS elems form the list of G.P. DOF no's that the elem connects to. This is data from the CELAS card and is stored in EDAT
 
-      IF ((TYPE == 'ELAS1   ') .OR. (TYPE == 'ELAS2   ')) THEN
+      IF ((CTX%TYPE == 'ELAS1   ') .OR. (CTX%TYPE == 'ELAS2   ')) THEN
 
          DO I=1,2
-            ELAS_COMP(I) = 0
+            CTX%ELAS_COMP(I) = 0
          ENDDO
 
          IERROR = 0
          DO I=1,2                                          ! If displ comps on CELAS1,2 entry were blank or 0, change to 1,2
-            ELAS_COMP(I) = EDAT(EPNTK+3+I)                 ! (i.e. ELAS has 2 components of displ)
-            IF (ELAS_COMP(I) == 0) THEN
-               CALL GET_GRID_NUM_COMPS ( BGRID(I), NUM_COMPS, SUBR_NAME )
+            CTX%ELAS_COMP(I) = EDAT(EPNTK+3+I)                 ! (i.e. ELAS has 2 components of displ)
+            IF (CTX%ELAS_COMP(I) == 0) THEN
+               CALL GET_GRID_NUM_COMPS ( CTX%BGRID(I), NUM_COMPS, SUBR_NAME )
                IF (NUM_COMPS > 1) THEN
-                  NUM_EMG_FATAL_ERRS  = NUM_EMG_FATAL_ERRS + 1
+                  CTX%NUM_EMG_FATAL_ERRS  = CTX%NUM_EMG_FATAL_ERRS + 1
                   FATAL_ERR = FATAL_ERR + 1
                   IERROR    = IERROR + 1
-                  WRITE(ERR,1950) TYPE, EID
-                  WRITE(F06,1950) TYPE, EID
+                  WRITE(ERR,1950) CTX%TYPE, CTX%EID
+                  WRITE(F06,1950) CTX%TYPE, CTX%EID
                ELSE
-                  ELAS_COMP(I) = 1
+                  CTX%ELAS_COMP(I) = 1
                ENDIF
             ENDIF
          ENDDO
@@ -992,38 +992,38 @@
             CALL OUTA_HERE ( 'Y' )
          ENDIF
 
-      ELSE IF ((TYPE == 'ELAS3   ') .OR. (TYPE == 'ELAS4   ')) THEN
+      ELSE IF ((CTX%TYPE == 'ELAS3   ') .OR. (CTX%TYPE == 'ELAS4   ')) THEN
 
-         ELAS_COMP(1) = 1                                  ! These are the components at the SPOINT, not the cols of the KE matrix
-         ELAS_COMP(2) = 1                                  ! (for cols of the KE matrix, see subr ELAS1, they depend on ELAS_COMP)
+         CTX%ELAS_COMP(1) = 1                                  ! These are the components at the SPOINT, not the cols of the KE matrix
+         CTX%ELAS_COMP(2) = 1                                  ! (for cols of the KE matrix, see subr ELAS1, they depend on ELAS_COMP)
 
       ENDIF
 
 ! **********************************************************************************************************************************
 ! Generate USERIN specific data
 
-      IF (TYPE == 'USERIN') THEN
+      IF (CTX%TYPE == 'USERIN') THEN
 
-         USERIN_NUM_ACT_GRDS  = EDAT(EPNTK+2)
-         USERIN_NUM_SPOINTS   = EDAT(EPNTK+3)
-         USERIN_CID0          = EDAT(EPNTK+4)
-         USERIN_NUM_BDY_DOF   = EDAT(EPNTK + MEDAT0_CUSERIN + 2*USERIN_NUM_ACT_GRDS + USERIN_NUM_SPOINTS)
+         CTX%USERIN_NUM_ACT_GRDS  = EDAT(EPNTK+2)
+         CTX%USERIN_NUM_SPOINTS   = EDAT(EPNTK+3)
+         CTX%USERIN_CID0          = EDAT(EPNTK+4)
+         CTX%USERIN_NUM_BDY_DOF   = EDAT(EPNTK + MEDAT0_CUSERIN + 2*CTX%USERIN_NUM_ACT_GRDS + CTX%USERIN_NUM_SPOINTS)
 
          USERIN_INDEX_GRID    = EPNTK + MEDAT0_CUSERIN
-         USERIN_INDEX_COMP    = EPNTK + MEDAT0_CUSERIN + USERIN_NUM_ACT_GRDS + USERIN_NUM_SPOINTS
+         USERIN_INDEX_COMP    = EPNTK + MEDAT0_CUSERIN + CTX%USERIN_NUM_ACT_GRDS + CTX%USERIN_NUM_SPOINTS
 
-         USERIN_IN4_INDEX     = PUSERIN(INTL_PID,2)
+         CTX%USERIN_IN4_INDEX     = PUSERIN(CTX%INTL_PID,2)
 
-         USERIN_STIF_MAT_NAME = USERIN_MAT_NAMES(INTL_PID,1)
-         USERIN_MASS_MAT_NAME = USERIN_MAT_NAMES(INTL_PID,2)
-         USERIN_LOAD_MAT_NAME = USERIN_MAT_NAMES(INTL_PID,3)
-         USERIN_RBM0_MAT_NAME = USERIN_MAT_NAMES(INTL_PID,4)
+         CTX%USERIN_STIF_MAT_NAME = USERIN_MAT_NAMES(CTX%INTL_PID,1)
+         CTX%USERIN_MASS_MAT_NAME = USERIN_MAT_NAMES(CTX%INTL_PID,2)
+         CTX%USERIN_LOAD_MAT_NAME = USERIN_MAT_NAMES(CTX%INTL_PID,3)
+         CTX%USERIN_RBM0_MAT_NAME = USERIN_MAT_NAMES(CTX%INTL_PID,4)
                                                            ! Calc array of grid num, comp num for the DOF's that elem connects to
          CALL DEALLOCATE_MODEL_STUF ( 'USERIN_ACT_GRDS, USERIN_ACT_COMPS' )
          CALL ALLOCATE_MODEL_STUF   ( 'USERIN_ACT_GRDS, USERIN_ACT_COMPS', SUBR_NAME )
-         DO I=1,USERIN_NUM_ACT_GRDS
-            USERIN_ACT_GRIDS(I) = EDAT(USERIN_INDEX_GRID+I-1)
-            USERIN_ACT_COMPS(I) = EDAT(USERIN_INDEX_COMP+I-1)
+         DO I=1,CTX%USERIN_NUM_ACT_GRDS
+            CTX%USERIN_ACT_GRIDS(I) = EDAT(USERIN_INDEX_GRID+I-1)
+            CTX%USERIN_ACT_COMPS(I) = EDAT(USERIN_INDEX_COMP+I-1)
          ENDDO
 
       ENDIF
@@ -1093,7 +1093,7 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE DEBUG_ELMDAT1_FOR_BUSH
+      RECURSIVE SUBROUTINE DEBUG_ELMDAT1_FOR_BUSH
 
       IMPLICIT NONE
 
@@ -1102,7 +1102,7 @@
 ! **********************************************************************************************************************************
       WRITE(F06,*)
       WRITE(F06,98720)
-      WRITE(F06,'(A,A,I8,A,I4,A)') ' In ELMDAT1 for ', type, eid, ' (EPNTK = ',epntk,')'
+      WRITE(F06,'(A,A,I8,A,I4,A)') ' In ELMDAT1 for ', CTX%type, CTX%eid, ' (EPNTK = ',epntk,')'
       WRITE(F06,*) '----------------------------------------------'
       CBUSH_MSG(1) = '  elem ID'
       CBUSH_MSG(2) = '  prop ID'
@@ -1116,8 +1116,8 @@
       DO I=1,2
          WRITE(F06,'(A,I2,A,I8,A)') '    EDAT(EPNTK+',I-1,') = ',EDAT(EPNTK+I-1), CBUSH_MSG(I)
       ENDDO
-      WRITE(F06,'(A,I2,A,I8,A,3(1ES14.6))') '    EDAT(EPNTK+',2,') = ',EDAT(EPNTK+2), CBUSH_MSG(3), (RGRID(BGRID(1),J),J=1,3)
-      WRITE(F06,'(A,I2,A,I8,A,3(1ES14.6))') '    EDAT(EPNTK+',3,') = ',EDAT(EPNTK+3), CBUSH_MSG(4), (RGRID(BGRID(2),J),J=1,3)
+      WRITE(F06,'(A,I2,A,I8,A,3(1ES14.6))') '    EDAT(EPNTK+',2,') = ',EDAT(EPNTK+2), CBUSH_MSG(3), (RGRID(CTX%BGRID(1),J),J=1,3)
+      WRITE(F06,'(A,I2,A,I8,A,3(1ES14.6))') '    EDAT(EPNTK+',3,') = ',EDAT(EPNTK+3), CBUSH_MSG(4), (RGRID(CTX%BGRID(2),J),J=1,3)
       DO I=5,8
          WRITE(F06,'(A,I2,A,I8,A)') '    EDAT(EPNTK+',I-1,') = ',EDAT(EPNTK+I-1), CBUSH_MSG(I)
       ENDDO
@@ -1129,8 +1129,8 @@
          WRITE(F06,'(A,I8,A,3(1ES14.6))') '    VVEC in input coord system ',acid,'     = ', (VVEC(IVVEC,J),J=1,3)
          WRITE(F06,'(A,3(1ES14.6))') '    VVEC in basic coords                    = ', (VV(J),J=1,3)
          WRITE(F06,*)
-         WRITE(F06,'(A,3(1ES14.6))') '    XEB basic sys coords of origin of VVEC  = ', (XEB(1     ,J),j=1,3)
-         WRITE(F06,'(A,3(1ES14.6))') '    XEB basic sys coords of end    of VVEC  = ', (XEB(ELGP+1,J),j=1,3)
+         WRITE(F06,'(A,3(1ES14.6))') '    XEB basic sys coords of origin of VVEC  = ', (CTX%XEB(1     ,J),j=1,3)
+         WRITE(F06,'(A,3(1ES14.6))') '    XEB basic sys coords of end    of VVEC  = ', (CTX%XEB(CTX%ELGP+1,J),j=1,3)
          WRITE(F06,*)
       ENDIF
 
@@ -1157,7 +1157,8 @@
 
 
 
-      SUBROUTINE ELMDAT2 ( INT_ELEM_ID, OPT, WRITE_WARN )
+      RECURSIVE SUBROUTINE ELMDAT2 ( CTX, INT_ELEM_ID, OPT, WRITE_WARN )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Generates small arrays of elem data, for use by subroutine EMG, one elem at a time for all elems. Arrays generated are:
 
@@ -1168,13 +1169,14 @@
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, LPDAT, MPRESS, MDT, MTDAT_TEMPRB, NSUB, NTSUB
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, QUARTER, THIRD
-      USE MODEL_STUF, ONLY            :  BGRID, DT, ELGP, ETYPE, GTEMP, PDATA, PPNT, PTYPE, PRESS, TDATA, TPNT, TYPE
+      USE MODEL_STUF, ONLY            :  ETYPE, GTEMP, PDATA, PPNT, PTYPE, TDATA, TPNT
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'ELMDAT2'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'ELMDAT2'
       CHARACTER(LEN=*), INTENT(IN)    :: OPT(6)            ! Array of EMG option indicators
       CHARACTER(LEN=*), INTENT(IN)    :: WRITE_WARN        ! If 'Y" write warning messages, otherwise do not
 
@@ -1187,11 +1189,11 @@
 
 
 ! **********************************************************************************************************************************
-      TYPE = ETYPE(INT_ELEM_ID)
+      CTX%TYPE = ETYPE(INT_ELEM_ID)
 
 ! ELGP is the number of G.P.'s for this elem. Call GET_ELGP to find out how many grids there are for elem type TYPE
 
-      CALL GET_ELGP ( INT_ELEM_ID )
+      CALL GET_ELGP ( CTX, INT_ELEM_ID )
 
 ! **********************************************************************************************************************************
 ! Generate DT temp array for this elem if OPT(2) or OPT(3) says to. Need to calc DT for OPT(3) since SEi stress arrays use DT
@@ -1201,31 +1203,31 @@
 
       IF ((OPT(2) == 'Y') .OR. (OPT(3) == 'Y') .OR. (OPT(6) == 'Y')) THEN
 
-         DT = ZERO
+         CTX%DT = ZERO
 
          IF (NTSUB > 0) THEN
 
-            IF ((TYPE(1:4) /= 'ELAS') .OR. (TYPE /= 'USERIN  ') .OR. (TYPE /= 'BUSH    ')) THEN
+            IF ((CTX%TYPE(1:4) /= 'ELAS') .OR. (CTX%TYPE /= 'USERIN  ') .OR. (CTX%TYPE /= 'BUSH    ')) THEN
                                                            ! Num of entries on element temp. card is 6 if BAR/BEAM and 2 otherwise
                DO J=1,NTSUB                                ! Calculate DT in 1 of 2 ways, depending on where element temps located
                   ITPN = TPNT(INT_ELEM_ID,J)
                   IF (ITPN /= 0) THEN                      ! Temperatures are on elem temp cards
 
-                     IF ((TYPE == 'ROD     ') .OR. (TYPE == 'BAR     ') .OR. (TYPE == 'BEAM    ') .OR. (TYPE == 'USER1   ')) THEN
+                     IF ((CTX%TYPE == 'ROD     ') .OR. (CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR. (CTX%TYPE == 'USER1   ')) THEN
                         DO I=1,MTDAT_TEMPRB
-                           DT(I,J) = TDATA(ITPN-1+I)
+                           CTX%DT(I,J) = TDATA(ITPN-1+I)
                         ENDDO
                      ELSE
-                        DO I=1,ELGP
-                           DT(I,J) = TDATA(ITPN)
+                        DO I=1,CTX%ELGP
+                           CTX%DT(I,J) = TDATA(ITPN)
                         ENDDO
-                        DT(ELGP+1,J) = TDATA(ITPN+1)
+                        CTX%DT(CTX%ELGP+1,J) = TDATA(ITPN+1)
                      ENDIF
 
                   ELSE                                     ! Temperatures are on grid cards
 
-                     DO I=1,ELGP
-                        DT(I,J) = GTEMP(BGRID(I),J)
+                     DO I=1,CTX%ELGP
+                        CTX%DT(I,J) = GTEMP(CTX%BGRID(I),J)
                      ENDDO
 
                   ENDIF
@@ -1246,35 +1248,35 @@
 
          IF (LPDAT > 0) THEN
 
-            PRESS = ZERO
+            CTX%PRESS = ZERO
 
-            IF ((TYPE(1:5) == 'TRIA3') .OR. (TYPE(1:5) == 'QUAD4') .OR. (TYPE == 'TRIA6   ') .OR. (TYPE == 'QUAD8   ')) THEN
+            IF ((CTX%TYPE(1:5) == 'TRIA3') .OR. (CTX%TYPE(1:5) == 'QUAD4') .OR. (CTX%TYPE == 'TRIA6   ') .OR. (CTX%TYPE == 'QUAD8   ')) THEN
 
                DO I=1,NSUB                                 ! PTYPE is tested for each S/C since the entry type can differ by S/C
                   IPPN = PPNT(INT_ELEM_ID,I)
                   IF (IPPN /= 0) THEN
                      IF      (PTYPE(INT_ELEM_ID,I) == '1') THEN
-                        PRESS(3,I) = PDATA(IPPN)
-                        PRESS(4:7,I) = PDATA(IPPN)
+                        CTX%PRESS(3,I) = PDATA(IPPN)
+                        CTX%PRESS(4:7,I) = PDATA(IPPN)
                      ELSE IF (PTYPE(INT_ELEM_ID,I) == '3') THEN
-                        PRESS(3,I) = THIRD*( PDATA(IPPN) + PDATA(IPPN+1) + PDATA(IPPN+2) )
-                        PRESS(4:6,I) = PDATA(IPPN:IPPN+2)  ! Corner pressures, used by MITC3 to integrate a varying pressure
+                        CTX%PRESS(3,I) = THIRD*( PDATA(IPPN) + PDATA(IPPN+1) + PDATA(IPPN+2) )
+                        CTX%PRESS(4:6,I) = PDATA(IPPN:IPPN+2)  ! Corner pressures, used by MITC3 to integrate a varying pressure
                      ELSE IF (PTYPE(INT_ELEM_ID,I) == '4') THEN
-                        PRESS(3,I) = QUARTER*( PDATA(IPPN) + PDATA(IPPN+1) + PDATA(IPPN+2) + PDATA(IPPN+3) )
-                        PRESS(4:7,I) = PDATA(IPPN:IPPN+3)  ! Corner pressures, used by MITC4 to integrate a varying pressure
+                        CTX%PRESS(3,I) = QUARTER*( PDATA(IPPN) + PDATA(IPPN+1) + PDATA(IPPN+2) + PDATA(IPPN+3) )
+                        CTX%PRESS(4:7,I) = PDATA(IPPN:IPPN+3)  ! Corner pressures, used by MITC4 to integrate a varying pressure
                      ENDIF
                   ENDIF
                ENDDO
 
-            ELSE IF ((TYPE(1:4) == 'HEXA') .OR. (TYPE(1:5) == 'PENTA') .OR. (TYPE(1:5) == 'TETRA')) THEN
+            ELSE IF ((CTX%TYPE(1:4) == 'HEXA') .OR. (CTX%TYPE(1:5) == 'PENTA') .OR. (CTX%TYPE(1:5) == 'TETRA')) THEN
 
                DO I=1,NSUB
                   IPPN = PPNT(INT_ELEM_ID,I)
                   IF (IPPN /= 0) THEN
                      IF      (PTYPE(INT_ELEM_ID,I) == '3') THEN
-                        PRESS(3,I) = THIRD*( PDATA(IPPN) + PDATA(IPPN+1) + PDATA(IPPN+2) )
+                        CTX%PRESS(3,I) = THIRD*( PDATA(IPPN) + PDATA(IPPN+1) + PDATA(IPPN+2) )
                      ELSE IF (PTYPE(INT_ELEM_ID,I) == '4') THEN
-                        PRESS(3,I) = QUARTER*( PDATA(IPPN) + PDATA(IPPN+1) + PDATA(IPPN+2) + PDATA(IPPN+3) )
+                        CTX%PRESS(3,I) = QUARTER*( PDATA(IPPN) + PDATA(IPPN+1) + PDATA(IPPN+2) + PDATA(IPPN+3) )
                      ENDIF
                   ENDIF
                ENDDO

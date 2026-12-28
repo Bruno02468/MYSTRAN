@@ -223,7 +223,7 @@ j_do_2:  DO J=1,NCORD
       END SUBROUTINE CONVERT_VEC_COORD_SYS
 
 
-      SUBROUTINE CROSS ( A, B, C )
+      RECURSIVE SUBROUTINE CROSS ( A, B, C )
 
 ! Cross product of 3x1 vectors: C = A (x) B
 
@@ -257,7 +257,7 @@ j_do_2:  DO J=1,NCORD
       END SUBROUTINE CROSS
 
 
-      SUBROUTINE GEN_T0L (RGRID_ROW, ICORD, THETAD, PHID, T0L )
+      RECURSIVE SUBROUTINE GEN_T0L (RGRID_ROW, ICORD, THETAD, PHID, T0L )
 
 ! Generates 3x3 transformation matrix, T0L, to basic (0) coordinate system from another coordinate system (L) with internal coord
 ! system number ICORD at the grid whose RGRID data is at row RGRID_ROW in array RGRID. Thus, if U0 is a basic system vector
@@ -480,6 +480,7 @@ j_do_2:  DO J=1,NCORD
 
 
       SUBROUTINE PARAM_CORDS_ACT_CORDS ( NROW, IORD, XEP, XEA )
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Converts element isoparametric coordinates to actual local element coordinates using bilinear shape functions.
 ! This is used in subr POLYNOM_FIT_STRE_STRN for extrapolating stress/strain values at the points at which the stress/strain
@@ -490,7 +491,6 @@ j_do_2:  DO J=1,NCORD
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, FATAL_ERR, MAX_ORDER_GAUSS
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO
-      USE MODEL_STUF, ONLY            :  TYPE, XEL
       USE FILE_LIFECYCLE, ONLY        :  OUTA_HERE
 
       IMPLICIT NONE
@@ -507,11 +507,11 @@ j_do_2:  DO J=1,NCORD
 
 
 ! **********************************************************************************************************************************
-      IF     ((TYPE(1:5) == 'QUAD4') .OR. (TYPE(1:5) == 'QUAD8')) THEN
+      IF     ((SERIAL_ELEMENT%TYPE(1:5) == 'QUAD4') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8')) THEN
          CALL GET_QUAD_COORDS
       ELSE
-         Write(err,*) ' *ERROR      : Code not written in subr PARAM_CORDS_ACT_CORDS for', type
-         Write(f06,*) ' *ERROR      : Code not written in subr PARAM_CORDS_ACT_CORDS for', type
+         Write(err,*) ' *ERROR      : Code not written in subr PARAM_CORDS_ACT_CORDS for', SERIAL_ELEMENT%type
+         Write(f06,*) ' *ERROR      : Code not written in subr PARAM_CORDS_ACT_CORDS for', SERIAL_ELEMENT%type
        fatal_err = fatal_err + 1
          call outa_here ( 'y' )
       ENDIF
@@ -536,8 +536,6 @@ j_do_2:  DO J=1,NCORD
 ! The terms in PSH_MAT are the shape functions from the PSH rows from subr SHP2DQ for each of the 4 XEP points.
 
       USE PENTIUM_II_KIND
-      USE IOUNT1, ONLY                :  WRT_BUG
-      USE MODEL_STUF, ONLY            :  XEL, ELGP
 
       USE FULL_MATRIX_ALGEBRA, ONLY   :  MATMULT_FFF_T
       USE QUADRILATERAL_SHAPE_FUNCTIONS, ONLY:  SHP2DQ
@@ -545,30 +543,30 @@ j_do_2:  DO J=1,NCORD
 
       INTEGER(LONG)                   :: J                   ! DO loop index
 
-      REAL(DOUBLE)                    :: DPSHG(2,ELGP)       ! Derivatives of PSH wrt elem isopar coords (not used here).
+      REAL(DOUBLE)                    :: DPSHG(2,SERIAL_ELEMENT%ELGP)       ! Derivatives of PSH wrt elem isopar coords (not used here).
 
                                                              ! 4x4 matrix used to calc Gauss pt coords from node coords
-      REAL(DOUBLE)                    :: PSH_MAT(ELGP,IORD*IORD)
+      REAL(DOUBLE)                    :: PSH_MAT(SERIAL_ELEMENT%ELGP,IORD*IORD)
 
 ! **********************************************************************************************************************************
 
 ! The PSH_MAT columns are from subr SHP2DQ for each of the 4 XEP parametric coord points for the element.
 ! We want the XEA orderd in the same fashion as the element node coords in XEL (namely 1-2-3-4 clockwise around the element).
 
-      CALL SHP2DQ ( 1, 1, ELGP, SUBR_NAME, ' ', IORD, XEP(1,1), XEP(1,2), 'Y', PSH_MAT(:,1), DPSHG )
-      CALL SHP2DQ ( 2, 1, ELGP, SUBR_NAME, ' ', IORD, XEP(2,1), XEP(2,2), 'Y', PSH_MAT(:,2), DPSHG )
-      CALL SHP2DQ ( 2, 2, ELGP, SUBR_NAME, ' ', IORD, XEP(3,1), XEP(3,2), 'Y', PSH_MAT(:,3), DPSHG )
-      CALL SHP2DQ ( 1, 2, ELGP, SUBR_NAME, ' ', IORD, XEP(4,1), XEP(4,2), 'Y', PSH_MAT(:,4), DPSHG )
+      CALL SHP2DQ ( SERIAL_ELEMENT, 1, 1, SERIAL_ELEMENT%ELGP, SUBR_NAME, ' ', IORD, XEP(1,1), XEP(1,2), 'Y', PSH_MAT(:,1), DPSHG )
+      CALL SHP2DQ ( SERIAL_ELEMENT, 2, 1, SERIAL_ELEMENT%ELGP, SUBR_NAME, ' ', IORD, XEP(2,1), XEP(2,2), 'Y', PSH_MAT(:,2), DPSHG )
+      CALL SHP2DQ ( SERIAL_ELEMENT, 2, 2, SERIAL_ELEMENT%ELGP, SUBR_NAME, ' ', IORD, XEP(3,1), XEP(3,2), 'Y', PSH_MAT(:,3), DPSHG )
+      CALL SHP2DQ ( SERIAL_ELEMENT, 1, 2, SERIAL_ELEMENT%ELGP, SUBR_NAME, ' ', IORD, XEP(4,1), XEP(4,2), 'Y', PSH_MAT(:,4), DPSHG )
 
 
 ! Multiply shape functions by grid point coordinates to get Gauss point coordinates
 ! Only the first ELGP rows of XEL are used because it may have additional unused rows.
-      CALL MATMULT_FFF_T ( PSH_MAT, XEL(1:ELGP,:), ELGP, IORD*IORD, 3, XEA )
+      CALL MATMULT_FFF_T ( PSH_MAT, SERIAL_ELEMENT%XEL(1:SERIAL_ELEMENT%ELGP,:), SERIAL_ELEMENT%ELGP, IORD*IORD, 3, XEA )
 
 
 ! Debug output
 
-      IF (WRT_BUG(5) == 1) THEN
+      IF (SERIAL_ELEMENT%WRT_BUG(5) == 1) THEN
          WRITE(BUG,*)
          WRITE(BUG,*) '  Parametric and element local coords. (Pt no., parametric coords (XEP), actual coords (XEA)'
          WRITE(BUG,*) '        Pt No.         Parametric Coords, XEP          XEA, coords in local elem coord system'
@@ -591,7 +589,7 @@ j_do_2:  DO J=1,NCORD
       END SUBROUTINE PARAM_CORDS_ACT_CORDS
 
 
-      SUBROUTINE PLANE_COORD_TRANS_21 ( THETA, T21, CALLING_SUBR )
+      RECURSIVE SUBROUTINE PLANE_COORD_TRANS_21 ( THETA, T21, CALLING_SUBR )
 
 ! Creates a coordinate transformation matrix for a plane rotation of a vector in coordinate system 1, through an angle THETA, to
 ! a vector in coordinate system 2
@@ -651,7 +649,7 @@ j_do_2:  DO J=1,NCORD
       END SUBROUTINE PLANE_COORD_TRANS_21
 
 
-      SUBROUTINE PROJ_VEC_ONTO_PLANE ( VEC_A, VEC_B, VEC_C )
+      RECURSIVE SUBROUTINE PROJ_VEC_ONTO_PLANE ( VEC_A, VEC_B, VEC_C )
 
 ! Calcs the projection of a vector onto a plane given a normal to the plane (VEC_B) and the vector to be procected (VEC_A).
 ! Result is VEC_C
@@ -691,7 +689,7 @@ j_do_2:  DO J=1,NCORD
       END SUBROUTINE PROJ_VEC_ONTO_PLANE
 
 
-       SUBROUTINE RIGID_BODY_DISP_MAT ( GRD_COORDS, REF_COORDS, RB_DISP )
+       RECURSIVE SUBROUTINE RIGID_BODY_DISP_MAT ( GRD_COORDS, REF_COORDS, RB_DISP )
 
 ! Generates a set of 6 rigid body displacement vectors for the 6 displacement components for one grid. The rigid body displacements
 ! are relative to REF_GRID and are in basic coords

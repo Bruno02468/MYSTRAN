@@ -35,6 +35,7 @@
    CONTAINS
 
       SUBROUTINE WRITE_PLY_STRAINS ( JSUB, NUM, IHDR, ETYPE, ITABLE  )
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Writes blocks of element ply strains for one subcase one element type for elements with PCOMP properties.
 
@@ -120,7 +121,7 @@
 ! Get element output name
 
       ONAME(1:) = ' '
-      CALL GET_ELEM_ONAME ( ONAME )
+      CALL GET_ELEM_ONAME ( SERIAL_ELEMENT, ONAME )
 
       ! Write output headers if this is not the first use of this subr.
       ANALYSIS_CODE = -1
@@ -379,6 +380,7 @@
 
 
       SUBROUTINE WRITE_PLY_STRESSES ( JSUB, NUM, IHDR, ETYPE, ITABLE )
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
       ! Writes blocks of element ply stresses for one subcase one
       ! element type for elements with PCOMP properties.
@@ -467,7 +469,7 @@
 
       ONAME(1:) = ' '
  90   FORMAT("*DEBUG:   WRITE_PLY_STRESSES:  ELEM_ONAME=",A," ONAME=",A," NUM=",I8)
-      CALL GET_ELEM_ONAME ( ONAME )
+      CALL GET_ELEM_ONAME ( SERIAL_ELEMENT, ONAME )
       IF (DEBUG_OP2)  WRITE(ERR,90) ETYPE, ONAME, NUM
 
       ! Write output headers if this is not the first use of this subr.

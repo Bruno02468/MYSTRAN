@@ -34,7 +34,8 @@
 
    CONTAINS
 
-      SUBROUTINE ELMGM1 ( INT_ELEM_ID, WRITE_WARN )
+      RECURSIVE SUBROUTINE ELMGM1 ( CTX, INT_ELEM_ID, WRITE_WARN )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calculates and checks some elem geometry for ROD, BAR, BEAM, triangles and provides a transformation matrix (TE) to transform the
 ! element stiffness matrix in the element system to the basic coordinate system. Calculates grid point coords in local coord system.
@@ -46,18 +47,18 @@
       USE CONSTANTS_1, ONLY           :  ZERO, ONE
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
       USE PARAMS, ONLY                :  EPSIL
-      USE MODEL_STUF, ONLY            :  BGRID, CAN_ELEM_TYPE_OFFSET, CORD, EID, ELEM_LEN_12, ELEM_LEN_AB, ELGP,NUM_EMG_FATAL_ERRS,&
-                                         EOFF, GRID, OFFDIS, OFFDIS_O, OFFDIS_B, OFFDIS_G, RCORD, TE, TE_IDENT, TYPE, XEB, XEL
+      USE MODEL_STUF, ONLY            :  CORD, GRID, RCORD
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
       USE VECTOR_GEOMETRY, ONLY       :  CROSS, GEN_T0L
       USE SORTING, ONLY               :  CALC_VEC_SORT_ORDER
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       CHARACTER( 1*BYTE)              :: ID(3)              ! Used in deciding whether TE_IDENT = 'Y' or 'N'
       CHARACTER( 5*BYTE)              :: SORT_ORDER         ! Order in which the VX(i) have been sorted in subr CALC_VEC_SORT_ORDER
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'ELMGM1'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'ELMGM1'
       CHARACTER(LEN=*), INTENT(IN)    :: WRITE_WARN         ! If 'Y" write warning messages, otherwise do not
       CHARACTER(1*BYTE)               :: CORD_FND           ! = 'Y' if coord sys ID on CONM2 defined, 'N' otherwise
       CHARACTER(1*BYTE)               :: DO_IT              ! = 'Y' execute code that follows (see where DO_IT is initialized)
@@ -98,13 +99,13 @@
 
       DO I=1,MELGP
         DO J=1,3
-           XEL(I,J) = ZERO
+           CTX%XEL(I,J) = ZERO
         ENDDO
       ENDDO
 
       DO I=1,3
         DO J=1,3
-           TE(I,J) = ZERO
+           CTX%TE(I,J) = ZERO
         ENDDO
       ENDDO
 
@@ -115,19 +116,19 @@
 ! ----------------------------------------------------------------------------------------------------------------------------------
 ! Make sure the number of elem grids is not larger than OFFDIS is dimensioned for
 
-      IF ((CAN_ELEM_TYPE_OFFSET == 'Y') .AND. (ELGP > MOFFSET)) THEN
-         WRITE(ERR,1954) SUBR_NAME, MOFFSET, ELGP, TYPE
-         WRITE(F06,1954) SUBR_NAME, MOFFSET, ELGP, TYPE
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+      IF ((CTX%CAN_ELEM_TYPE_OFFSET == 'Y') .AND. (CTX%ELGP > MOFFSET)) THEN
+         WRITE(ERR,1954) SUBR_NAME, MOFFSET, CTX%ELGP, CTX%TYPE
+         WRITE(F06,1954) SUBR_NAME, MOFFSET, CTX%ELGP, CTX%TYPE
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
       ENDIF
 
 ! Init OFFDIS_B. Some elements will not require the offsets transformed to basic
 
-      IF ((TYPE == 'BAR     ') .OR. (TYPE == 'BEAM    ') .OR. (TYPE == 'ROD     ')) THEN
-         DO I=1,ELGP
+      IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR. (CTX%TYPE == 'ROD     ')) THEN
+         DO I=1,CTX%ELGP
             DO J=1,3
-               OFFDIS_B(I,J) = ZERO
+               CTX%OFFDIS_B(I,J) = ZERO
             ENDDO
          ENDDO
       ENDIF
@@ -136,11 +137,11 @@
 ! If there are offsets that are specified in global coords, calculate the value of the offsets in basic
 ! coords so that they can be used below to find the element axes in basic coords
 
-      IF ((TYPE == 'BAR     ') .OR. (TYPE == 'BEAM    ') .OR. (TYPE == 'ROD     ')) THEN
+      IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR. (CTX%TYPE == 'ROD     ')) THEN
 
-         IF (EOFF(INT_ELEM_ID) == 'Y') THEN
-            DO I=1,ELGP
-               ACID_G = GRID(BGRID(I),3)                   ! Get global coord sys for this grid
+         IF (CTX%HAS_OFFSET == 'Y') THEN
+            DO I=1,CTX%ELGP
+               ACID_G = GRID(CTX%BGRID(I),3)                   ! Get global coord sys for this grid
                IF (ACID_G /= 0) THEN                       ! Need to transform offset vector from global to basic coords
                   ICID = 0
                   DO J=1,NCORD
@@ -150,20 +151,20 @@
                      ENDIF
                   ENDDO
 
-                  CALL GEN_T0L ( BGRID(I), ICID, THETAD, PHID, T0G )
+                  CALL GEN_T0L ( CTX%BGRID(I), ICID, THETAD, PHID, T0G )
                   DO J=1,3
-                     OFFDIS_B(I,J) = T0G(J,1)*OFFDIS(I,1) + T0G(J,2)*OFFDIS(I,2) + T0G(J,3)*OFFDIS(I,3)
+                     CTX%OFFDIS_B(I,J) = T0G(J,1)*CTX%OFFDIS(I,1) + T0G(J,2)*CTX%OFFDIS(I,2) + T0G(J,3)*CTX%OFFDIS(I,3)
                   ENDDO
                ELSE                                        ! Offset was in basic coords
                   DO J=1,3
-                     OFFDIS_B(I,J) = OFFDIS(I,J)
+                     CTX%OFFDIS_B(I,J) = CTX%OFFDIS(I,J)
                   ENDDO
                ENDIF
             ENDDO
          ELSE                                              ! There are no offsets so set OFFDIS_B to zero
-            DO I=1,ELGP
+            DO I=1,CTX%ELGP
                DO J=1,3
-                  OFFDIS_B(I,J) = ZERO
+                  CTX%OFFDIS_B(I,J) = ZERO
                ENDDO
             ENDDO
          ENDIF
@@ -173,14 +174,14 @@
 ! ----------------------------------------------------------------------------------------------------------------------------------
 ! Calculate a vector between ends of the element in basic coords (not between grids if there are offsets).
 
-      IF ((TYPE == 'BAR     ') .OR. (TYPE == 'BEAM    ') .OR. (TYPE == 'ROD     ')) THEN
-         VX(1) = ( XEB(2,1) + OFFDIS_B(2,1) ) - ( XEB(1,1) + OFFDIS_B(1,1) )
-         VX(2) = ( XEB(2,2) + OFFDIS_B(2,2) ) - ( XEB(1,2) + OFFDIS_B(1,2) )
-         VX(3) = ( XEB(2,3) + OFFDIS_B(2,3) ) - ( XEB(1,3) + OFFDIS_B(1,3) )
+      IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR. (CTX%TYPE == 'ROD     ')) THEN
+         VX(1) = ( CTX%XEB(2,1) + CTX%OFFDIS_B(2,1) ) - ( CTX%XEB(1,1) + CTX%OFFDIS_B(1,1) )
+         VX(2) = ( CTX%XEB(2,2) + CTX%OFFDIS_B(2,2) ) - ( CTX%XEB(1,2) + CTX%OFFDIS_B(1,2) )
+         VX(3) = ( CTX%XEB(2,3) + CTX%OFFDIS_B(2,3) ) - ( CTX%XEB(1,3) + CTX%OFFDIS_B(1,3) )
       ELSE
-         VX(1) = XEB(2,1) - XEB(1,1)
-         VX(2) = XEB(2,2) - XEB(1,2)
-         VX(3) = XEB(2,3) - XEB(1,3)
+         VX(1) = CTX%XEB(2,1) - CTX%XEB(1,1)
+         VX(2) = CTX%XEB(2,2) - CTX%XEB(1,2)
+         VX(3) = CTX%XEB(2,3) - CTX%XEB(1,3)
       ENDIF
       LX(1) = VX(1)
       LX(2) = VX(2)
@@ -188,14 +189,14 @@
 
 ! Length of element between ends is:
 
-      ELEM_LEN_AB = DSQRT( LX(1)*LX(1) + LX(2)*LX(2) + LX(3)*LX(3) )
+      CTX%ELEM_LEN_AB = DSQRT( LX(1)*LX(1) + LX(2)*LX(2) + LX(3)*LX(3) )
 
 ! If ELEM_LEN_AB is equal to zero write error and return.
 
-      IF (ELEM_LEN_AB <= EPS1) THEN
-         WRITE(ERR,1904) TYPE, EID, ELEM_LEN_AB
-         WRITE(F06,1904) TYPE, EID, ELEM_LEN_AB
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+      IF (CTX%ELEM_LEN_AB <= EPS1) THEN
+         WRITE(ERR,1904) CTX%TYPE, CTX%EID, CTX%ELEM_LEN_AB
+         WRITE(F06,1904) CTX%TYPE, CTX%EID, CTX%ELEM_LEN_AB
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          RETURN
       ENDIF
@@ -204,14 +205,14 @@
 ! Unit vector in element X direction
 
       DO I=1,3
-         TE(1,I) = VX(I)/ELEM_LEN_AB
+         CTX%TE(1,I) = VX(I)/CTX%ELEM_LEN_AB
       ENDDO
 
 ! ----------------------------------------------------------------------------------------------------------------------------------
 ! Calculate y and z axes for ROD (since it has no v-vector to help). The y-elem and z-elem axes will be calculated based on the
 ! procedure referenced below from the internet ("Some Basic Vector Operations In IDL")
 
-      IF (TYPE == 'ROD     ') THEN                         ! NB *** new 09/13/21
+      IF (CTX%TYPE == 'ROD     ') THEN                         ! NB *** new 09/13/21
 
          DO I=1,3
             I3_IN(I)   = I
@@ -220,9 +221,9 @@
          CALL CALC_VEC_SORT_ORDER ( VX, SORT_ORDER, I3_OUT)! Use this rather than SORT_INT1_REAL1 - didn't work for vec 10., 0., 0.
          IF (SORT_ORDER == '     ') THEN                   ! Subr CALC_VEC_SORT_ORDER did not find a sort order
             FATAL_ERR = FATAL_ERR + 1
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
-            WRITE(ERR,1944) SUBR_NAME, TYPE, EID
-            WRITE(F06,1944) SUBR_NAME, TYPE, EID
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            WRITE(ERR,1944) SUBR_NAME, CTX%TYPE, CTX%EID
+            WRITE(F06,1944) SUBR_NAME, CTX%TYPE, CTX%EID
             RETURN
          ENDIF
                                                            ! See notes on "Some Basic Vector Operations In IDL" on web site:
@@ -235,14 +236,14 @@
 
          IF (DABS(MAGY) < EPS1) THEN
             FATAL_ERR = FATAL_ERR + 1
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
-            WRITE(ERR,1938) SUBR_NAME, 'Y', TYPE, EID, (VY(I),I=1,3)
-            WRITE(F06,1938) SUBR_NAME, 'Y', TYPE, EID, (VY(I),I=1,3)
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            WRITE(ERR,1938) SUBR_NAME, 'Y', CTX%TYPE, CTX%EID, (VY(I),I=1,3)
+            WRITE(F06,1938) SUBR_NAME, 'Y', CTX%TYPE, CTX%EID, (VY(I),I=1,3)
             RETURN
          ENDIF
 
          DO I=1,3
-            TE(2,I) = VY(I)/MAGY
+            CTX%TE(2,I) = VY(I)/MAGY
          ENDDO
 
          CALL CROSS ( VX, VY, VZ )
@@ -251,31 +252,31 @@
 
          IF (DABS(MAGZ) < EPS1) THEN
             FATAL_ERR = FATAL_ERR + 1
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
-            WRITE(ERR,1938) SUBR_NAME, 'Z', TYPE, EID, (VZ(I),I=1,3)
-            WRITE(F06,1938) SUBR_NAME, 'Z', TYPE, EID, (VZ(I),I=1,3)
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            WRITE(ERR,1938) SUBR_NAME, 'Z', CTX%TYPE, CTX%EID, (VZ(I),I=1,3)
+            WRITE(F06,1938) SUBR_NAME, 'Z', CTX%TYPE, CTX%EID, (VZ(I),I=1,3)
             RETURN
          ENDIF
 
          DO I=1,3
-            TE(3,I) = VZ(I)/MAGZ
+            CTX%TE(3,I) = VZ(I)/MAGZ
          ENDDO
 
 ! Check if TE is the identity matrix and set a flag
 
-         TE_IDENT = 'N'
+         CTX%TE_IDENT = 'N'
          DO I=1,3
             ID(I) = 'N'
          ENDDO
          DO I=1,3
-            IF (DABS(TE(I,I) - ONE) < EPS1) THEN
+            IF (DABS(CTX%TE(I,I) - ONE) < EPS1) THEN
                ID(I) = 'Y'
             ELSE
                ID(I) = 'N'
             ENDIF
          ENDDO
          IF ((ID(1) == 'Y') .AND. (ID(2) == 'Y') .AND. (ID(3) == 'Y')) THEN
-            TE_IDENT = 'Y'
+            CTX%TE_IDENT = 'Y'
          ENDIF
 
       ENDIF
@@ -285,15 +286,15 @@
 
 ! Calculate V13, vector from G.P.-1 to G.P.-3. For BAR, BEAM, BUDH, USER1 the V13 vector is the v vector = XEB(ELGP+1,i)
 
-begn: IF (TYPE /= 'ROD     ') THEN
+begn: IF (CTX%TYPE /= 'ROD     ') THEN
 
-         IF ((TYPE == 'BAR     ') .OR. (TYPE == 'BEAM    ') .OR. (TYPE == 'USER1   ')) THEN
-            ROWNUM = ELGP + 1
+         IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR. (CTX%TYPE == 'USER1   ')) THEN
+            ROWNUM = CTX%ELGP + 1
          ELSE
             ROWNUM = 3
          ENDIF
          DO I=1,3
-            V13(I) = XEB(ROWNUM,I) - XEB(1,I)
+            V13(I) = CTX%XEB(ROWNUM,I) - CTX%XEB(1,I)
          ENDDO
 
 ! Calculate VX x V13 and unit vector in elem z dir. (Col. 3 of TE). If MAGZ is equal to zero, then vector from G.P. 1
@@ -302,50 +303,50 @@ begn: IF (TYPE /= 'ROD     ') THEN
          CALL CROSS ( VX, V13, VZ )
          MAGZ = DSQRT(VZ(1)*VZ(1) + VZ(2)*VZ(2) + VZ(3)*VZ(3))
          IF (MAGZ <=  EPS1) THEN
-            IF ((TYPE == 'BAR     ')  .OR. (TYPE == 'BEAM    ')) THEN
-               WRITE(ERR,1905) TRIM(TYPE), EID
-               WRITE(F06,1905) TRIM(TYPE), EID
-               NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+            IF ((CTX%TYPE == 'BAR     ')  .OR. (CTX%TYPE == 'BEAM    ')) THEN
+               WRITE(ERR,1905) TRIM(CTX%TYPE), CTX%EID
+               WRITE(F06,1905) TRIM(CTX%TYPE), CTX%EID
+               CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                FATAL_ERR = FATAL_ERR + 1
                RETURN
             ELSE
-               WRITE(ERR,1906) TYPE, EID
-               WRITE(F06,1906) TYPE, EID
-               NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+               WRITE(ERR,1906) CTX%TYPE, CTX%EID
+               WRITE(F06,1906) CTX%TYPE, CTX%EID
+               CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                FATAL_ERR = FATAL_ERR + 1
                RETURN
             ENDIF
          ENDIF
          DO I=1,3
-            TE(3,I) = VZ(I)/MAGZ
+            CTX%TE(3,I) = VZ(I)/MAGZ
          ENDDO
 
          CALL CROSS ( VZ, VX, VY )                      ! Calc unit vector in Ye dir. (from VZ (cross) VX): If MAGY = 0 quit
          MAGY = DSQRT(VY(1)*VY(1) + VY(2)*VY(2) + VY(3)*VY(3))
          IF(MAGY <= EPS1) THEN
-            WRITE(ERR,1912) EID,TYPE
-            WRITE(F06,1912) EID,TYPE
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+            WRITE(ERR,1912) CTX%EID,CTX%TYPE
+            WRITE(F06,1912) CTX%EID,CTX%TYPE
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             FATAL_ERR = FATAL_ERR + 1
             RETURN
          ENDIF
          DO I=1,3
-            TE(2,I) = VY(I)/MAGY
+            CTX%TE(2,I) = VY(I)/MAGY
          ENDDO
                                                        ! Now set TE_IDENT to be 'Y' if TE is an identity matrix.
-         TE_IDENT = 'N'
+         CTX%TE_IDENT = 'N'
          DO I=1,3
             ID(I) = 'N'
          ENDDO
          DO I=1,3
-            IF (DABS(TE(I,I) - ONE) < EPS1) THEN
+            IF (DABS(CTX%TE(I,I) - ONE) < EPS1) THEN
                ID(I) = 'Y'
             ELSE
                ID(I) = 'N'
             ENDIF
          ENDDO
          IF ((ID(1) == 'Y') .AND. (ID(2) == 'Y') .AND. (ID(3) == 'Y')) THEN
-            TE_IDENT = 'Y'
+            CTX%TE_IDENT = 'Y'
          ENDIF
 
       ENDIF begn
@@ -354,15 +355,15 @@ begn: IF (TYPE /= 'ROD     ') THEN
 ! ----------------------------------------------------------------------------------------------------------------------------------
 ! Use TE to get array of elem coords in local system.
 
-      XEL(1,1) = ZERO
-      XEL(1,2) = ZERO
-      XEL(1,3) = ZERO
+      CTX%XEL(1,1) = ZERO
+      CTX%XEL(1,2) = ZERO
+      CTX%XEL(1,3) = ZERO
 
-      DO I=2,ELGP
+      DO I=2,CTX%ELGP
          DO J=1,3
-            XEL(I,J) = ZERO
+            CTX%XEL(I,J) = ZERO
             DO K=1,3
-               XEL(I,J) = XEL(I,J) + (XEB(I,K) - XEB(1,K))*TE(J,K)
+               CTX%XEL(I,J) = CTX%XEL(I,J) + (CTX%XEB(I,K) - CTX%XEB(1,K))*CTX%TE(J,K)
             ENDDO
          ENDDO
       ENDDO
@@ -409,7 +410,8 @@ begn: IF (TYPE /= 'ROD     ') THEN
       END SUBROUTINE ELMGM1
 
 
-      SUBROUTINE ELMGM1_BUSH ( INT_ELEM_ID, WRITE_WARN )
+      RECURSIVE SUBROUTINE ELMGM1_BUSH ( CTX, INT_ELEM_ID, WRITE_WARN )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calculates and checks some elem geometry for ROD, BAR, BEAM, triangles and provides a transformation matrix (TE) to transform the
 ! element stiffness matrix in the element system to the basic coordinate system. Calculates grid point coords in local coord system.
@@ -421,9 +423,7 @@ begn: IF (TYPE /= 'ROD     ') THEN
       USE CONSTANTS_1, ONLY           :  ZERO, ONE
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
       USE PARAMS, ONLY                :  EPSIL
-      USE MODEL_STUF, ONLY            :  BGRID, BUSH_CID, BUSH_OCID, BUSH_VVEC, CAN_ELEM_TYPE_OFFSET, CORD, EID, ELEM_LEN_12,      &
-                                         ELEM_LEN_AB, ELGP, EOFF, GRID, NUM_EMG_FATAL_ERRS, OFFDIS, OFFDIS_L, OFFDIS_O, OFFDIS_B,  &
-                                         OFFDIS_G, OFFDIS_GA_GB, RCORD, TE, TE_GA_GB, TE_IDENT, TYPE, XEB, XEL
+      USE MODEL_STUF, ONLY            :  CORD, GRID, RCORD
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
       USE VECTOR_GEOMETRY, ONLY       :  CROSS, GEN_T0L
@@ -431,10 +431,11 @@ begn: IF (TYPE /= 'ROD     ') THEN
       USE FULL_MATRIX_ALGEBRA, ONLY   :  MATMULT_FFF
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       CHARACTER( 1*BYTE)              :: ID(3)              ! Used in deciding whether TE_IDENT = 'Y' or 'N'
       CHARACTER( 5*BYTE)              :: SORT_ORDER         ! Order in which the VX(i) have been sorted in subr CALC_VEC_SORT_ORDER
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'ELMGM1_BUSH'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'ELMGM1_BUSH'
       CHARACTER(LEN=*), INTENT(IN)    :: WRITE_WARN         ! If 'Y" write warning messages, otherwise do not
       CHARACTER(1*BYTE)               :: CORD_FND           ! = 'Y' if coord sys ID on CONM2 defined, 'N' otherwise
       CHARACTER(1*BYTE)               :: DO_IT              ! = 'Y' execute code that follows (see where DO_IT is initialized)
@@ -478,13 +479,13 @@ begn: IF (TYPE /= 'ROD     ') THEN
 
       DO I=1,MELGP
         DO J=1,3
-           XEL(I,J) = ZERO
+           CTX%XEL(I,J) = ZERO
         ENDDO
       ENDDO
 
       DO I=1,3
         DO J=1,3
-           TE(I,J) = ZERO
+           CTX%TE(I,J) = ZERO
         ENDDO
       ENDDO
 
@@ -495,31 +496,31 @@ begn: IF (TYPE /= 'ROD     ') THEN
 ! ----------------------------------------------------------------------------------------------------------------------------------
 ! Make sure the number of elem grids is not larger than OFFDIS is dimensioned for
 
-      IF ((CAN_ELEM_TYPE_OFFSET == 'Y') .AND. (ELGP > MOFFSET)) THEN
-         WRITE(ERR,1954) SUBR_NAME, MOFFSET, ELGP, TYPE
-         WRITE(F06,1954) SUBR_NAME, MOFFSET, ELGP, TYPE
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+      IF ((CTX%CAN_ELEM_TYPE_OFFSET == 'Y') .AND. (CTX%ELGP > MOFFSET)) THEN
+         WRITE(ERR,1954) SUBR_NAME, MOFFSET, CTX%ELGP, CTX%TYPE
+         WRITE(F06,1954) SUBR_NAME, MOFFSET, CTX%ELGP, CTX%TYPE
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
       ENDIF
 
 ! ----------------------------------------------------------------------------------------------------------------------------------
 ! Calculate the TE coord transformation matrix
 
-      IF (ELEM_LEN_12 < .0001) THEN
-         IF (BUSH_CID < 0) THEN                               ! Elem len < .0001 so CID must be > 0
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+      IF (CTX%ELEM_LEN_12 < .0001) THEN
+         IF (CTX%BUSH_CID < 0) THEN                               ! Elem len < .0001 so CID must be > 0
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             FATAL_ERR = FATAL_ERR + 1
-            WRITE(ERR,1801) TRIM(TYPE), EID, '0.0001'
-            WRITE(F06,1801) TRIM(TYPE), EID, '0.0001'
+            WRITE(ERR,1801) TRIM(CTX%TYPE), CTX%EID, '0.0001'
+            WRITE(F06,1801) TRIM(CTX%TYPE), CTX%EID, '0.0001'
          ENDIF
       ENDIF
 
-bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation of BUSH_CID to basic and put it into TE
+bcid: IF (CTX%BUSH_CID > 0) THEN                               ! Get transformation of BUSH_CID to basic and put it into TE
 
          CORD_FND = 'N'
          ICID = 0
          DO J=1,NCORD
-            IF (BUSH_CID == CORD(J,2)) THEN
+            IF (CTX%BUSH_CID == CORD(J,2)) THEN
                CORD_FND = 'Y'
                ICID = J
                EXIT
@@ -532,73 +533,73 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
             TET(3,1) = RCORD(ICID,10)   ;   TET(3,2) = RCORD(ICID,11)   ;   TET(3,3) = RCORD(ICID,12)
             DO I=1,3
                DO J=1,3
-                  TE(I,J) = TET(J,I)
+                  CTX%TE(I,J) = TET(J,I)
                ENDDO
             ENDDO
             write(f06,*)
          ELSE                                              ! Error, could not find BUSH_CID coord system in RCORD
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             FATAL_ERR = FATAL_ERR + 1
-            WRITE(ERR,1822) 'COORD SYSTEM ', BUSH_CID, TYPE, EID
-            WRITE(F06,1822) 'COORD SYSTEM ', BUSH_CID, TYPE, EID
+            WRITE(ERR,1822) 'COORD SYSTEM ', CTX%BUSH_CID, CTX%TYPE, CTX%EID
+            WRITE(F06,1822) 'COORD SYSTEM ', CTX%BUSH_CID, CTX%TYPE, CTX%EID
          ENDIF
 
-      ELSE IF (BUSH_CID == 0) THEN                         ! BUSH_CID is basic so TE is the identity matrix
+      ELSE IF (CTX%BUSH_CID == 0) THEN                         ! BUSH_CID is basic so TE is the identity matrix
 
          DO I=1,3
             DO J=1,3
-               TE(I,J) = ZERO
+               CTX%TE(I,J) = ZERO
             ENDDO
-            TE(I,I) = ONE
+            CTX%TE(I,I) = ONE
          ENDDO
 
-      ELSE IF (BUSH_CID < 0) THEN                          ! This means no BUSH_CID was found so we look for the v vector
+      ELSE IF (CTX%BUSH_CID < 0) THEN                          ! This means no BUSH_CID was found so we look for the v vector
 
-         IF (BUSH_VVEC /= 0) THEN                          ! A v-vector was specified for this bUSH element
+         IF (CTX%BUSH_VVEC /= 0) THEN                          ! A v-vector was specified for this bUSH element
 
-            VX(1) = XEB(2,1) - XEB(1,1)                    ! When no BUSH_CID the x axis is along line between the 2 grids
-            VX(2) = XEB(2,2) - XEB(1,2)
-            VX(3) = XEB(2,3) - XEB(1,3)
+            VX(1) = CTX%XEB(2,1) - CTX%XEB(1,1)                    ! When no BUSH_CID the x axis is along line between the 2 grids
+            VX(2) = CTX%XEB(2,2) - CTX%XEB(1,2)
+            VX(3) = CTX%XEB(2,3) - CTX%XEB(1,3)
             DO I=1,3
-               TE(1,I) = VX(I)/ELEM_LEN_12                 ! For BUSH use length bet 2 grids since length bet elem ends is zero
+               CTX%TE(1,I) = VX(I)/CTX%ELEM_LEN_12                 ! For BUSH use length bet 2 grids since length bet elem ends is zero
             ENDDO
             DO I=1,3
-               V13(I) = XEB(ELGP+1,I) - XEB(1,I)
+               V13(I) = CTX%XEB(CTX%ELGP+1,I) - CTX%XEB(1,I)
             ENDDO
             CALL CROSS ( VX, V13, VZ )
             MAGZ = DSQRT(VZ(1)*VZ(1) + VZ(2)*VZ(2) + VZ(3)*VZ(3))
             IF (MAGZ <=  EPS1) THEN
-               WRITE(ERR,1906) TYPE, EID
-               WRITE(F06,1906) TYPE, EID
-               NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+               WRITE(ERR,1906) CTX%TYPE, CTX%EID
+               WRITE(F06,1906) CTX%TYPE, CTX%EID
+               CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                FATAL_ERR = FATAL_ERR + 1
                RETURN
             ENDIF
             DO I=1,3
-               TE(3,I) = VZ(I)/MAGZ
+               CTX%TE(3,I) = VZ(I)/MAGZ
             ENDDO
 
             CALL CROSS ( VZ, VX, VY )                      ! Calc unit vector in Ye dir.from VZ (cross) VX: If MAGY = 0 quit
             MAGY = DSQRT(VY(1)*VY(1) + VY(2)*VY(2) + VY(3)*VY(3))
             IF(MAGY <= EPS1) THEN
-               WRITE(ERR,1912) EID,TYPE
-               WRITE(F06,1912) EID,TYPE
-               NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+               WRITE(ERR,1912) CTX%EID,CTX%TYPE
+               WRITE(F06,1912) CTX%EID,CTX%TYPE
+               CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                FATAL_ERR = FATAL_ERR + 1
                RETURN
             ENDIF
             DO I=1,3
-               TE(2,I) = VY(I)/MAGY
+               CTX%TE(2,I) = VY(I)/MAGY
             ENDDO
 
-         ELSE IF (BUSH_VVEC == 0) THEN                     ! No v-vec or CID specified for BUSH elem so elem x axis is GA->GB
+         ELSE IF (CTX%BUSH_VVEC == 0) THEN                     ! No v-vec or CID specified for BUSH elem so elem x axis is GA->GB
 !                                                                  --
-            VX(1) = XEB(2,1) - XEB(1,1)
-            VX(2) = XEB(2,2) - XEB(1,2)
-            VX(3) = XEB(2,3) - XEB(1,3)
+            VX(1) = CTX%XEB(2,1) - CTX%XEB(1,1)
+            VX(2) = CTX%XEB(2,2) - CTX%XEB(1,2)
+            VX(3) = CTX%XEB(2,3) - CTX%XEB(1,3)
 
             DO I=1,3
-               TE(1,I) = VX(I)/ELEM_LEN_12
+               CTX%TE(1,I) = VX(I)/CTX%ELEM_LEN_12
             ENDDO
 
             DO I=1,3
@@ -608,9 +609,9 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
             CALL CALC_VEC_SORT_ORDER (VX,SORT_ORDER,I3_OUT)! Use this rather than SORT_INT1_REAL1 - didn't work for vec 10.,0.,0.
             IF (SORT_ORDER == '     ') THEN                ! Subr CALC_VEC_SORT_ORDER did not find a sort order
                FATAL_ERR = FATAL_ERR + 1
-               NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
-               WRITE(ERR,1944) SUBR_NAME, TYPE, EID
-               WRITE(F06,1944) SUBR_NAME, TYPE, EID
+               CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+               WRITE(ERR,1944) SUBR_NAME, CTX%TYPE, CTX%EID
+               WRITE(F06,1944) SUBR_NAME, CTX%TYPE, CTX%EID
                RETURN
             ENDIF
                                                            ! See notes on "Some Basic Vector Operations In IDL" on web site:
@@ -623,14 +624,14 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 
             IF (DABS(MAGY) < EPS1) THEN
                FATAL_ERR = FATAL_ERR + 1
-               NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
-               WRITE(ERR,1938) SUBR_NAME, 'Y', TYPE, EID, (VY(I),I=1,3)
-               WRITE(F06,1938) SUBR_NAME, 'Y', TYPE, EID, (VY(I),I=1,3)
+               CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+               WRITE(ERR,1938) SUBR_NAME, 'Y', CTX%TYPE, CTX%EID, (VY(I),I=1,3)
+               WRITE(F06,1938) SUBR_NAME, 'Y', CTX%TYPE, CTX%EID, (VY(I),I=1,3)
                RETURN
             ENDIF
 
             DO I=1,3
-               TE(2,I) = VY(I)/MAGY
+               CTX%TE(2,I) = VY(I)/MAGY
             ENDDO
 
             CALL CROSS ( VX, VY, VZ )
@@ -639,70 +640,70 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 
             IF (DABS(MAGZ) < EPS1) THEN
                FATAL_ERR = FATAL_ERR + 1
-               NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
-               WRITE(ERR,1938) SUBR_NAME, 'Z', TYPE, EID, (VZ(I),I=1,3)
-               WRITE(F06,1938) SUBR_NAME, 'Z', TYPE, EID, (VZ(I),I=1,3)
+               CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+               WRITE(ERR,1938) SUBR_NAME, 'Z', CTX%TYPE, CTX%EID, (VZ(I),I=1,3)
+               WRITE(F06,1938) SUBR_NAME, 'Z', CTX%TYPE, CTX%EID, (VZ(I),I=1,3)
                RETURN
             ENDIF
 
             DO I=1,3
-               TE(3,I) = VZ(I)/MAGZ
+               CTX%TE(3,I) = VZ(I)/MAGZ
             ENDDO
 
          ENDIF
 
       ENDIF bcid
 
-      TE_IDENT = 'N'                                       ! Now set TE_IDENT to be 'Y' if TE is an identity matrix.
+      CTX%TE_IDENT = 'N'                                       ! Now set TE_IDENT to be 'Y' if TE is an identity matrix.
       DO I=1,3
          ID(I) = 'N'
       ENDDO
       DO I=1,3
-         IF (DABS(TE(I,I) - ONE) < EPS1) THEN
+         IF (DABS(CTX%TE(I,I) - ONE) < EPS1) THEN
             ID(I) = 'Y'
          ELSE
             ID(I) = 'N'
          ENDIF
       ENDDO
       IF ((ID(1) == 'Y') .AND. (ID(2) == 'Y') .AND. (ID(3) == 'Y')) THEN
-         TE_IDENT = 'Y'
+         CTX%TE_IDENT = 'Y'
       ENDIF
 
 
 ! ----------------------------------------------------------------------------------------------------------------------------------
 ! Use TE to get array of elem coords in local system.
 
-      XEL(1,1) = ZERO
-      XEL(1,2) = ZERO
-      XEL(1,3) = ZERO
+      CTX%XEL(1,1) = ZERO
+      CTX%XEL(1,2) = ZERO
+      CTX%XEL(1,3) = ZERO
 
-      DO I=2,ELGP
+      DO I=2,CTX%ELGP
          DO J=1,3
-            XEL(I,J) = ZERO
+            CTX%XEL(I,J) = ZERO
             DO K=1,3
-               XEL(I,J) = XEL(I,J) + (XEB(I,K) - XEB(1,K))*TE(J,K)
+               CTX%XEL(I,J) = CTX%XEL(I,J) + (CTX%XEB(I,K) - CTX%XEB(1,K))*CTX%TE(J,K)
             ENDDO
          ENDDO
       ENDDO
 
       DO I=1,3
          DO J=1,3
-            TET(I,J) = TE(J,I)
+            TET(I,J) = CTX%TE(J,I)
          ENDDO
       ENDDO
 
 ! ----------------------------------------------------------------------------------------------------------------------------------
 ! Use TE to get array of elem coords in local system.
 
-      XEL(1,1) = ZERO
-      XEL(1,2) = ZERO
-      XEL(1,3) = ZERO
+      CTX%XEL(1,1) = ZERO
+      CTX%XEL(1,2) = ZERO
+      CTX%XEL(1,3) = ZERO
 
-      DO I=2,ELGP
+      DO I=2,CTX%ELGP
          DO J=1,3
-            XEL(I,J) = ZERO
+            CTX%XEL(I,J) = ZERO
             DO K=1,3
-               XEL(I,J) = XEL(I,J) + (XEB(I,K) - XEB(1,K))*TE(J,K)
+               CTX%XEL(I,J) = CTX%XEL(I,J) + (CTX%XEB(I,K) - CTX%XEB(1,K))*CTX%TE(J,K)
             ENDDO
          ENDDO
       ENDDO
@@ -715,14 +716,14 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 ! This needs to be done if GA and GB are not coincident but also this coord transformation is used in calculating element forces
 ! from nodal loads (i.e. in subr OFP3_ELFE_1D)
 
-      IF (ELEM_LEN_12 > .0001D0) THEN
+      IF (CTX%ELEM_LEN_12 > .0001D0) THEN
 
-         VX(1) = XEB(2,1) - XEB(1,1)                          ! Unit vector in element X direction
-         VX(2) = XEB(2,2) - XEB(1,2)
-         VX(3) = XEB(2,3) - XEB(1,3)
+         VX(1) = CTX%XEB(2,1) - CTX%XEB(1,1)                          ! Unit vector in element X direction
+         VX(2) = CTX%XEB(2,2) - CTX%XEB(1,2)
+         VX(3) = CTX%XEB(2,3) - CTX%XEB(1,3)
 
          DO I=1,3
-            TE_GA_GB(1,I) = VX(I)/ELEM_LEN_12                 ! Row 1 of TE_GA_GB
+            CTX%TE_GA_GB(1,I) = VX(I)/CTX%ELEM_LEN_12                 ! Row 1 of TE_GA_GB
          ENDDO                                                ! -----------------
 
          DO I=1,3
@@ -732,9 +733,9 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
          CALL CALC_VEC_SORT_ORDER ( VX, SORT_ORDER, I3_OUT)   ! Use this rather than SORT_INT1_REAL1 - didn't work for vec 10., 0., 0.
          IF (SORT_ORDER == '     ') THEN                      ! Subr CALC_VEC_SORT_ORDER did not find a sort order so fatal error
             FATAL_ERR = FATAL_ERR + 1
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
-            WRITE(ERR,1944) SUBR_NAME, TYPE, EID
-            WRITE(F06,1944) SUBR_NAME, TYPE, EID
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            WRITE(ERR,1944) SUBR_NAME, CTX%TYPE, CTX%EID
+            WRITE(F06,1944) SUBR_NAME, CTX%TYPE, CTX%EID
             RETURN
          ENDIF
                                                               ! See notes on "Some Basic Vector Operations In IDL" on web site:
@@ -747,14 +748,14 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 
          IF (DABS(MAGY) < EPS1) THEN
             FATAL_ERR = FATAL_ERR + 1
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
-            WRITE(ERR,1938) SUBR_NAME, 'Y', TYPE, EID, (VY(I),I=1,3)
-            WRITE(F06,1938) SUBR_NAME, 'Y', TYPE, EID, (VY(I),I=1,3)
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            WRITE(ERR,1938) SUBR_NAME, 'Y', CTX%TYPE, CTX%EID, (VY(I),I=1,3)
+            WRITE(F06,1938) SUBR_NAME, 'Y', CTX%TYPE, CTX%EID, (VY(I),I=1,3)
             RETURN
          ENDIF
 
          DO I=1,3
-            TE_GA_GB(2,I) = VY(I)/MAGY                        ! Row 2 of TE_GA_GB
+            CTX%TE_GA_GB(2,I) = VY(I)/MAGY                        ! Row 2 of TE_GA_GB
          ENDDO                                                ! -----------------
 
          CALL CROSS ( VX, VY, VZ )
@@ -763,19 +764,19 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 
          IF (DABS(MAGZ) < EPS1) THEN
             FATAL_ERR = FATAL_ERR + 1
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
-            WRITE(ERR,1938) SUBR_NAME, 'Z', TYPE, EID, (VZ(I),I=1,3)
-            WRITE(F06,1938) SUBR_NAME, 'Z', TYPE, EID, (VZ(I),I=1,3)
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            WRITE(ERR,1938) SUBR_NAME, 'Z', CTX%TYPE, CTX%EID, (VZ(I),I=1,3)
+            WRITE(F06,1938) SUBR_NAME, 'Z', CTX%TYPE, CTX%EID, (VZ(I),I=1,3)
             RETURN
          ENDIF
 
          DO I=1,3
-            TE_GA_GB(3,I) = VZ(I)/MAGZ                        ! Row 3 of TE_GA_GB
+            CTX%TE_GA_GB(3,I) = VZ(I)/MAGZ                        ! Row 3 of TE_GA_GB
          ENDDO                                                ! -----------------
 
          DO I=1,3                                             ! Transpose of TE_GA_GB
             DO J=1,3
-               TET_GA_GB(I,J) = TE_GA_GB(J,I)
+               TET_GA_GB(I,J) = CTX%TE_GA_GB(J,I)
             ENDDO
          ENDDO
 
@@ -790,63 +791,63 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 !  (1) -1 means offset lies on the line between GA and GB, or
 !  (2)  a positive number indicating a coord system number
 
-      DO I=1,ELGP
+      DO I=1,CTX%ELGP
          DO J=1,3                                          ! Initialize
-            OFFDIS_B(I,J) = ZERO
-            OFFDIS_G(I,J) = ZERO
+            CTX%OFFDIS_B(I,J) = ZERO
+            CTX%OFFDIS_G(I,J) = ZERO
          ENDDO
       ENDDO
 
-      IF (EOFF(INT_ELEM_ID) == 'Y') THEN
+      IF (CTX%HAS_OFFSET == 'Y') THEN
 
-         IF (BUSH_OCID >= 0) THEN
-            IF (BUSH_OCID > 0) THEN                        ! BUSH offsets are defined in coord system BUSH_OCID
+         IF (CTX%BUSH_OCID >= 0) THEN
+            IF (CTX%BUSH_OCID > 0) THEN                        ! BUSH offsets are defined in coord system BUSH_OCID
                CORD_FND = 'N'
                ICID = 0
                DO J=1,NCORD
-                  IF (BUSH_OCID == CORD(J,2)) THEN
+                  IF (CTX%BUSH_OCID == CORD(J,2)) THEN
                      CORD_FND = 'Y'
                      ICID = J
                      EXIT
                   ENDIF
                ENDDO
                IF (CORD_FND == 'Y') THEN
-                  CALL GEN_T0L ( BGRID(1), ICID, THETAD, PHID, T0I )
+                  CALL GEN_T0L ( CTX%BGRID(1), ICID, THETAD, PHID, T0I )
                   DO J=1,3
-                     OFFDIS_B(1,J) = T0I(J,1)*OFFDIS_O(1,1) + T0I(J,2)*OFFDIS_O(1,2) + T0I(J,3)*OFFDIS_O(1,3)
+                     CTX%OFFDIS_B(1,J) = T0I(J,1)*CTX%OFFDIS_O(1,1) + T0I(J,2)*CTX%OFFDIS_O(1,2) + T0I(J,3)*CTX%OFFDIS_O(1,3)
                   ENDDO
                   write(f06,*)
                ELSE
-                  NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+                  CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                   FATAL_ERR = FATAL_ERR + 1
-                  WRITE(ERR,1822) 'COORD SYSTEM ', BUSH_OCID, TYPE, EID
-                  WRITE(F06,1822) 'COORD SYSTEM ', BUSH_OCID, TYPE, EID
+                  WRITE(ERR,1822) 'COORD SYSTEM ', CTX%BUSH_OCID, CTX%TYPE, CTX%EID
+                  WRITE(F06,1822) 'COORD SYSTEM ', CTX%BUSH_OCID, CTX%TYPE, CTX%EID
                ENDIF
 
-            ELSE IF (BUSH_OCID == 0) THEN                  ! Offset is in basic coords
+            ELSE IF (CTX%BUSH_OCID == 0) THEN                  ! Offset is in basic coords
                DO J=1,3
-                  OFFDIS_B(1,J) = OFFDIS_O(1,J)
+                  CTX%OFFDIS_B(1,J) = CTX%OFFDIS_O(1,J)
                ENDDO
 
             ENDIF
 
-         ELSE IF (BUSH_OCID < 0) THEN                      ! Offsets are along the line between GA and GB
+         ELSE IF (CTX%BUSH_OCID < 0) THEN                      ! Offsets are along the line between GA and GB
 
-            DX1(1) = OFFDIS_O(1,1)                         ! Transform GA offsets (at 1st grid point relative to GA-GB axis) to basic
-            DX1(2) = OFFDIS_O(1,2)
-            DX1(3) = OFFDIS_O(1,3)
+            DX1(1) = CTX%OFFDIS_O(1,1)                         ! Transform GA offsets (at 1st grid point relative to GA-GB axis) to basic
+            DX1(2) = CTX%OFFDIS_O(1,2)
+            DX1(3) = CTX%OFFDIS_O(1,3)
             CALL MATMULT_FFF (TET_GA_GB, DX1, 3, 3, 1, DX2 )
-            OFFDIS_B(1,1) = DX2(1)
-            OFFDIS_B(1,2) = DX2(2)
-            OFFDIS_B(1,3) = DX2(3)
+            CTX%OFFDIS_B(1,1) = DX2(1)
+            CTX%OFFDIS_B(1,2) = DX2(2)
+            CTX%OFFDIS_B(1,3) = DX2(3)
 
-            DX1(1) = OFFDIS_O(2,1)                         ! Transform GA offsets (at 2nd grid point relative to GA-GB axis) to basic
-            DX1(2) = OFFDIS_O(2,2)
-            DX1(3) = OFFDIS_O(2,3)
+            DX1(1) = CTX%OFFDIS_O(2,1)                         ! Transform GA offsets (at 2nd grid point relative to GA-GB axis) to basic
+            DX1(2) = CTX%OFFDIS_O(2,2)
+            DX1(3) = CTX%OFFDIS_O(2,3)
             CALL MATMULT_FFF (TET_GA_GB, DX1, 3, 3, 1, DX2 )
-            OFFDIS_B(2,1) = DX2(1)
-            OFFDIS_B(2,2) = DX2(2)
-            OFFDIS_B(2,3) = DX2(3)
+            CTX%OFFDIS_B(2,1) = DX2(1)
+            CTX%OFFDIS_B(2,2) = DX2(2)
+            CTX%OFFDIS_B(2,3) = DX2(3)
 
          ENDIF
 
@@ -854,19 +855,19 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 
 ! Now that we have the offsets at grid 1 in basic coords we can calc offset values for grid 2 and then transform offsets to global.
 
-      IF (EOFF(INT_ELEM_ID) == 'Y') THEN
+      IF (CTX%HAS_OFFSET == 'Y') THEN
 
-         IF (BUSH_OCID /= -1) THEN                         ! We need to calc OFFDIS_B for grid 2. If OCID = -1 then that OFFDIS
+         IF (CTX%BUSH_OCID /= -1) THEN                         ! We need to calc OFFDIS_B for grid 2. If OCID = -1 then that OFFDIS
                                                            ! was already calculated in subr ELMDAT1 since it lay along line GA-GB
             DO I=1,3
-               XEB(3,I)      = XEB(1,I) + OFFDIS_B(1,I)    ! Put BUSH basic coords in XEB (has extra row for more than the 2 grids)
-               OFFDIS_B(2,I) = XEB(3,I) - XEB(2,I)         ! Offset from GB is location of BUSH minus location of GB
+               CTX%XEB(3,I)      = CTX%XEB(1,I) + CTX%OFFDIS_B(1,I)    ! Put BUSH basic coords in XEB (has extra row for more than the 2 grids)
+               CTX%OFFDIS_B(2,I) = CTX%XEB(3,I) - CTX%XEB(2,I)         ! Offset from GB is location of BUSH minus location of GB
             ENDDO
 
          ENDIF
 
          DO I=1,2
-            ACID_G = GRID(BGRID(I),3)                      ! Get global coord sys for this grid
+            ACID_G = GRID(CTX%BGRID(I),3)                      ! Get global coord sys for this grid
             IF (ACID_G /= 0) THEN                          ! Global is not basic so need to transform offset from basic to global
                ICID = 0
                DO J=1,NCORD
@@ -875,25 +876,25 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
                      EXIT
                   ENDIF
                ENDDO
-               CALL GEN_T0L ( BGRID(I), ICID, THETAD, PHID, T0G )
+               CALL GEN_T0L ( CTX%BGRID(I), ICID, THETAD, PHID, T0G )
                DO J=1,3                                    ! We want transpose of T0G since we are transforming from basic to global
                   DO K=1,3
                      TG0(J,K) = T0G(K,J)
                   ENDDO
                ENDDO
                DO J=1,3
-                  OFFDIS_G(I,J) = TG0(J,1)*OFFDIS_B(I,1) + TG0(J,2)*OFFDIS_B(I,2) + TG0(J,3)*OFFDIS_B(I,3)
+                  CTX%OFFDIS_G(I,J) = TG0(J,1)*CTX%OFFDIS_B(I,1) + TG0(J,2)*CTX%OFFDIS_B(I,2) + TG0(J,3)*CTX%OFFDIS_B(I,3)
                ENDDO
             ELSE                                           ! Global was basic so no transformation of coords needed
                DO J=1,3
-                  OFFDIS_G(I,J) = OFFDIS_B(I,J)
+                  CTX%OFFDIS_G(I,J) = CTX%OFFDIS_B(I,J)
                ENDDO
             ENDIF
          ENDDO
 
-         DO I=1,ELGP                                       ! Put global offsets in OFFDIS since these are the ones needed when
+         DO I=1,CTX%ELGP                                       ! Put global offsets in OFFDIS since these are the ones needed when
             DO J=1,3                                       ! offsets are applied in subr ELEM_TRANSFORM_LBG
-               OFFDIS(I,J) = OFFDIS_G(I,J)
+               CTX%OFFDIS(I,J) = CTX%OFFDIS_G(I,J)
             ENDDO
          ENDDO
 
@@ -901,7 +902,7 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 
          DO I=1,2
             DO J=1,3
-               OFFDIS_B(I,J) = ZERO
+               CTX%OFFDIS_B(I,J) = ZERO
             ENDDO
          ENDDO
 
@@ -910,36 +911,36 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 ! Calculate offsets in local, CID, axes
 
       DO I=1,3
-         DX1(I) = OFFDIS_B(1,I)
+         DX1(I) = CTX%OFFDIS_B(1,I)
       ENDDO
-      CALL MATMULT_FFF ( TE, DX1, 3, 3, 1, DX2 )
+      CALL MATMULT_FFF ( CTX%TE, DX1, 3, 3, 1, DX2 )
 
       DO I=1,3
-         OFFDIS_L(1,I) = DX2(I)
-         DX1(I) = OFFDIS_B(2,I)
+         CTX%OFFDIS_L(1,I) = DX2(I)
+         DX1(I) = CTX%OFFDIS_B(2,I)
       ENDDO
-      CALL MATMULT_FFF ( TE, DX1, 3, 3, 1, DX2 )
+      CALL MATMULT_FFF ( CTX%TE, DX1, 3, 3, 1, DX2 )
 
       DO I=1,3
-         OFFDIS_L(2,I) = DX2(I)
+         CTX%OFFDIS_L(2,I) = DX2(I)
       ENDDO
 
 ! Calculate offsets in axes along and normal to BUSH axes (i.e. axes that have x along line between GA-GB)
 ! This will be needed in subr OFP3_ELFE_1D when BUSH element forces are calculated from node forces
 
       DO I=1,3
-         DX1(I) = OFFDIS_B(1,I)
+         DX1(I) = CTX%OFFDIS_B(1,I)
       ENDDO
-      CALL MATMULT_FFF ( TE_GA_GB, DX1, 3, 3, 1, DX2 )
+      CALL MATMULT_FFF ( CTX%TE_GA_GB, DX1, 3, 3, 1, DX2 )
 
       DO I=1,3
-         OFFDIS_GA_GB(1,I) = DX2(I)
-         DX1(I) = OFFDIS_B(2,I)
+         CTX%OFFDIS_GA_GB(1,I) = DX2(I)
+         DX1(I) = CTX%OFFDIS_B(2,I)
       ENDDO
-      CALL MATMULT_FFF ( TE_GA_GB, DX1, 3, 3, 1, DX2 )
+      CALL MATMULT_FFF ( CTX%TE_GA_GB, DX1, 3, 3, 1, DX2 )
 
       DO I=1,3
-         OFFDIS_GA_GB(2,I) = DX2(I)
+         CTX%OFFDIS_GA_GB(2,I) = DX2(I)
       ENDDO
 
 
@@ -948,15 +949,15 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 
 
 ! ----------------------------------------------------------------------------------------------------------------------------------
-      LX(1) = ( XEB(2,1) + OFFDIS_B(2,1) ) - ( XEB(1,1) + OFFDIS_B(1,1) )
-      LX(2) = ( XEB(2,2) + OFFDIS_B(2,2) ) - ( XEB(1,2) + OFFDIS_B(1,2) )
-      LX(3) = ( XEB(2,3) + OFFDIS_B(2,3) ) - ( XEB(1,3) + OFFDIS_B(1,3) )
-      ELEM_LEN_AB = DSQRT( LX(1)*LX(1) + LX(2)*LX(2) + LX(3)*LX(3) )
+      LX(1) = ( CTX%XEB(2,1) + CTX%OFFDIS_B(2,1) ) - ( CTX%XEB(1,1) + CTX%OFFDIS_B(1,1) )
+      LX(2) = ( CTX%XEB(2,2) + CTX%OFFDIS_B(2,2) ) - ( CTX%XEB(1,2) + CTX%OFFDIS_B(1,2) )
+      LX(3) = ( CTX%XEB(2,3) + CTX%OFFDIS_B(2,3) ) - ( CTX%XEB(1,3) + CTX%OFFDIS_B(1,3) )
+      CTX%ELEM_LEN_AB = DSQRT( LX(1)*LX(1) + LX(2)*LX(2) + LX(3)*LX(3) )
                                                            ! If ELEM_LEN_AB is not equal to zero then write error and return.
-      IF (ELEM_LEN_AB > .0001D0) THEN
-         WRITE(ERR,1959) SUBR_NAME, TYPE, EID, ELEM_LEN_AB
-         WRITE(F06,1959) SUBR_NAME, TYPE, EID, ELEM_LEN_AB
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+      IF (CTX%ELEM_LEN_AB > .0001D0) THEN
+         WRITE(ERR,1959) SUBR_NAME, CTX%TYPE, CTX%EID, CTX%ELEM_LEN_AB
+         WRITE(F06,1959) SUBR_NAME, CTX%TYPE, CTX%EID, CTX%ELEM_LEN_AB
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          RETURN
       ENDIF
@@ -1004,7 +1005,7 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 
 ! ##################################################################################################################################
 
-      SUBROUTINE DEBUG_ELMGM1_FOR_BUSH
+      RECURSIVE SUBROUTINE DEBUG_ELMGM1_FOR_BUSH
 
       IMPLICIT NONE
 
@@ -1012,44 +1013,44 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 
       WRITE(F06,*)
       WRITE(F06,98720)
-      WRITE(F06,'(A,I8)') ' BUSH element number ', EID
+      WRITE(F06,'(A,I8)') ' BUSH element number ', CTX%EID
       WRITE(F06,'(A)')    ' ============================'
       WRITE(F06,*)
 
-      IF (BUSH_CID >= 0) THEN
-         WRITE(F06,'(A,I8)') '    The element coordinate system will be BUSH_CID coord system   ',bush_cid
+      IF (CTX%BUSH_CID >= 0) THEN
+         WRITE(F06,'(A,I8)') '    The element coordinate system will be BUSH_CID coord system   ',CTX%bush_cid
          WRITE(F06,*)
       ELSE
          WRITE(F06,'(A)') '    The element coordinate system will be determined from the 2 grids and the specified VVEC'
          WRITE(F06,*)
       ENDIF
 
-      IF (EOFF(INT_ELEM_ID) == 'Y') THEN
+      IF (CTX%HAS_OFFSET == 'Y') THEN
 
          WRITE(F06,*) '   OFFDIS_O array of offsets based on input on CBUSH and ELEM_LEN_12 (before any coord transformations)'
-         WRITE(F06,'(A,3(1ES14.6))') '                                     End A  = ', (OFFDIS_O(1,j),j=1,3)
-         WRITE(F06,'(A,3(1ES14.6))') '                                     End B  = ', (OFFDIS_O(2,j),j=1,3)
+         WRITE(F06,'(A,3(1ES14.6))') '                                     End A  = ', (CTX%OFFDIS_O(1,j),j=1,3)
+         WRITE(F06,'(A,3(1ES14.6))') '                                     End B  = ', (CTX%OFFDIS_O(2,j),j=1,3)
          WRITE(F06,*)
 
          WRITE(F06,*) '   OFFDIS_B array of offsets in basic coords:'
-         WRITE(F06,'(A,3(1ES14.6))') '                                     End A  = ', (OFFDIS_B(1,j),j=1,3)
-         WRITE(F06,'(A,3(1ES14.6))') '                                     End B  = ', (OFFDIS_B(2,j),j=1,3)
+         WRITE(F06,'(A,3(1ES14.6))') '                                     End A  = ', (CTX%OFFDIS_B(1,j),j=1,3)
+         WRITE(F06,'(A,3(1ES14.6))') '                                     End B  = ', (CTX%OFFDIS_B(2,j),j=1,3)
          WRITE(F06,*)
 
          WRITE(F06,*) '   OFFDIS_G array of offsets transformed to global coords:'
-         WRITE(F06,'(A,3(1ES14.6))') '                                     END A  = ', (OFFDIS_G(1,J),J=1,3)
-         WRITE(F06,'(A,3(1ES14.6))') '                                     End B  = ', (OFFDIS_G(2,j),j=1,3)
+         WRITE(F06,'(A,3(1ES14.6))') '                                     END A  = ', (CTX%OFFDIS_G(1,J),J=1,3)
+         WRITE(F06,'(A,3(1ES14.6))') '                                     End B  = ', (CTX%OFFDIS_G(2,j),j=1,3)
          WRITE(F06,*)
 
          WRITE(F06,*) '   OFFDIS   array of offsets that will be used as global offsets (must equal OFFDIS_G above)'
-         WRITE(F06,'(A,3(1ES14.6))') '                                     End A  = ', (OFFDIS(1,j),j=1,3)
-         WRITE(F06,'(A,3(1ES14.6))') '                                     End B  = ', (OFFDIS(2,j),j=1,3)
+         WRITE(F06,'(A,3(1ES14.6))') '                                     End A  = ', (CTX%OFFDIS(1,j),j=1,3)
+         WRITE(F06,'(A,3(1ES14.6))') '                                     End B  = ', (CTX%OFFDIS(2,j),j=1,3)
          WRITE(F06,*)
 
       ENDIF
 
-      WRITE(F06,'(A,3(1ES14.6))') '    ELEM_LEN_AB                             = ',ELEM_LEN_AB
-      WRITE(F06,'(A,3(1ES14.6))') '    ELEM_LEN_12                             = ',ELEM_LEN_12
+      WRITE(F06,'(A,3(1ES14.6))') '    ELEM_LEN_AB                             = ',CTX%ELEM_LEN_AB
+      WRITE(F06,'(A,3(1ES14.6))') '    ELEM_LEN_12                             = ',CTX%ELEM_LEN_12
 
       WRITE(F06,*)
 
@@ -1074,7 +1075,8 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
       END SUBROUTINE ELMGM1_BUSH
 
 
-      SUBROUTINE ELMGM2 ( WRITE_WARN )
+      RECURSIVE SUBROUTINE ELMGM2 ( CTX, WRITE_WARN )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT, ELEMENT_WARNING, ELEMENT_WARNING_COUNT
 
 ! Calcs and checks elem geometry for quad elems and provides a transformation matrix ( TE ) to transfer the elem stiffness matrix
 ! in the elem system to the basic coordinate system. Calculates grid point coords in local coord system.
@@ -1084,13 +1086,11 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 ! splits the angle between the diagonals.
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  BUG, ERR, F06, WRT_BUG, WRT_ERR
+      USE IOUNT1, ONLY            :  BUG, ERR, F06, WRT_ERR
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, MEFE, MEWE, MELGP, FATAL_ERR, WARN_ERR
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, HALF, ONE, TWO
       USE PARAMS, ONLY                :  EPSIL, QUADAXIS, SUPWARN, QUAD4TYP
-      USE MODEL_STUF, ONLY            :  AGRID, BMEANT, EID, ELGP, EMG_IFE, EMG_IWE, EMG_RWE, ERR_SUB_NAM, NUM_EMG_FATAL_ERRS,     &
-                                         HBAR, MXWARP, QUAD_DELTA, QUAD_GAMMA, QUAD_THETA, TE, TE_IDENT, TYPE, WARP_WARN, XEB, XEL
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
@@ -1098,15 +1098,16 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
       USE FULL_MATRIX_ALGEBRA, ONLY   :  MATMULT_FFF
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'ELMGM2'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'ELMGM2'
       CHARACTER(30*BYTE)              :: NAME(15)          ! Names for BUG output purposes
       CHARACTER(LEN=*), INTENT(IN)    :: WRITE_WARN        ! If 'Y" write warning messages, otherwise do not
 
       INTEGER(LONG)                   :: DIAG_GRID1        ! Used for error output purposes
       INTEGER(LONG)                   :: DIAG_GRID2        ! Used for error output purposes
       INTEGER(LONG)                   :: I,J,K             ! DO loop indices
-      INTEGER(LONG)                   :: QUAD_GEOM_ERR = 0 ! Local error count
+      INTEGER(LONG)                   :: QUAD_GEOM_ERR  ! Local error count
       INTEGER(LONG)                   :: ID(3)             ! ID(i) is set to 1 if the i-th diagonal of TE is 1.0
       INTEGER(LONG)                   :: IPNT              ! An internal grid (1,2,3 or 4) of an elem
       INTEGER(LONG)                   :: SIDE_GRID1        ! Used for error output purposes
@@ -1159,7 +1160,7 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 
       DO I=1,MELGP
          DO J=1,3
-            XEL(I,J) = ZERO
+            CTX%XEL(I,J) = ZERO
          ENDDO
       ENDDO
 
@@ -1169,8 +1170,8 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 ! Generate vectors from G.P 1 to G.P 3 and from G.P. 2 to G.P. 4 (diagonals)
 
       DO I=1,3
-         V13B(I) = XEB(3,I) - XEB(1,I)
-         V24B(I) = XEB(4,I) - XEB(2,I)
+         V13B(I) = CTX%XEB(3,I) - CTX%XEB(1,I)
+         V24B(I) = CTX%XEB(4,I) - CTX%XEB(2,I)
       ENDDO
 
       CALL CROSS ( V13B, V24B, KVEC )
@@ -1179,15 +1180,15 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 ! If MAGK = 0 then diagonals are parallel so write error and quit
 
       IF (MAGK <=  EPS1) THEN
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
-            WRITE(ERR,1911) TYPE, EID
-            WRITE(F06,1911) TYPE, EID
+            WRITE(ERR,1911) CTX%TYPE, CTX%EID
+            WRITE(F06,1911) CTX%TYPE, CTX%EID
          ELSE
-            IF (NUM_EMG_FATAL_ERRS <= MEFE) THEN
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1) = 1911
+            IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1) = 1911
             ENDIF
          ENDIF
          RETURN
@@ -1204,17 +1205,17 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 ! Calc initial elem x dir along side 1-2 of the elem projection onto the mean plane.
 
       DO I=1,3
-         V12B(I) = XEB(2,I) - XEB(1,I)
+         V12B(I) = CTX%XEB(2,I) - CTX%XEB(1,I)
       ENDDO
 
 ! HBAR is one half of the projection of V12B in z direction
 
-      HBAR = HALF*((V12B(1)*KVEC(1) + V12B(2)*KVEC(2) + V12B(3)*KVEC(3)))
+      CTX%HBAR = HALF*((V12B(1)*KVEC(1) + V12B(2)*KVEC(2) + V12B(3)*KVEC(3)))
 
 ! Now calculate initial x direction along side 1-2 of the elem projection onto the mean plane.
 
       DO I=1,3
-         IVEC(I) = V12B(I) - TWO*HBAR*KVEC(I)
+         IVEC(I) = V12B(I) - TWO*CTX%HBAR*KVEC(I)
       ENDDO
 
 ! If initial MAGI = 0 then write error and quit.
@@ -1222,17 +1223,17 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
       IF (MAGI <= EPS1) THEN
          SIDE_GRID1 = 1
          SIDE_GRID2 = 2
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
-            WRITE(ERR,1908) TYPE, EID, SIDE_GRID1, SIDE_GRID2
-            WRITE(F06,1908) TYPE, EID, SIDE_GRID1, SIDE_GRID2
+            WRITE(ERR,1908) CTX%TYPE, CTX%EID, SIDE_GRID1, SIDE_GRID2
+            WRITE(F06,1908) CTX%TYPE, CTX%EID, SIDE_GRID1, SIDE_GRID2
          ELSE
-            IF (NUM_EMG_FATAL_ERRS <= MEFE) THEN
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1) = 1908
-               EMG_IFE(NUM_EMG_FATAL_ERRS,2) = SIDE_GRID1
-               EMG_IFE(NUM_EMG_FATAL_ERRS,3) = SIDE_GRID2
+            IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1) = 1908
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,2) = SIDE_GRID1
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,3) = SIDE_GRID2
             ENDIF
          ENDIF
          RETURN
@@ -1254,15 +1255,15 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 ! If MAGJ =0 then write error and quit.
 
       IF (MAGJ <= EPS1) THEN
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
-            WRITE(ERR,1912) TYPE, EID
-            WRITE(F06,1912) TYPE, EID
+            WRITE(ERR,1912) CTX%TYPE, CTX%EID
+            WRITE(F06,1912) CTX%TYPE, CTX%EID
          ELSE
-            IF (NUM_EMG_FATAL_ERRS <= MEFE) THEN
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1) = 1912
+            IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1) = 1912
             ENDIF
          ENDIF
          RETURN
@@ -1278,35 +1279,35 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 
 ! First, calculate XEL coords of grids in local element coord system (relative to node 1) with local x along side 1-2.
 
-      XEL(1,1) = ZERO
-      XEL(1,2) = ZERO
-      XEL(1,3) = ZERO
+      CTX%XEL(1,1) = ZERO
+      CTX%XEL(1,2) = ZERO
+      CTX%XEL(1,3) = ZERO
 
-      IF ((TYPE == 'QUAD8   ') .OR.                                                                                                &
-         ((TYPE == 'QUAD4   ') .AND. (QUAD4TYP == 'MITC4+'))) THEN
+      IF ((CTX%TYPE == 'QUAD8   ') .OR.                                                                                                &
+         ((CTX%TYPE == 'QUAD4   ') .AND. (QUAD4TYP == 'MITC4+'))) THEN
 
                                                            ! The z coordinate of grid points in the
                                                            ! XEL element coordinate system can be non-zero if it's warped.
-         DO I=2,ELGP
+         DO I=2,CTX%ELGP
             DO J=1,3
-               XEL(I,J) = ZERO
+               CTX%XEL(I,J) = ZERO
                DO K=1,3
-                  XEL(I,J) = XEL(I,J) + (XEB(I,K) - XEB(1,K))*TE_12(J,K)
+                  CTX%XEL(I,J) = CTX%XEL(I,J) + (CTX%XEB(I,K) - CTX%XEB(1,K))*TE_12(J,K)
                ENDDO
             ENDDO
          ENDDO
 
       ELSE
 
-         XEL(2,3) = ZERO                                   ! All z coords in mean plane are zero by definition of mean plane
-         XEL(3,3) = ZERO                                   ! even though using TE to calc them may not yield zero's
-         XEL(4,3) = ZERO
+         CTX%XEL(2,3) = ZERO                                   ! All z coords in mean plane are zero by definition of mean plane
+         CTX%XEL(3,3) = ZERO                                   ! even though using TE to calc them may not yield zero's
+         CTX%XEL(4,3) = ZERO
 
-         DO I=2,ELGP
+         DO I=2,CTX%ELGP
             DO J=1,2                                       ! Only calc x znd y coords. z coords in mean plane are zero by definition
-               XEL(I,J) = ZERO
+               CTX%XEL(I,J) = ZERO
                DO K=1,3
-                  XEL(I,J) = XEL(I,J) + (XEB(I,K) - XEB(1,K))*TE_12(J,K)
+                  CTX%XEL(I,J) = CTX%XEL(I,J) + (CTX%XEB(I,K) - CTX%XEB(1,K))*TE_12(J,K)
                ENDDO
             ENDDO
          ENDDO
@@ -1329,11 +1330,11 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 ! Find QUAD_GAMMA from the dot product of vector along side 1-2 and  diagonal from point 2 to point 4 (in the mean plane).
 ! Use ABS to get the acute angle
 
-      QUAD_THETA = DACOS(( V13B(1)*IVEC(1) + V13B(2)*IVEC(2) + V13B(3)*IVEC(3))/V13BM)
-      QUAD_GAMMA = DACOS((-V24B(1)*IVEC(1) - V24B(2)*IVEC(2) - V24B(3)*IVEC(3))/V24BM)
-      QUAD_DELTA = (QUAD_THETA - QUAD_GAMMA)/TWO
+      CTX%QUAD_THETA = DACOS(( V13B(1)*IVEC(1) + V13B(2)*IVEC(2) + V13B(3)*IVEC(3))/V13BM)
+      CTX%QUAD_GAMMA = DACOS((-V24B(1)*IVEC(1) - V24B(2)*IVEC(2) - V24B(3)*IVEC(3))/V24BM)
+      CTX%QUAD_DELTA = (CTX%QUAD_THETA - CTX%QUAD_GAMMA)/TWO
 
-      CALL PLANE_COORD_TRANS_21 ( QUAD_DELTA, CT_QD, SUBR_NAME )
+      CALL PLANE_COORD_TRANS_21 ( CTX%QUAD_DELTA, CT_QD, SUBR_NAME )
       CALL MATMULT_FFF ( CT_QD, TE_12, 3, 3, 3, TE_SD )
 
 ! Select how the local x axis is to be
@@ -1342,7 +1343,7 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 
          DO I=1,3
             DO J=1,3
-               TE(I,J) = TE_SD(I,J)
+               CTX%TE(I,J) = TE_SD(I,J)
             ENDDO
          ENDDO
 
@@ -1350,7 +1351,7 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 
          DO I=1,3
             DO J=1,3
-               TE(I,J) = TE_12(I,J)
+               CTX%TE(I,J) = TE_12(I,J)
             ENDDO
          ENDDO
 
@@ -1358,7 +1359,7 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 
 ! Now TE is final transformation from basic to elem coordinates. That is, UEL = TE*UEB
 
-      IF ((DEBUG(6) == 1) .AND. (WRT_BUG(0) == 1)) THEN
+      IF ((DEBUG(6) == 1) .AND. (CTX%WRT_BUG(0) == 1)) THEN
 
          WRITE(BUG,*) '  Coord transformation matrix that rotates a vector through angle QUAD_DELTA'
          WRITE(BUG,*) '  --------------------------------------------------------------------------'
@@ -1389,60 +1390,60 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
             WRITE(BUG,*) '  ----------------------------------------------'
          ENDIF
          DO I=1,3
-            WRITE(BUG,90003) (TE(I,J),J=1,3)
+            WRITE(BUG,90003) (CTX%TE(I,J),J=1,3)
          ENDDO
          WRITE(BUG,*)
-         CALL CHECK_TE_MATRIX ( TE, 'TE' )
+         CALL CHECK_TE_MATRIX ( CTX%TE, 'TE' )
       ENDIF
 
 
 ! **********************************************************************************************************************************
 ! Now set TE_IDENT to be 'Y' if TE is an identity matrix. TE will be an identity matrix if the diagonal terms are unity.
 
-      TE_IDENT = 'N'
+      CTX%TE_IDENT = 'N'
       DO I=1,3
-         IF (DABS(TE(I,I) - ONE) < EPS1) THEN
+         IF (DABS(CTX%TE(I,I) - ONE) < EPS1) THEN
             ID(I) = 1
          ELSE
             ID(I) = 0
          ENDIF
       ENDDO
       IF ((ID(1) == 1) .AND. (ID(2) == 1) .AND. (ID(3) == 1)) THEN
-         TE_IDENT = 'Y'
+         CTX%TE_IDENT = 'Y'
       ENDIF
 
 ! **********************************************************************************************************************************
 ! Calculate XEL coords of grids in local element coord system (relative to node 1).
 
-      XEL(1,1) = ZERO
-      XEL(1,2) = ZERO
-      XEL(1,3) = ZERO
+      CTX%XEL(1,1) = ZERO
+      CTX%XEL(1,2) = ZERO
+      CTX%XEL(1,3) = ZERO
 
-      IF ((TYPE == 'QUAD8   ') .OR.                                                                                                &
-         ((TYPE == 'QUAD4   ') .AND. (QUAD4TYP == 'MITC4+'))) THEN
+      IF ((CTX%TYPE == 'QUAD8   ') .OR.                                                                                                &
+         ((CTX%TYPE == 'QUAD4   ') .AND. (QUAD4TYP == 'MITC4+'))) THEN
 
                                                            ! The z coordinate of grid points in the
                                                            ! XEL element coordinate system can be non-zero if it's warped.
-         DO I=2,ELGP
+         DO I=2,CTX%ELGP
             DO J=1,3
-               XEL(I,J) = ZERO
+               CTX%XEL(I,J) = ZERO
                DO K=1,3
-                  XEL(I,J) = XEL(I,J) + (XEB(I,K) - XEB(1,K))*TE(J,K)
+                  CTX%XEL(I,J) = CTX%XEL(I,J) + (CTX%XEB(I,K) - CTX%XEB(1,K))*CTX%TE(J,K)
                ENDDO
             ENDDO
          ENDDO
 
       ELSE
 
-         XEL(2,3) = ZERO                                   ! All z coords in mean plane are zero by definition of mean plane
-         XEL(3,3) = ZERO                                   ! even though using TE to calc them may not yield zero's
-         XEL(4,3) = ZERO
+         CTX%XEL(2,3) = ZERO                                   ! All z coords in mean plane are zero by definition of mean plane
+         CTX%XEL(3,3) = ZERO                                   ! even though using TE to calc them may not yield zero's
+         CTX%XEL(4,3) = ZERO
 
-         DO I=2,ELGP
+         DO I=2,CTX%ELGP
             DO J=1,2                                       ! Only calc x znd y coords. z coords in mean plane are zero by definition
-               XEL(I,J) = ZERO
+               CTX%XEL(I,J) = ZERO
                DO K=1,3
-                  XEL(I,J) = XEL(I,J) + (XEB(I,K) - XEB(1,K))*TE(J,K)
+                  CTX%XEL(I,J) = CTX%XEL(I,J) + (CTX%XEB(I,K) - CTX%XEB(1,K))*CTX%TE(J,K)
                ENDDO
             ENDDO
          ENDDO
@@ -1450,11 +1451,11 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
       ENDIF
 
 
-      IF ((DEBUG(6) == 1) .AND. (WRT_BUG(0) == 1)) THEN
+      IF ((DEBUG(6) == 1) .AND. (CTX%WRT_BUG(0) == 1)) THEN
          WRITE(BUG,*) '  Grid coords in mean plane - using final coord system, TE:'
          WRITE(BUG,*) '  --------------------------------------------------------'
          DO I=1,4
-            WRITE(BUG,90003) (XEL(I,J),J=1,3)
+            WRITE(BUG,90003) (CTX%XEL(I,J),J=1,3)
          ENDDO
          WRITE(BUG,*)
       ENDIF
@@ -1463,7 +1464,7 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 ! If HBAR is nonzero, we need to calculate transformation from mean plane to the grid points. This is used only for
 ! the membrane element. BMEANT is the transpose of the B matrix for the QDMEM1 elem.
 
-      IF (DABS(HBAR) > MXWARP) THEN
+      IF (DABS(CTX%HBAR) > CTX%MXWARP) THEN
          CALL CALC_BMEANT
       ENDIF
 
@@ -1489,7 +1490,7 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 
 ! ##################################################################################################################################
 
-      SUBROUTINE QUAD_GEOM_CHECK
+      RECURSIVE SUBROUTINE QUAD_GEOM_CHECK
 
 ! Checks QUAD geometry. The coords of the 4 points have local x from side 1 to side 2
 
@@ -1526,7 +1527,7 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
       X3  = -X13
       X4  = -X14
 
-      IF ((DEBUG(6) == 1) .AND. (WRT_BUG(0) == 1)) THEN
+      IF ((DEBUG(6) == 1) .AND. (CTX%WRT_BUG(0) == 1)) THEN
          WRITE(BUG,*) '  Variables used in checking quad geometry:'
          WRITE(BUG,*) '  ----------------------------------------'
          NAME( 1) = ' X12 = -V12B(t)*IVEC       =  '  ;  VAR( 1) = X12
@@ -1556,17 +1557,17 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
          QUAD_GEOM_ERR = QUAD_GEOM_ERR + 1
          SIDE_GRID1 = 1
          SIDE_GRID2 = 2
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
-            WRITE(ERR,1908) TYPE, EID, SIDE_GRID1, SIDE_GRID2
-            WRITE(F06,1908) TYPE, EID, SIDE_GRID1, SIDE_GRID2
+            WRITE(ERR,1908) CTX%TYPE, CTX%EID, SIDE_GRID1, SIDE_GRID2
+            WRITE(F06,1908) CTX%TYPE, CTX%EID, SIDE_GRID1, SIDE_GRID2
          ELSE
-            IF (NUM_EMG_FATAL_ERRS <= MEFE) THEN
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1) = 1908
-               EMG_IFE(NUM_EMG_FATAL_ERRS,2) = SIDE_GRID1
-               EMG_IFE(NUM_EMG_FATAL_ERRS,3) = SIDE_GRID2
+            IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1) = 1908
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,2) = SIDE_GRID1
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,3) = SIDE_GRID2
             ENDIF
          ENDIF
       ENDIF
@@ -1575,17 +1576,17 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
          QUAD_GEOM_ERR = QUAD_GEOM_ERR + 1
          SIDE_GRID1 = 2
          SIDE_GRID2 = 3
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
-            WRITE(ERR,1908) TYPE, EID, SIDE_GRID1, SIDE_GRID2
-            WRITE(F06,1908) TYPE, EID, SIDE_GRID1, SIDE_GRID2
+            WRITE(ERR,1908) CTX%TYPE, CTX%EID, SIDE_GRID1, SIDE_GRID2
+            WRITE(F06,1908) CTX%TYPE, CTX%EID, SIDE_GRID1, SIDE_GRID2
          ELSE
-            IF (NUM_EMG_FATAL_ERRS <= MEFE) THEN
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1) = 1908
-               EMG_IFE(NUM_EMG_FATAL_ERRS,2) = SIDE_GRID1
-               EMG_IFE(NUM_EMG_FATAL_ERRS,3) = SIDE_GRID2
+            IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1) = 1908
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,2) = SIDE_GRID1
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,3) = SIDE_GRID2
             ENDIF
          ENDIF
       ENDIF
@@ -1594,17 +1595,17 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
          QUAD_GEOM_ERR = QUAD_GEOM_ERR + 1
          SIDE_GRID1 = 3
          SIDE_GRID2 = 4
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
-            WRITE(ERR,1908) TYPE, EID, SIDE_GRID1, SIDE_GRID2
-            WRITE(F06,1908) TYPE, EID, SIDE_GRID1, SIDE_GRID2
+            WRITE(ERR,1908) CTX%TYPE, CTX%EID, SIDE_GRID1, SIDE_GRID2
+            WRITE(F06,1908) CTX%TYPE, CTX%EID, SIDE_GRID1, SIDE_GRID2
          ELSE
-            IF (NUM_EMG_FATAL_ERRS <= MEFE) THEN
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1) = 1908
-               EMG_IFE(NUM_EMG_FATAL_ERRS,2) = SIDE_GRID1
-               EMG_IFE(NUM_EMG_FATAL_ERRS,3) = SIDE_GRID2
+            IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1) = 1908
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,2) = SIDE_GRID1
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,3) = SIDE_GRID2
             ENDIF
          ENDIF
       ENDIF
@@ -1613,17 +1614,17 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
          QUAD_GEOM_ERR = QUAD_GEOM_ERR + 1
          SIDE_GRID1 = 4
          SIDE_GRID2 = 1
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
-            WRITE(ERR,1908) TYPE, EID, SIDE_GRID1, SIDE_GRID2
-            WRITE(F06,1908) TYPE, EID, SIDE_GRID1, SIDE_GRID2
+            WRITE(ERR,1908) CTX%TYPE, CTX%EID, SIDE_GRID1, SIDE_GRID2
+            WRITE(F06,1908) CTX%TYPE, CTX%EID, SIDE_GRID1, SIDE_GRID2
          ELSE
-            IF (NUM_EMG_FATAL_ERRS <= MEFE) THEN
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1) = 1908
-               EMG_IFE(NUM_EMG_FATAL_ERRS,2) = SIDE_GRID1
-               EMG_IFE(NUM_EMG_FATAL_ERRS,3) = SIDE_GRID2
+            IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1) = 1908
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,2) = SIDE_GRID1
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,3) = SIDE_GRID2
             ENDIF
          ENDIF
       ENDIF
@@ -1633,10 +1634,10 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
       IF ((DEBUG(194) == 1) .OR. (DEBUG(194) == 3)) THEN
 
          DO I=1,3
-            V12L(I) = XEL(2,I) - XEL(1,I)
-            V23L(I) = XEL(3,I) - XEL(2,I)
-            V34L(I) = XEL(4,I) - XEL(3,I)
-            V41L(I) = XEL(1,I) - XEL(4,I)
+            V12L(I) = CTX%XEL(2,I) - CTX%XEL(1,I)
+            V23L(I) = CTX%XEL(3,I) - CTX%XEL(2,I)
+            V34L(I) = CTX%XEL(4,I) - CTX%XEL(3,I)
+            V41L(I) = CTX%XEL(1,I) - CTX%XEL(4,I)
          ENDDO
 
          CALL CROSS ( V12L, V23L, K13VEC )
@@ -1655,15 +1656,15 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 
          IF (CW_ERR > 0) THEN
             QUAD_GEOM_ERR = QUAD_GEOM_ERR + 1
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             FATAL_ERR = FATAL_ERR + 1
             IF (WRT_ERR > 0) THEN
-               WRITE(ERR,1910) TYPE, EID
-               WRITE(F06,1910) TYPE, EID
+               WRITE(ERR,1910) CTX%TYPE, CTX%EID
+               WRITE(F06,1910) CTX%TYPE, CTX%EID
             ELSE
-               IF (NUM_EMG_FATAL_ERRS <= MEFE) THEN
-                  ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-                  EMG_IFE(NUM_EMG_FATAL_ERRS,1) = 1910
+               IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
+                  CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+                  CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1) = 1910
                ENDIF
             ENDIF
          ENDIF
@@ -1673,12 +1674,12 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 ! Calculate and check diagonal lengths
 
       DO I=1,3
-         V13B(I) = XEB(3,I) - XEB(1,I)
-         V24B(I) = XEB(4,I) - XEB(2,I)
+         V13B(I) = CTX%XEB(3,I) - CTX%XEB(1,I)
+         V24B(I) = CTX%XEB(4,I) - CTX%XEB(2,I)
       ENDDO
       V13BM = DSQRT(V13B(1)*V13B(1) + V13B(2)*V13B(2) + V13B(3)*V13B(3))
       V24BM = DSQRT(V24B(1)*V24B(1) + V24B(2)*V24B(2) + V24B(3)*V24B(3))
-      IF ((DEBUG(6) == 1) .AND. (WRT_BUG(0) == 1)) THEN
+      IF ((DEBUG(6) == 1) .AND. (CTX%WRT_BUG(0) == 1)) THEN
          WRITE(BUG,*) '  V13BM, V24BM diagonal lengths (in mean plane):'
          WRITE(BUG,*) '  ----------------------------------------------'
          WRITE(BUG,90003) V13BM,V24BM
@@ -1687,58 +1688,58 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 
       IF (V13BM < EPS1) THEN
          QUAD_GEOM_ERR = QUAD_GEOM_ERR + 1
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          DIAG_GRID1 = 1
          DIAG_GRID2 = 3
          IF (WRT_ERR > 0) THEN
-            WRITE(ERR,1909) TYPE, EID, DIAG_GRID1, DIAG_GRID2
-            WRITE(F06,1909) TYPE, EID, DIAG_GRID1, DIAG_GRID2
+            WRITE(ERR,1909) CTX%TYPE, CTX%EID, DIAG_GRID1, DIAG_GRID2
+            WRITE(F06,1909) CTX%TYPE, CTX%EID, DIAG_GRID1, DIAG_GRID2
          ELSE
-            IF (NUM_EMG_FATAL_ERRS <= MEFE) THEN
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1) = 1909
-               EMG_IFE(NUM_EMG_FATAL_ERRS,2) = DIAG_GRID1
-               EMG_IFE(NUM_EMG_FATAL_ERRS,3) = DIAG_GRID2
+            IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1) = 1909
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,2) = DIAG_GRID1
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,3) = DIAG_GRID2
             ENDIF
          ENDIF
       ENDIF
 
       IF (V24BM < EPS1) THEN
          QUAD_GEOM_ERR = QUAD_GEOM_ERR + 1
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          DIAG_GRID1 = 2
          DIAG_GRID2 = 4
          IF (WRT_ERR > 0) THEN
-            WRITE(ERR,1909) TYPE, EID, DIAG_GRID1, DIAG_GRID2
-            WRITE(F06,1909) TYPE, EID, DIAG_GRID1, DIAG_GRID2
+            WRITE(ERR,1909) CTX%TYPE, CTX%EID, DIAG_GRID1, DIAG_GRID2
+            WRITE(F06,1909) CTX%TYPE, CTX%EID, DIAG_GRID1, DIAG_GRID2
          ELSE
-            IF (NUM_EMG_FATAL_ERRS <= MEFE) THEN
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1) = 1909
-               EMG_IFE(NUM_EMG_FATAL_ERRS,2) = DIAG_GRID1
-               EMG_IFE(NUM_EMG_FATAL_ERRS,3) = DIAG_GRID2
+            IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1) = 1909
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,2) = DIAG_GRID1
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,3) = DIAG_GRID2
             ENDIF
          ENDIF
       ENDIF
 
 ! Print warning if all points not in a plane by more than WARP_WARN. Use average diagonal length times EPS4 as measure.
 
-      WARP_WARN = EPS4*(V13BM + V24BM)/TWO
-      DHBAR = DABS(HBAR)
-      IF (DHBAR > WARP_WARN) THEN
-         WARN_ERR = WARN_ERR + 1
+      CTX%WARP_WARN = EPS4*(V13BM + V24BM)/TWO
+      DHBAR = DABS(CTX%HBAR)
+      IF (DHBAR > CTX%WARP_WARN) THEN
+         CALL ELEMENT_WARNING ( CTX )
          IF ((WRT_ERR > 0) .AND. (WRITE_WARN == 'Y')) THEN
-            WRITE(ERR,1915) TYPE, EID, DHBAR, WARP_WARN
+            WRITE(ERR,1915) CTX%TYPE, CTX%EID, DHBAR, CTX%WARP_WARN
             IF (SUPWARN == 'N') THEN
-               WRITE(F06,1915) TYPE, EID, DHBAR, WARP_WARN
+               WRITE(F06,1915) CTX%TYPE, CTX%EID, DHBAR, CTX%WARP_WARN
             ENDIF
          ELSE
-            IF (WARN_ERR <= MEWE) THEN
-               EMG_IWE(WARN_ERR,1) = 1915
-               EMG_RWE(WARN_ERR,1) = DHBAR
-               EMG_RWE(WARN_ERR,2) = WARP_WARN
+            IF (ELEMENT_WARNING_COUNT(CTX) <= MEWE) THEN
+               CTX%EMG_IWE(ELEMENT_WARNING_COUNT(CTX),1) = 1915
+               CTX%EMG_RWE(ELEMENT_WARNING_COUNT(CTX),1) = DHBAR
+               CTX%EMG_RWE(ELEMENT_WARNING_COUNT(CTX),2) = CTX%WARP_WARN
             ENDIF
          ENDIF
       ENDIF
@@ -1759,16 +1760,16 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
          ENDIF
          IF (IPNT > 0) THEN
             QUAD_GEOM_ERR = QUAD_GEOM_ERR + 1
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             FATAL_ERR = FATAL_ERR + 1
             IF (WRT_ERR > 0) THEN
-               WRITE(ERR,1914) TYPE, EID, IPNT
-               WRITE(F06,1914) TYPE, EID, IPNT
+               WRITE(ERR,1914) CTX%TYPE, CTX%EID, IPNT
+               WRITE(F06,1914) CTX%TYPE, CTX%EID, IPNT
             ELSE
-               IF (NUM_EMG_FATAL_ERRS <= MEFE) THEN
-                  ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-                  EMG_IFE(NUM_EMG_FATAL_ERRS,1) = 1914
-                  EMG_IFE(NUM_EMG_FATAL_ERRS,2) = IPNT
+               IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
+                  CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+                  CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1) = 1914
+                  CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,2) = IPNT
                ENDIF
             ENDIF
          ENDIF
@@ -1798,7 +1799,7 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 
 ! ##################################################################################################################################
 
-      SUBROUTINE CALC_BMEANT
+      RECURSIVE SUBROUTINE CALC_BMEANT
 
       IMPLICIT NONE
 
@@ -1837,7 +1838,7 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
       DELTA1 = SIN_TH2*COS_GAM - COS_TH2*SIN_GAM
       DELTA2 = SIN_TH1*COS_GAM + COS_TH1*SIN_GAM
 
-      IF ((DEBUG(6) == 1) .AND. (WRT_BUG(0) == 1)) THEN
+      IF ((DEBUG(6) == 1) .AND. (CTX%WRT_BUG(0) == 1)) THEN
          NAME( 1) = 'SIN(THETA1)                     =  '  ;  VAR( 1) = SIN_TH1
          NAME( 2) = 'COS(THETA1)                     =  '  ;  VAR( 2) = COS_TH1
          NAME( 3) = 'SIN(THETA2)                     =  '  ;  VAR( 3) = SIN_TH2
@@ -1864,35 +1865,35 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
       BMEAN( 8,6) =  ONE
       BMEAN(10,7) =  ONE
       BMEAN(11,8) =  ONE
-      BMEAN( 3,1) =  HBAR/L12
-      BMEAN( 3,2) = -HBAR*(CTN_TH1/L12 - ONE/(L41*SIN_TH1))
+      BMEAN( 3,1) =  CTX%HBAR/L12
+      BMEAN( 3,2) = -CTX%HBAR*(CTN_TH1/L12 - ONE/(L41*SIN_TH1))
       BMEAN( 3,3) = -BMEAN( 3,1)
-      BMEAN( 3,4) = -HBAR*CTN_TH2/L12
-      BMEAN( 3,7) = -HBAR*SIN_GAM/(L41*DELTA2)
-      BMEAN( 3,8) = -HBAR*COS_GAM/(L41*DELTA2)
+      BMEAN( 3,4) = -CTX%HBAR*CTN_TH2/L12
+      BMEAN( 3,7) = -CTX%HBAR*SIN_GAM/(L41*DELTA2)
+      BMEAN( 3,8) = -CTX%HBAR*COS_GAM/(L41*DELTA2)
 
       BMEAN( 6,1) = -BMEAN( 3,1)
-      BMEAN( 6,2) =  HBAR*CTN_TH1/L12
+      BMEAN( 6,2) =  CTX%HBAR*CTN_TH1/L12
       BMEAN( 6,3) =  BMEAN( 3,1)
-      BMEAN( 6,4) =  HBAR*(CTN_TH2/L12 - ONE/(L23*SIN_TH2))
-      BMEAN( 6,5) =  HBAR*SIN_GAM/(L23*DELTA1)
-      BMEAN( 6,6) =  HBAR*COS_GAM/(L23*DELTA1)
+      BMEAN( 6,4) =  CTX%HBAR*(CTN_TH2/L12 - ONE/(L23*SIN_TH2))
+      BMEAN( 6,5) =  CTX%HBAR*SIN_GAM/(L23*DELTA1)
+      BMEAN( 6,6) =  CTX%HBAR*COS_GAM/(L23*DELTA1)
 
-      BMEAN( 9,4) =  HBAR/(L23*SIN_TH2)
-      BMEAN( 9,5) = -HBAR*(SIN_GAM/L23 + SIN_TH2/L34)/DELTA1
-      BMEAN( 9,6) = -HBAR*(COS_GAM/L23 + COS_TH2/L34)/DELTA1
-      BMEAN( 9,7) =  HBAR*SIN_TH1/(L34*DELTA2)
-      BMEAN( 9,8) = -HBAR*COS_TH1/(L34*DELTA2)
+      BMEAN( 9,4) =  CTX%HBAR/(L23*SIN_TH2)
+      BMEAN( 9,5) = -CTX%HBAR*(SIN_GAM/L23 + SIN_TH2/L34)/DELTA1
+      BMEAN( 9,6) = -CTX%HBAR*(COS_GAM/L23 + COS_TH2/L34)/DELTA1
+      BMEAN( 9,7) =  CTX%HBAR*SIN_TH1/(L34*DELTA2)
+      BMEAN( 9,8) = -CTX%HBAR*COS_TH1/(L34*DELTA2)
 
-      BMEAN(12,2) = -HBAR/(L41*SIN_TH1)
-      BMEAN(12,5) =  HBAR*SIN_TH2/(L34*DELTA1)
-      BMEAN(12,6) =  HBAR*COS_TH2/(L34*DELTA1)
-      BMEAN(12,7) = -HBAR*(SIN_TH1/L34 - SIN_GAM/L41)/DELTA2
-      BMEAN(12,8) =  HBAR*(COS_TH1/L34 + COS_GAM/L41)/DELTA2
+      BMEAN(12,2) = -CTX%HBAR/(L41*SIN_TH1)
+      BMEAN(12,5) =  CTX%HBAR*SIN_TH2/(L34*DELTA1)
+      BMEAN(12,6) =  CTX%HBAR*COS_TH2/(L34*DELTA1)
+      BMEAN(12,7) = -CTX%HBAR*(SIN_TH1/L34 - SIN_GAM/L41)/DELTA2
+      BMEAN(12,8) =  CTX%HBAR*(COS_TH1/L34 + COS_GAM/L41)/DELTA2
 
       DO I=1,8
          DO J=1,12
-            BMEANT(I,J) = BMEAN(J,I)
+            CTX%BMEANT(I,J) = BMEAN(J,I)
          ENDDO
       ENDDO
 
@@ -1912,19 +1913,18 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
       END SUBROUTINE ELMGM2
 
 
-      SUBROUTINE ELMGM3 ( WRITE_WARN )
+      RECURSIVE SUBROUTINE ELMGM3 ( CTX, WRITE_WARN )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calculates and checks elem geometry for 3D elems and provides a transformation matrix ( TE ) to transfer the elem stiffness matrix
 ! in the elem system to the basic coordinate system. Calculates grid point coords in local coord system.
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  WRT_BUG, WRT_ERR, BUG, ERR, F06
+      USE IOUNT1, ONLY            :  WRT_ERR, BUG, ERR, F06
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, FATAL_ERR, MEFE, MELGP
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, HALF, ONE, TWO
       USE PARAMS, ONLY                :  EPSIL, HEXAXIS
-      USE MODEL_STUF, ONLY            :  EID, ELGP, EMG_IFE, ERR_SUB_NAM, HEXA_DELTA, HEXA_GAMMA, HEXA_THETA,                      &
-                                         NUM_EMG_FATAL_ERRS, TE, TE_IDENT, TYPE, XEB, XEL
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
@@ -1932,8 +1932,9 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
       USE FULL_MATRIX_ALGEBRA, ONLY   :  MATMULT_FFF
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'ELMGM3'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'ELMGM3'
       CHARACTER(LEN=*), INTENT(IN)    :: WRITE_WARN        ! If 'Y" write warning messages, otherwise do not
 
       INTEGER(LONG)                   :: SIDE_GRID1        ! Used for error output purposes
@@ -1976,17 +1977,17 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 
       DO I=1,MELGP
          DO J=1,3
-            XEL(I,J) = ZERO
+            CTX%XEL(I,J) = ZERO
          ENDDO
       ENDDO
 
 ! Calc coords of a mean plane between grids 1-4 and grids 5-8. These will be referred to as points AM, BM, CM, DM:
 
       DO J=1,3
-         XEBM(1,J) = (XEB(1,J) + XEB(5,J))/TWO
-         XEBM(2,J) = (XEB(2,J) + XEB(6,J))/TWO
-         XEBM(3,J) = (XEB(3,J) + XEB(7,J))/TWO
-         XEBM(4,J) = (XEB(4,J) + XEB(8,J))/TWO
+         XEBM(1,J) = (CTX%XEB(1,J) + CTX%XEB(5,J))/TWO
+         XEBM(2,J) = (CTX%XEB(2,J) + CTX%XEB(6,J))/TWO
+         XEBM(3,J) = (CTX%XEB(3,J) + CTX%XEB(7,J))/TWO
+         XEBM(4,J) = (CTX%XEB(4,J) + CTX%XEB(8,J))/TWO
       ENDDO
 
 ! **********************************************************************************************************************************
@@ -2008,15 +2009,15 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 ! If MAGK = 0 then diagonals are parallel so write error and quit
 
       IF (MAGK <=  EPS1) THEN
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
-            WRITE(ERR,1911) TYPE, EID
-            WRITE(F06,1911) TYPE, EID
+            WRITE(ERR,1911) CTX%TYPE, CTX%EID
+            WRITE(F06,1911) CTX%TYPE, CTX%EID
          ELSE
-            IF (NUM_EMG_FATAL_ERRS <= MEFE) THEN
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1) = 1911
+            IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1) = 1911
             ENDIF
          ENDIF
          RETURN
@@ -2033,7 +2034,7 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 ! Calc initial elem x dir along side 1-2 of the element. First, get vector from pt 1 to 2:
 
       DO I=1,3
-         V12B(I) = XEB(2,I) - XEB(1,I)
+         V12B(I) = CTX%XEB(2,I) - CTX%XEB(1,I)
       ENDDO
 
 ! HEXA_HBAR is one half of the projection of V12B in z direction
@@ -2052,17 +2053,17 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
       IF (MAGI <= EPS1) THEN
          SIDE_GRID1 = 1
          SIDE_GRID2 = 2
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
-            WRITE(ERR,1908) TYPE, EID, SIDE_GRID1, SIDE_GRID2
-            WRITE(F06,1908) TYPE, EID, SIDE_GRID1, SIDE_GRID2
+            WRITE(ERR,1908) CTX%TYPE, CTX%EID, SIDE_GRID1, SIDE_GRID2
+            WRITE(F06,1908) CTX%TYPE, CTX%EID, SIDE_GRID1, SIDE_GRID2
          ELSE
-            IF (NUM_EMG_FATAL_ERRS <= MEFE) THEN
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1) = 1908
-               EMG_IFE(NUM_EMG_FATAL_ERRS,2) = SIDE_GRID1
-               EMG_IFE(NUM_EMG_FATAL_ERRS,3) = SIDE_GRID2
+            IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1) = 1908
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,2) = SIDE_GRID1
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,3) = SIDE_GRID2
             ENDIF
          ENDIF
          RETURN
@@ -2084,15 +2085,15 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 ! If MAGJ =0 then write error and quit.
 
       IF (MAGJ <= EPS1) THEN
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
-            WRITE(ERR,1912) TYPE, EID
-            WRITE(F06,1912) TYPE, EID
+            WRITE(ERR,1912) CTX%TYPE, CTX%EID
+            WRITE(F06,1912) CTX%TYPE, CTX%EID
          ELSE
-            IF (NUM_EMG_FATAL_ERRS <= MEFE) THEN
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1) = 1912
+            IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1) = 1912
             ENDIF
          ENDIF
          RETURN
@@ -2113,11 +2114,11 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 ! Find HEXA_GAMMA from the dot product of vector along side 1-2 and  diagonal from point 2 to point 4 (in the mean plane).
 ! Use ABS to get the acute angle
 
-      HEXA_THETA = DACOS(( V13B(1)*IVEC(1) + V13B(2)*IVEC(2) + V13B(3)*IVEC(3))/V13BM)
-      HEXA_GAMMA = DACOS((-V24B(1)*IVEC(1) - V24B(2)*IVEC(2) - V24B(3)*IVEC(3))/V24BM)
-      HEXA_DELTA = (HEXA_THETA - HEXA_GAMMA)/TWO
+      CTX%HEXA_THETA = DACOS(( V13B(1)*IVEC(1) + V13B(2)*IVEC(2) + V13B(3)*IVEC(3))/V13BM)
+      CTX%HEXA_GAMMA = DACOS((-V24B(1)*IVEC(1) - V24B(2)*IVEC(2) - V24B(3)*IVEC(3))/V24BM)
+      CTX%HEXA_DELTA = (CTX%HEXA_THETA - CTX%HEXA_GAMMA)/TWO
 
-      CALL PLANE_COORD_TRANS_21 ( HEXA_DELTA, CT_QD, SUBR_NAME )
+      CALL PLANE_COORD_TRANS_21 ( CTX%HEXA_DELTA, CT_QD, SUBR_NAME )
       CALL MATMULT_FFF ( CT_QD, TE_12, 3, 3, 3, TE_SD )
 
 ! Select how the local x axis is to be
@@ -2126,7 +2127,7 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 
          DO I=1,3
             DO J=1,3
-               TE(I,J) = TE_SD(I,J)
+               CTX%TE(I,J) = TE_SD(I,J)
             ENDDO
          ENDDO
 
@@ -2134,7 +2135,7 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 
          DO I=1,3
             DO J=1,3
-               TE(I,J) = TE_12(I,J)
+               CTX%TE(I,J) = TE_12(I,J)
             ENDDO
          ENDDO
 
@@ -2142,7 +2143,7 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
 
 ! Now TE is final transformation from basic to elem coordinates. That is, UEL = TE*UEB
 
-      IF ((DEBUG(6) == 2) .AND. (WRT_BUG(0) == 1)) THEN
+      IF ((DEBUG(6) == 2) .AND. (CTX%WRT_BUG(0) == 1)) THEN
 
          WRITE(BUG,*) '  Coord transformation matrix that rotates a vector through angle HEXA_DELTA'
          WRITE(BUG,*) '  --------------------------------------------------------------------------'
@@ -2173,48 +2174,48 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
             WRITE(BUG,*) '  ----------------------------------------------'
          ENDIF
          DO I=1,3
-            WRITE(BUG,90003) (TE(I,J),J=1,3)
+            WRITE(BUG,90003) (CTX%TE(I,J),J=1,3)
          ENDDO
          WRITE(BUG,*)
-         CALL CHECK_TE_MATRIX ( TE, 'TE' )
+         CALL CHECK_TE_MATRIX ( CTX%TE, 'TE' )
       ENDIF
 
 ! **********************************************************************************************************************************
 ! Now set TE_IDENT to be 'Y' if TE is an identity matrix. TE will be an identity matrix if the diagonal terms are unity.
 
-      TE_IDENT = 'N'
+      CTX%TE_IDENT = 'N'
       DO I=1,3
-         IF (DABS(TE(I,I) - ONE) < EPS1) THEN
+         IF (DABS(CTX%TE(I,I) - ONE) < EPS1) THEN
             ID(I) = 1
          ELSE
             ID(I) = 0
          ENDIF
       ENDDO
       IF ((ID(1) == 1) .AND. (ID(2) == 1) .AND. (ID(3) == 1)) THEN
-         TE_IDENT = 'Y'
+         CTX%TE_IDENT = 'Y'
       ENDIF
 
 ! **********************************************************************************************************************************
 ! Calculate XEL coords of grids in local element coord system (relative to node 1).
 
-      XEL(1,1) = ZERO
-      XEL(1,2) = ZERO
-      XEL(1,3) = ZERO
+      CTX%XEL(1,1) = ZERO
+      CTX%XEL(1,2) = ZERO
+      CTX%XEL(1,3) = ZERO
 
-      DO I=2,ELGP
+      DO I=2,CTX%ELGP
          DO J=1,3
-            XEL(I,J) = ZERO
+            CTX%XEL(I,J) = ZERO
             DO K=1,3
-               XEL(I,J) = XEL(I,J) + (XEB(I,K) - XEB(1,K))*TE(J,K)
+               CTX%XEL(I,J) = CTX%XEL(I,J) + (CTX%XEB(I,K) - CTX%XEB(1,K))*CTX%TE(J,K)
             ENDDO
          ENDDO
       ENDDO
 
-      IF ((DEBUG(6) == 1) .AND. (WRT_BUG(0) == 1)) THEN
+      IF ((DEBUG(6) == 1) .AND. (CTX%WRT_BUG(0) == 1)) THEN
          WRITE(BUG,*) '  Grid coords in mean plane - using final coord system, TE:'
          WRITE(BUG,*) '  --------------------------------------------------------'
          DO I=1,4
-            WRITE(BUG,90003) (XEL(I,J),J=1,3)
+            WRITE(BUG,90003) (CTX%XEL(I,J),J=1,3)
          ENDDO
          WRITE(BUG,*)
       ENDIF
@@ -2243,7 +2244,7 @@ bcid: IF (BUSH_CID > 0) THEN                               ! Get transformation 
       END SUBROUTINE ELMGM3
 
 
-      SUBROUTINE CHECK_TE_MATRIX ( TE_IN, NAME_IN )
+      RECURSIVE SUBROUTINE CHECK_TE_MATRIX ( TE_IN, NAME_IN )
 
 ! Checks TE_IN(t)*TE_IN to see if the element transformation matrix times its transpose is an identity matrix
 

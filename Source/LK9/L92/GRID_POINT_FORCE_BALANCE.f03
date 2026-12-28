@@ -35,6 +35,7 @@
    CONTAINS
 
       SUBROUTINE GP_FORCE_BALANCE_PROC ( JVEC, IHEADER )
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
       ! Processes grid point force balance output requests for one subcase.
       ! The effects of all forces on grids are included so totals
@@ -49,8 +50,8 @@
       USE CONSTANTS_1, ONLY           :  ZERO, ONE_HUNDRED
       USE DOF_TABLES, ONLY            :  TDOF, TDOF_ROW_START
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
-      USE MODEL_STUF, ONLY            :  AGRID, EID, ELGP, ESORT1, ETYPE, GRID, GRID_ELEM_CONN_ARRAY, GRID_ID, &
-                                         GROUT, LABEL, PLY_NUM, PEG, PTE, SCNUM, STITLE, SUBLOD, TITLE, TYPE
+      USE MODEL_STUF, ONLY            :  ESORT1, ETYPE, GRID, GRID_ELEM_CONN_ARRAY, GRID_ID, GROUT, LABEL, SCNUM, STITLE, &
+                                         SUBLOD, TITLE
       USE COL_VECS, ONLY              :  FG_COL, PG_COL, QGm_COL, QGs_COL, QGr_COL, UG_COL
       USE CC_OUTPUT_DESCRIBERS, ONLY  :  GPFO_F06
       USE NONLINEAR_PARAMS, ONLY      :  LOAD_ISTEP
@@ -98,7 +99,6 @@
       INTEGER(LONG)                   :: ROW_NUM_START     ! DOF number where TDOF data begins for a grid
       INTEGER(LONG)                   :: TDOF_ROW          ! Row no. in array TDOF to find GDOF DOF number
 
-      REAL(DOUBLE)                    :: DUM_KE(MELDOF,MELDOF)
       REAL(DOUBLE)                    :: FG1(6)            ! The 6 vals from FG_COL (grid inertia forces) for 1 grid point
       REAL(DOUBLE)                    :: PG1(6)            ! The 6 vals from PG_COL (grid applied loads) for 1 grid point
       REAL(DOUBLE)                    :: MAX_ABS(6)        ! The 6 abs largest values of any force item in the 6 components
@@ -409,18 +409,18 @@ i_do1:   DO I=1,NGRID                                      ! (2) Set initial val
                DO J=1,NUM_CONN_ELEMS
                   AELEM = GRID_ELEM_CONN_ARRAY(I,2+J)
                   CALL GET_ARRAY_ROW_NUM ( 'ESORT1', SUBR_NAME, NELE, ESORT1, AELEM, IELE )
-                  CALL GET_ELGP ( IELE )
-                  CALL GET_ELEM_AGRID_BGRID ( IELE, 'N' )
-                  DO K=1,ELGP
-                     IF (AGRID(K) == GRID_NUM) THEN
-                        PLY_NUM = 0                        ! 'N' in call to EMG means do not write to BUG file
-                        CALL EMG ( IELE, OPT, 'N', SUBR_NAME, 'N' )
+                  CALL GET_ELGP ( SERIAL_ELEMENT, IELE )
+                  CALL GET_ELEM_AGRID_BGRID ( SERIAL_ELEMENT, IELE, 'N' )
+                  DO K=1,SERIAL_ELEMENT%ELGP
+                     IF (SERIAL_ELEMENT%AGRID(K) == GRID_NUM) THEN
+                        SERIAL_ELEMENT%PLY_NUM = 0                        ! 'N' in call to EMG means do not write to BUG file
+                        CALL EMG ( SERIAL_ELEMENT, IELE, OPT, 'N', SUBR_NAME, 'N' )
                         IF (ETYPE(IELE)(1:4) /= 'ELAS') THEN
-                           CALL ELEM_TRANSFORM_LBG ( 'PTE', dum_ke, PTE )
+                           CALL ELEM_TRANSFORM_LBG ( SERIAL_ELEMENT, 'PTE' )
                         ENDIF
                         DO L=1,6
                            BEG_ROW_NUM = 6*(K-1) + 1
-                           PTE1(L) = PTE(BEG_ROW_NUM + L - 1,JTSUB)
+                           PTE1(L) = SERIAL_ELEMENT%PTE(BEG_ROW_NUM + L - 1,JTSUB)
                         ENDDO
                         DO L=1,6
                            PTET(L) = PTET(L) + PTE1(L)
@@ -550,48 +550,48 @@ i_do1:   DO I=1,NGRID                                      ! (2) Set initial val
             DO J=1,NUM_CONN_ELEMS
                AELEM = GRID_ELEM_CONN_ARRAY(I,2+J)
                CALL GET_ARRAY_ROW_NUM ( 'ESORT1', SUBR_NAME, NELE, ESORT1, AELEM, IELE )
-               CALL GET_ELGP ( IELE )
-               CALL GET_ELEM_AGRID_BGRID ( IELE, 'N' )
-               DO K=1,ELGP
-                  IF (AGRID(K) == GRID_NUM) THEN
-                     PLY_NUM = 0                           ! 'N' in call to EMG means do not write to BUG file
-                     CALL EMG ( IELE, OPT, 'N', SUBR_NAME, 'N' )
+               CALL GET_ELGP ( SERIAL_ELEMENT, IELE )
+               CALL GET_ELEM_AGRID_BGRID ( SERIAL_ELEMENT, IELE, 'N' )
+               DO K=1,SERIAL_ELEMENT%ELGP
+                  IF (SERIAL_ELEMENT%AGRID(K) == GRID_NUM) THEN
+                     SERIAL_ELEMENT%PLY_NUM = 0                           ! 'N' in call to EMG means do not write to BUG file
+                     CALL EMG ( SERIAL_ELEMENT, IELE, OPT, 'N', SUBR_NAME, 'N' )
 
-                     CALL ELMDIS                           ! Get local displ, UEL, for this element
+                     CALL ELMDIS ( SERIAL_ELEMENT )                           ! Get local displ, UEL, for this element
                                                            ! Calc elem loads, PEL.
-                     CALL CALC_ELEM_NODE_FORCES            ! JTSUB will only be used if SUBLOD(INT_SC_NUM,2) > 0
+                     CALL CALC_ELEM_NODE_FORCES ( SERIAL_ELEMENT )            ! JTSUB will only be used if SUBLOD(INT_SC_NUM,2) > 0
                                                            ! Transform elem loads from local to global coords
                      CALL TRANSFORM_NODE_FORCES (COORD_SYS)! Now we have elem node forces in global coords for the elem that has
 !                                                            internal grid K (actual grid GRID_BUM) for this elem
                      DO L=1,6
                         BEG_ROW_NUM = 6*(K-1) + 1
-                        PEG1(L) = PEG(BEG_ROW_NUM + L - 1) ! PEG are elem forces at elem ends in global coords
+                        PEG1(L) = SERIAL_ELEMENT%PEG(BEG_ROW_NUM + L - 1) ! PEG are elem forces at elem ends in global coords
                         IF(PEG1(L) == ZERO) THEN;  PEG1(L) = -ZERO;  ENDIF  ! Avoids writing -0.0 for -PEG1(J) below
 
                         TOTALS(L) = TOTALS(L) - PEG1(L)
                      ENDDO
 
                      ! OP2: no row for a PLOTEL (it carries no force and MSC lists none). The F06 keeps its line
-                     IF(WRITE_OP2 .AND. (TYPE /= 'PLOTEL  ')) THEN
+                     IF(WRITE_OP2 .AND. (SERIAL_ELEMENT%TYPE /= 'PLOTEL  ')) THEN
                        GPFORCE_NID_EID(INODE_GPFORCE,1) = GRID_NUM
-                       GPFORCE_NID_EID(INODE_GPFORCE,2) = EID
+                       GPFORCE_NID_EID(INODE_GPFORCE,2) = SERIAL_ELEMENT%EID
                        GPFORCE_FXYZ_MXYZ(INODE_GPFORCE,1) = -PEG1(1)   ! the F06 prints -PEG1; MSC's OP2 has the same sign
                        GPFORCE_FXYZ_MXYZ(INODE_GPFORCE,2) = -PEG1(2)   ! the F06 prints -PEG1; MSC's OP2 has the same sign
                        GPFORCE_FXYZ_MXYZ(INODE_GPFORCE,3) = -PEG1(3)   ! the F06 prints -PEG1; MSC's OP2 has the same sign
                        GPFORCE_FXYZ_MXYZ(INODE_GPFORCE,4) = -PEG1(4)   ! the F06 prints -PEG1; MSC's OP2 has the same sign
                        GPFORCE_FXYZ_MXYZ(INODE_GPFORCE,5) = -PEG1(5)   ! the F06 prints -PEG1; MSC's OP2 has the same sign
                        GPFORCE_FXYZ_MXYZ(INODE_GPFORCE,6) = -PEG1(6)   ! the F06 prints -PEG1; MSC's OP2 has the same sign
-                       GPFORCE_ETYPE(INODE_GPFORCE) = TYPE
+                       GPFORCE_ETYPE(INODE_GPFORCE) = SERIAL_ELEMENT%TYPE
                        ! MSC and pyNastran name solids HEXA, PENTA, TETRA; MYSTRAN's TYPE carries the node count (HEXA8, PENTA15, ...)
-                       IF      (TYPE(1:4) == 'HEXA' ) THEN;  GPFORCE_ETYPE(INODE_GPFORCE) = 'HEXA    '
-                       ELSE IF (TYPE(1:5) == 'PENTA') THEN;  GPFORCE_ETYPE(INODE_GPFORCE) = 'PENTA   '
-                       ELSE IF (TYPE(1:5) == 'TETRA') THEN;  GPFORCE_ETYPE(INODE_GPFORCE) = 'TETRA   '
-                       ELSE IF (TYPE == 'ROD     ') THEN   ! A CONROD is kept as a ROD; MSC names it CONROD
-                          IF (IS_CONROD_EID(EID)) GPFORCE_ETYPE(INODE_GPFORCE) = 'CONROD  '
+                       IF      (SERIAL_ELEMENT%TYPE(1:4) == 'HEXA' ) THEN;  GPFORCE_ETYPE(INODE_GPFORCE) = 'HEXA    '
+                       ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'PENTA') THEN;  GPFORCE_ETYPE(INODE_GPFORCE) = 'PENTA   '
+                       ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'TETRA') THEN;  GPFORCE_ETYPE(INODE_GPFORCE) = 'TETRA   '
+                       ELSE IF (SERIAL_ELEMENT%TYPE == 'ROD     ') THEN   ! A CONROD is kept as a ROD; MSC names it CONROD
+                          IF (IS_CONROD_EID(SERIAL_ELEMENT%EID)) GPFORCE_ETYPE(INODE_GPFORCE) = 'CONROD  '
                        ENDIF
                      ENDIF
-                     IF (TYPE /= 'PLOTEL  ') INODE_GPFORCE = INODE_GPFORCE + 1
-                     IF (WRITE_F06) WRITE(F06,9209) TYPE, EID, (-PEG1(L),L=1,6)  ! element forces
+                     IF (SERIAL_ELEMENT%TYPE /= 'PLOTEL  ') INODE_GPFORCE = INODE_GPFORCE + 1
+                     IF (WRITE_F06) WRITE(F06,9209) SERIAL_ELEMENT%TYPE, SERIAL_ELEMENT%EID, (-PEG1(L),L=1,6)  ! element forces
                   ENDIF
                ENDDO
             ENDDO

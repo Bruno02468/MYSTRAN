@@ -35,6 +35,7 @@
    CONTAINS
 
    SUBROUTINE LINK4
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Calculates system eigenvalues, eigenvectors. There are 4 eigenvalue extraction methods in MYSTRAN, none of which seem suited to
 ! very large eigenvalue problems for one reason or another:
@@ -63,7 +64,7 @@
 
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DBL_LONG, SPARSE_INDEX, DOUBLE
-      USE IOUNT1, ONLY                :  WRT_BUG, WRT_ERR, ERR, ERRSTAT, F06, L1M, L3A, SC1
+      USE IOUNT1, ONLY            :  WRT_ERR, ERR, ERRSTAT, F06, L1M, L3A, SC1
       USE IOUNT1, ONLY                :  LINK1M,  LINK2I,  LINK3A, L1M_MSG, L3A_MSG
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, COMM, FATAL_ERR, LINKNO, MBUG, NDOFG, NDOFL, NSUB,                           &
                                          NTERM_KLL, NTERM_KLLD, NTERM_KLLDn,                                                       &
@@ -151,7 +152,7 @@
 
       ! Initialize WRT_BUG
       DO I=0,MBUG-1
-         WRT_BUG(I) = 0
+         SERIAL_ELEMENT%WRT_BUG(I) = 0
       ENDDO
 
       ! Get date and time, write to screen

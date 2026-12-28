@@ -34,7 +34,8 @@
 
    CONTAINS
 
-      SUBROUTINE SHP2DQ ( IGAUS, JGAUS, NUM_NODES, CALLING_SUBR, IORD_MSG, IORZZZ, SSI, SSJ, WRT_BUG_THIS_TIME, PSH, DPSHG )
+      RECURSIVE SUBROUTINE SHP2DQ ( CTX, IGAUS, JGAUS, NUM_NODES, CALLING_SUBR, IORD_MSG, IORZZZ, SSI, SSJ, WRT_BUG_THIS_TIME, PSH, DPSHG )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Generates shape functions for 2D elements.
 
@@ -55,18 +56,18 @@
 !              1 . . . . . 5 . . . . . 2
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  BUG, ERR, F06, WRT_BUG, WRT_ERR
+      USE IOUNT1, ONLY            :  BUG, ERR, F06, WRT_ERR
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, ELDT_BUG_SHPJ_BIT, MEFE, FATAL_ERR
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, ONE, TWO, FOUR
-      USE MODEL_STUF, ONLY            :  EID, EMG_IFE, ERR_SUB_NAM, NUM_EMG_FATAL_ERRS, TYPE
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
       USE FILE_LIFECYCLE, ONLY   :  OUTA_HERE
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'SHP2DQ'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'SHP2DQ'
       CHARACTER(LEN=*), INTENT(IN)    :: CALLING_SUBR      ! Subr that called this subr (used for debug output)
       CHARACTER(LEN=*), INTENT(IN)    :: IORD_MSG          ! Character name of the integration order (used for debug output)
       CHARACTER(17*BYTE)              :: NAME(5)           ! Used for output annotation
@@ -77,8 +78,8 @@
       INTEGER(LONG), INTENT(IN)       :: IORZZZ            ! Integration order (used for debug output)
       INTEGER(LONG), INTENT(IN)       :: NUM_NODES         ! Number of element nodes
       INTEGER(LONG)                   :: I,J               ! DO loop indices
-      INTEGER(LONG)                   :: NODES_4     = 4   ! Number of nodes for one type of element
-      INTEGER(LONG)                   :: NODES_8     = 8   ! Number of nodes for one type of element
+      INTEGER(LONG), PARAMETER :: NODES_4 = 4   ! Number of nodes for one type of element
+      INTEGER(LONG), PARAMETER :: NODES_8 = 8   ! Number of nodes for one type of element
 
 
       REAL(DOUBLE) , INTENT(IN)       :: SSI               ! Gauss point location component
@@ -167,16 +168,16 @@
 
       ELSE
 
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
-            WRITE(F06,1932) SUBR_NAME, NUM_NODES, TYPE, EID, NODES_4, NODES_8
-            WRITE(ERR,1932) SUBR_NAME, NUM_NODES, TYPE, EID, NODES_4, NODES_8
+            WRITE(F06,1932) SUBR_NAME, NUM_NODES, CTX%TYPE, CTX%EID, NODES_4, NODES_8
+            WRITE(ERR,1932) SUBR_NAME, NUM_NODES, CTX%TYPE, CTX%EID, NODES_4, NODES_8
          ELSE
-            IF (NUM_EMG_FATAL_ERRS <= MEFE) THEN
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1)   = 1932
-               EMG_IFE(NUM_EMG_FATAL_ERRS,2)   = NUM_NODES
+            IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1)   = 1932
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,2)   = NUM_NODES
             ENDIF
          ENDIF
          CALL OUTA_HERE ( 'Y' )                            ! Coding error, so quit
@@ -186,7 +187,7 @@
 ! **********************************************************************************************************************************
 ! ELDATA output:
 
-      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (WRT_BUG(7) > 0)) THEN
+      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (CTX%WRT_BUG(7) > 0)) THEN
 
          NAME(1) = 'Nodes  1 thru  4:'
          NAME(2) = 'Nodes  5 thru  8:'
@@ -194,7 +195,7 @@
          NAME(4) = 'Nodes 13 thru 16:'
          NAME(5) = 'Nodes 17 thru 20:'
 
-         WRITE(BUG,1101) ELDT_BUG_SHPJ_BIT, TYPE, EID, CALLING_SUBR
+         WRITE(BUG,1101) ELDT_BUG_SHPJ_BIT, CTX%TYPE, CTX%EID, CALLING_SUBR
 
          IF      (IORZZZ > 0) THEN
             WRITE(BUG,1102) IGAUS, JGAUS, IORD_MSG,  IORZZZ

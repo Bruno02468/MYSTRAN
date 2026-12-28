@@ -34,7 +34,8 @@
 
    CONTAINS
 
-      SUBROUTINE TREL1 ( OPT, WRITE_WARN )
+      RECURSIVE SUBROUTINE TREL1 ( CTX, OPT, WRITE_WARN )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT, ELEMENT_WARNING, ELEMENT_WARNING_COUNT
 
 ! Calculates, or calls subr's to calculate, triangular element matrices:
 
@@ -51,17 +52,15 @@
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, TENTH, ONE, TWO, THREE, TWELVE
       USE PARAMS, ONLY                :  SUPWARN
-      USE MODEL_STUF, ONLY            :  EID, ELDOF, EMG_IWE, EMG_RWE, INTL_MID, KE, MASS_PER_UNIT_AREA, ME,                       &
-                                         NUM_EMG_FATAL_ERRS, PCOMP_LAM, PCOMP_PROPS, SHELL_B, TYPE, XEB, XEL
-      USE MODEL_STUF, ONLY            :  BENSUM, SHRSUM, PHI_SQ, PSI_HAT, XTB, XTL
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
       USE FILE_LIFECYCLE, ONLY   :  OUTA_HERE
       USE FULL_MATRIX_ALGEBRA, ONLY   :  MATMULT_FFF, MATMULT_FFF_T
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'TREL1'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'TREL1'
       CHARACTER(1*BYTE), INTENT(IN)   :: OPT(6)            ! 'Y'/'N' flags for whether to calc certain elem matrices
       CHARACTER(LEN=*), INTENT(IN)    :: WRITE_WARN        ! If 'Y" write warning messages, otherwise do not
 
@@ -75,16 +74,16 @@
       REAL(DOUBLE)                    :: B2V(3,9)          ! The 3x9     virgin strain   recovery matrix for MIN3 for bending
       REAL(DOUBLE)                    :: B3V(3,9)          ! The 3x9     virgin strain   recovery matrix for MIN3 for transv shear
 
-      REAL(DOUBLE)                    :: BIG_BB(3,ELDOF,1) ! Strain-displ matrix for bending for all Gauss points and all DOF's
+      REAL(DOUBLE)                    :: BIG_BB(3,CTX%ELDOF,1) ! Strain-displ matrix for bending for all Gauss points and all DOF's
 
-      REAL(DOUBLE)                    :: BIG_BBI(3,ELDOF)  ! BIG_BB for 3rd subscript
+      REAL(DOUBLE)                    :: BIG_BBI(3,CTX%ELDOF)  ! BIG_BB for 3rd subscript
 
-      REAL(DOUBLE)                    :: BIG_BM(3,ELDOF,1) ! Strain-displ matrix for this elem for all Gauss points (for all DOF's)
+      REAL(DOUBLE)                    :: BIG_BM(3,CTX%ELDOF,1) ! Strain-displ matrix for this elem for all Gauss points (for all DOF's)
 
-      REAL(DOUBLE)                    :: BIG_BMI(3,ELDOF)  ! BIG_BM for 3rd subscript
+      REAL(DOUBLE)                    :: BIG_BMI(3,CTX%ELDOF)  ! BIG_BM for 3rd subscript
 
-      REAL(DOUBLE)                    :: DUM1(3,ELDOF)     ! Intermediate result in calc SHELL_B effect on KE
-      REAL(DOUBLE)                    :: DUM2(ELDOF,ELDOF) ! Intermediate result in calc SHELL_B effect on KE
+      REAL(DOUBLE)                    :: DUM1(3,CTX%ELDOF)     ! Intermediate result in calc SHELL_B effect on KE
+      REAL(DOUBLE)                    :: DUM2(CTX%ELDOF,CTX%ELDOF) ! Intermediate result in calc SHELL_B effect on KE
       REAL(DOUBLE)                    :: KV(9,9)           ! KB + PHISQ*KS (the 9x9 virgin stiffness matrix for MIN3)
       REAL(DOUBLE)                    :: M0                ! An intermediate variable used in calc elem mass, ME
       REAL(DOUBLE)                    :: PPV(9,NSUB)       ! The 9xNSUB  virgin thermal  load     matrix for MIN3
@@ -111,16 +110,16 @@
 ! **********************************************************************************************************************************
 ! Initialize
 
-      BENSUM  = ZERO
-      SHRSUM  = ZERO
-      PSI_HAT = ZERO
-      PHI_SQ  = ZERO
+      CTX%BENSUM  = ZERO
+      CTX%SHRSUM  = ZERO
+      CTX%PSI_HAT = ZERO
+      CTX%PHI_SQ  = ZERO
 
 ! Calculate element geometry parameters from data block XEL
 
-      X2E  = XEL(2,1)
-      X3E  = XEL(3,1)
-      Y3E  = XEL(3,2)
+      X2E  = CTX%XEL(2,1)
+      X3E  = CTX%XEL(3,1)
+      Y3E  = CTX%XEL(3,2)
       AREA = X2E*Y3E/TWO
 
 ! XTB, XTL may be needed when TPLT2 calls BBMIN3, BSMIN3. Since TPLT2 is also called from QPLT3, which is made up of 4 TPLT2's,
@@ -129,8 +128,8 @@
 
       DO K=1,3
          DO L=1,3
-            XTB(K,L) = XEB(K,L)
-            XTL(K,L) = XEL(K,L)
+            CTX%XTB(K,L) = CTX%XEB(K,L)
+            CTX%XTL(K,L) = CTX%XEL(K,L)
          ENDDO
       ENDDO
 
@@ -141,17 +140,17 @@
          AR = ONE/AR
       ENDIF
       IF (AR > TWO + TENTH) THEN
-         WARN_ERR = WARN_ERR + 1
+         CALL ELEMENT_WARNING ( CTX )
          IF ((WRT_ERR > 0) .AND. (WRITE_WARN == 'Y')) THEN
-            WRITE(ERR,1924) TYPE, EID, AR, TWO
+            WRITE(ERR,1924) CTX%TYPE, CTX%EID, AR, TWO
             IF (SUPWARN == 'N') THEN
-               WRITE(F06,1924) TYPE, EID, AR, TWO
+               WRITE(F06,1924) CTX%TYPE, CTX%EID, AR, TWO
             ENDIF
          ELSE
-            IF (WARN_ERR <= MEWE) THEN
-               EMG_IWE(WARN_ERR,1) = 1924
-               EMG_RWE(WARN_ERR,1) = AR
-               EMG_RWE(WARN_ERR,2) = TWO
+            IF (ELEMENT_WARNING_COUNT(CTX) <= MEWE) THEN
+               CTX%EMG_IWE(ELEMENT_WARNING_COUNT(CTX),1) = 1924
+               CTX%EMG_RWE(ELEMENT_WARNING_COUNT(CTX),1) = AR
+               CTX%EMG_RWE(ELEMENT_WARNING_COUNT(CTX),2) = TWO
             ENDIF
          ENDIF
       ENDIF
@@ -161,16 +160,16 @@
 ! The mass matrix was initialized in subr EMG
 
       IF (OPT(1) == 'Y') THEN
-         M0 = MASS_PER_UNIT_AREA*AREA/THREE
-         ME( 1 ,1) = M0
-         ME( 2 ,2) = M0
-         ME( 3 ,3) = M0
-         ME( 7 ,7) = M0
-         ME( 8 ,8) = M0
-         ME( 9 ,9) = M0
-         ME(13,13) = M0
-         ME(14,14) = M0
-         ME(15,15) = M0
+         M0 = CTX%MASS_PER_UNIT_AREA*AREA/THREE
+         CTX%ME( 1 ,1) = M0
+         CTX%ME( 2 ,2) = M0
+         CTX%ME( 3 ,3) = M0
+         CTX%ME( 7 ,7) = M0
+         CTX%ME( 8 ,8) = M0
+         CTX%ME( 9 ,9) = M0
+         CTX%ME(13,13) = M0
+         CTX%ME(14,14) = M0
+         CTX%ME(15,15) = M0
       ENDIF
 
 ! **********************************************************************************************************************************
@@ -179,21 +178,21 @@
 
       IF ((OPT(2) == 'Y') .OR. (OPT(3) == 'Y') .OR. (OPT(4) == 'Y') .OR. (OPT(5) == 'Y') .OR. (OPT(6) == 'Y')) THEN
 
-         IF (TYPE(1:5) == 'TRIA3') THEN
-            IF (INTL_MID(1) /= 0) THEN
-               CALL TMEM1 ( OPT, AREA, X2E, X3E, Y3E, 'Y', BIG_BM )
+         IF (CTX%TYPE(1:5) == 'TRIA3') THEN
+            IF (CTX%INTL_MID(1) /= 0) THEN
+               CALL TMEM1 ( CTX, OPT, AREA, X2E, X3E, Y3E, 'Y', BIG_BM )
             ENDIF
          ENDIF
 
-         IF (TYPE == 'TRIA3K  ') THEN
-            IF (INTL_MID(2) /= 0) THEN
-               CALL TPLT1 ( OPT, AREA, X2E, X3E, Y3E )
+         IF (CTX%TYPE == 'TRIA3K  ') THEN
+            IF (CTX%INTL_MID(2) /= 0) THEN
+               CALL TPLT1 ( CTX, OPT, AREA, X2E, X3E, Y3E )
             ENDIF
          ENDIF
 
-         IF (TYPE == 'TRIA3   ') THEN
-            IF (INTL_MID(2) /= 0) THEN
-               CALL TPLT2 (OPT, AREA, X2E, X3E, Y3E, 'Y', IERROR, KV, PTV, PPV, B2V, B3V, S2V, S3V, BIG_BB, MN4T_QD, TRIA_NUM, PSI)
+         IF (CTX%TYPE == 'TRIA3   ') THEN
+            IF (CTX%INTL_MID(2) /= 0) THEN
+               CALL TPLT2 (CTX, OPT, AREA, X2E, X3E, Y3E, 'Y', IERROR, KV, PTV, PPV, B2V, B3V, S2V, S3V, BIG_BB, MN4T_QD, TRIA_NUM, PSI)
             ENDIF
          ENDIF
 
@@ -205,36 +204,36 @@
 
       IF (OPT(4) == 'Y') THEN
 
-         IF (TYPE(1:5) == 'TRIA3') THEN
+         IF (CTX%TYPE(1:5) == 'TRIA3') THEN
 
-            IF ((PCOMP_PROPS == 'Y') .AND. (PCOMP_LAM == 'NON')) THEN
+            IF ((CTX%PCOMP_PROPS == 'Y') .AND. (CTX%PCOMP_LAM == 'NON')) THEN
 
-               if (type == 'TRIA3K  ') then
+               if (CTX%type == 'TRIA3K  ') then
                   WRITE(ERR,*) ' *ERROR: Code not written for SHELL_B effect on KE yet for TRIA3K elements'
                   WRITE(F06,*) ' *ERROR :Code not written for SHELL_B effect on KE yet for TRIA3K elements'
                   call outa_here ( 'Y' )
                endif
 
                DO K=1,3
-                  DO L=1,ELDOF
+                  DO L=1,CTX%ELDOF
                      BIG_BMI(K,L) = BIG_BM(K,L,1)
                      BIG_BMI(K,L) = BIG_BM(K,L,1)
                   ENDDO
                ENDDO
 
                DO K=1,3
-                  DO L=1,ELDOF
+                  DO L=1,CTX%ELDOF
                      BIG_BBI(K,L) = BIG_BB(K,L,1)
                      BIG_BBI(K,L) = BIG_BB(K,L,1)
                   ENDDO
                ENDDO
 
-               CALL MATMULT_FFF ( SHELL_B, BIG_BBI, 3, 3, ELDOF, DUM1 )
-               CALL MATMULT_FFF_T ( BIG_BMI, DUM1, 3, ELDOF, ELDOF, DUM2 )
+               CALL MATMULT_FFF ( CTX%SHELL_B, BIG_BBI, 3, 3, CTX%ELDOF, DUM1 )
+               CALL MATMULT_FFF_T ( BIG_BMI, DUM1, 3, CTX%ELDOF, CTX%ELDOF, DUM2 )
 
-               DO K=1,ELDOF
-                  DO L=1,ELDOF
-                     KE(K,L) = KE(K,L) + AREA*(DUM2(K,L) + DUM2(L,K))
+               DO K=1,CTX%ELDOF
+                  DO L=1,CTX%ELDOF
+                     CTX%KE(K,L) = CTX%KE(K,L) + AREA*(DUM2(K,L) + DUM2(L,K))
                   ENDDO
                ENDDO
 
@@ -256,7 +255,8 @@
       END SUBROUTINE TREL1
 
 
-      SUBROUTINE TMEM1 ( OPT, AREA, X2E, X3E, Y3E, WRT_BUG_THIS_TIME, BIG_BM )
+      RECURSIVE SUBROUTINE TMEM1 ( CTX, OPT, AREA, X2E, X3E, Y3E, WRT_BUG_THIS_TIME, BIG_BM )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Constant strain membrane triangle
 
@@ -269,14 +269,11 @@
 !  5) KED       = element differen stiff matrix calc   , if OPT(6) = 'Y' = 'Y'
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  ERR, BUG, WRT_BUG, F06
+      USE IOUNT1, ONLY            :  ERR, BUG, F06
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, ELDT_BUG_BCHK_BIT, ELDT_BUG_BMAT_BIT, NSUB, NTSUB, FATAL_ERR
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, ONE, THREE
       USE NONLINEAR_PARAMS, ONLY      :  LOAD_ISTEP
-      USE MODEL_STUF, ONLY            :  ALPVEC, BE1, EID, DT, EM, ELDOF, KE, PCOMP_LAM, PCOMP_PROPS, PRESS, PPE, PTE, SE1, STE1,  &
-                                         SHELL_AALP, SHELL_A, SHELL_PROP_ALP, TREF, TYPE, XEB, XEL, ELGP, FCONV, STRESS, KED,      &
-                                         NUM_EMG_FATAL_ERRS
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
       USE RESULT_COORDINATES, ONLY     :  ELMDIS
       USE ELEMENT_RECOVERY_SUPPORT, ONLY: ELEM_STRE_STRN_ARRAYS
@@ -287,8 +284,9 @@
 
       USE FILE_LIFECYCLE, ONLY   :  OUTA_HERE
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'TMEM1'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'TMEM1'
       CHARACTER(1*BYTE), INTENT(IN)   :: OPT(6)            ! 'Y'/'N' flags for whether to calc certain elem matrices
       CHARACTER( 1*BYTE), INTENT(IN)  :: WRT_BUG_THIS_TIME ! If 'Y' then write to BUG file if WRT_BUG array says to
 
@@ -301,23 +299,23 @@
       REAL(DOUBLE) , INTENT(IN)       :: X3E               ! x coord of elem node 3
       REAL(DOUBLE) , INTENT(IN)       :: Y3E               ! y coord of elem node 3
 
-      REAL(DOUBLE) , INTENT(OUT)      :: BIG_BM(3,ELDOF,1) ! Strain-displ matrix for this elem for all Gauss points (for all DOF's)
+      REAL(DOUBLE) , INTENT(OUT)      :: BIG_BM(3,CTX%ELDOF,1) ! Strain-displ matrix for this elem for all Gauss points (for all DOF's)
 
       REAL(DOUBLE)                    :: BW(3,14)          ! Output from subr BCHECK (matrix of 3 elem strains for 14 various elem
 !                                                            rigid body motions/constant strain distortions)
 
       REAL(DOUBLE)                    :: ALP(3)            ! Col of ALPVEC
-      REAL(DOUBLE)                    :: KS(ELGP,ELGP)     ! KED matrix for one DOF
-      REAL(DOUBLE)                    :: BM(3,ELDOF)       ! Strain-displ matrix for this elem
-      REAL(DOUBLE)                    :: AMB(3,ELDOF)      ! SHELL_A matrix times strain-displ matrix for this elem
-      REAL(DOUBLE)                    :: DPSHX(2,ELGP)     ! Derivatives of PSH wrt elem x, y coords.
-      REAL(DOUBLE)                    :: DUM(ELDOF,ELDOF)  ! Needed for calc 18 x 18 KE  using MATMULT, since KE is MELDOF x MELDOF
-      REAL(DOUBLE)                    :: DUM1(ELDOF,1)     ! Intermediate matrix used in determining PTE thermal loads
+      REAL(DOUBLE)                    :: KS(CTX%ELGP,CTX%ELGP)     ! KED matrix for one DOF
+      REAL(DOUBLE)                    :: BM(3,CTX%ELDOF)       ! Strain-displ matrix for this elem
+      REAL(DOUBLE)                    :: AMB(3,CTX%ELDOF)      ! SHELL_A matrix times strain-displ matrix for this elem
+      REAL(DOUBLE)                    :: DPSHX(2,CTX%ELGP)     ! Derivatives of PSH wrt elem x, y coords.
+      REAL(DOUBLE)                    :: DUM(CTX%ELDOF,CTX%ELDOF)  ! Needed for calc 18 x 18 KE  using MATMULT, since KE is MELDOF x MELDOF
+      REAL(DOUBLE)                    :: DUM1(CTX%ELDOF,1)     ! Intermediate matrix used in determining PTE thermal loads
       REAL(DOUBLE)                    :: DUM11(2,2)        ! Intermediate matrix used in solving for KED matrices
-      REAL(DOUBLE)                    :: DUM12(ELGP,2)     ! Intermediate matrix used in solving for KED matrices
-      REAL(DOUBLE)                    :: DUM13(ELGP,ELGP)  ! Intermediate matrix used in solving for KED matrices
+      REAL(DOUBLE)                    :: DUM12(CTX%ELGP,2)     ! Intermediate matrix used in solving for KED matrices
+      REAL(DOUBLE)                    :: DUM13(CTX%ELGP,CTX%ELGP)  ! Intermediate matrix used in solving for KED matrices
       REAL(DOUBLE)                    :: EALP(3)           ! Intermed var used in calc STEi therm stress coeffs
-      REAL(DOUBLE)                    :: EMB(3,ELDOF)      ! Mat'l matrix times strain-displ matrix for this elem
+      REAL(DOUBLE)                    :: EMB(3,CTX%ELDOF)      ! Mat'l matrix times strain-displ matrix for this elem
       REAL(DOUBLE)                    :: C01               ! Intermediate variable used in calc PTE, SEi, STEi, KE
       REAL(DOUBLE)                    :: C02               ! Intermediate variable used in calc PTE, SEi, STEi, KE
       REAL(DOUBLE)                    :: C03               ! Intermediate variable used in calc PTE, SEi, STEi, KE
@@ -335,7 +333,7 @@
 ! Determine element strain-displacement matrix.
 
       DO I=1,3
-         DO J=1,ELDOF
+         DO J=1,CTX%ELDOF
             BM(I,J) = ZERO
          ENDDO
       ENDDO
@@ -362,27 +360,27 @@
          ID(I) = I
       ENDDO
 
-      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (WRT_BUG(8) > 0)) THEN
+      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (CTX%WRT_BUG(8) > 0)) THEN
 
-         WRITE(BUG,1101) ELDT_BUG_BMAT_BIT, TYPE, EID
+         WRITE(BUG,1101) ELDT_BUG_BMAT_BIT, CTX%TYPE, CTX%EID
          WRITE(BUG,8901) SUBR_NAME
          DO I=1,3
-            WRITE(BUG,8902) I,(BM(I,J),J=1,ELDOF)
+            WRITE(BUG,8902) I,(BM(I,J),J=1,CTX%ELDOF)
             WRITE(BUG,*)
          ENDDO
          WRITE(BUG,*)
 
       ENDIF
 
-      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (WRT_BUG(9) > 0)) THEN
+      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (CTX%WRT_BUG(9) > 0)) THEN
         IF (DEBUG(202) > 0) THEN
-           WRITE(BUG,1101) ELDT_BUG_BCHK_BIT, TYPE, EID
+           WRITE(BUG,1101) ELDT_BUG_BCHK_BIT, CTX%TYPE, CTX%EID
            WRITE(BUG,9100)
            WRITE(BUG,9101)
            WRITE(BUG,9102)
            WRITE(BUG,9103)
            WRITE(BUG,9104)
-           CALL BCHECK_2D ( BM, 'M', ID, 3, 18, 3, XEL, XEB, BW )
+           CALL BCHECK_2D ( CTX, BM, 'M', ID, 3, 18, 3, CTX%XEL, CTX%XEB, BW )
         ENDIF
       ENDIF
 
@@ -390,12 +388,12 @@
 ! If element is a composite and if it is a nonsym layup we need to calc BIG_BB for later use
 
       DO I=1,3
-         DO J=1,ELDOF
+         DO J=1,CTX%ELDOF
             BIG_BM(I,J,1) = ZERO
          ENDDO
       ENDDO
 
-      IF ((PCOMP_PROPS == 'Y') .AND. (PCOMP_LAM == 'NON')) THEN
+      IF ((CTX%PCOMP_PROPS == 'Y') .AND. (CTX%PCOMP_LAM == 'NON')) THEN
 
          DO I=1,3
             DO J=1,18
@@ -410,13 +408,13 @@
 
       IF (OPT(2) == 'Y') THEN
 
-         CALL MATMULT_FFF_T ( BM, SHELL_AALP, 3, ELDOF, 1, DUM1 )
+         CALL MATMULT_FFF_T ( BM, CTX%SHELL_AALP, 3, CTX%ELDOF, 1, DUM1 )
 
          DO J=1,NTSUB
-            TBAR = (DT(1,J) + DT(2,J) + DT(3,J))/THREE
-            CT0 = AREA*(TBAR - TREF(1))
-            DO I=1,ELDOF
-               PTE(I,J) = CT0*DUM1(I,1)
+            TBAR = (CTX%DT(1,J) + CTX%DT(2,J) + CTX%DT(3,J))/THREE
+            CT0 = AREA*(TBAR - CTX%TREF(1))
+            DO I=1,CTX%ELDOF
+               CTX%PTE(I,J) = CT0*DUM1(I,1)
             ENDDO
          ENDDO
 
@@ -429,29 +427,29 @@
       IF (OPT(3) == 'Y' .OR. OPT(6) == "Y") THEN
 
          DO I=1,3
-            DO J=1,ELDOF
-               BE1(I,J,1) = BM(I,J)
+            DO J=1,CTX%ELDOF
+               CTX%BE1(I,J,1) = BM(I,J)
             ENDDO
          ENDDO
 
 ! SE1, STE1 generated in elem coords. Then, in LINK9 the stresses, calc'd in elem coords, will be transformed to ply coords
 
-         CALL MATMULT_FFF ( EM, BM, 3, 3, ELDOF, EMB )     ! Generate SE1 in element coords (at this point EM is elem coords)
+         CALL MATMULT_FFF ( CTX%EM, BM, 3, 3, CTX%ELDOF, EMB )     ! Generate SE1 in element coords (at this point EM is elem coords)
          DO I=1,3
-            DO J=1,ELDOF
-               SE1(I,J,1) = EMB(I,J)
+            DO J=1,CTX%ELDOF
+               CTX%SE1(I,J,1) = EMB(I,J)
             ENDDO
          ENDDO
 
-         ALP(1) = ALPVEC(1,1)
-         ALP(2) = ALPVEC(2,1)
-         ALP(3) = ALPVEC(4,1)
+         ALP(1) = CTX%ALPVEC(1,1)
+         ALP(2) = CTX%ALPVEC(2,1)
+         ALP(3) = CTX%ALPVEC(4,1)
 
-         CALL MATMULT_FFF ( EM, ALP, 3, 3, 1, EALP )
+         CALL MATMULT_FFF ( CTX%EM, ALP, 3, 3, 1, EALP )
          DO J=1,NTSUB
-            TBAR = (DT(1,J) + DT(2,J) + DT(3,J))/THREE
+            TBAR = (CTX%DT(1,J) + CTX%DT(2,J) + CTX%DT(3,J))/THREE
             DO I=1,3
-               STE1(I,J,1) = EALP(I)*(TBAR - TREF(1))
+               CTX%STE1(I,J,1) = EALP(I)*(TBAR - CTX%TREF(1))
             ENDDO
          ENDDO
 
@@ -462,11 +460,11 @@
 
       IF (OPT(4) == 'Y') THEN
 
-         CALL MATMULT_FFF ( SHELL_A, BM, 3, 3, ELDOF, AMB )
-         CALL MATMULT_FFF_T ( BM, AMB, 3, ELDOF, ELDOF, DUM )
-         DO I=1,ELDOF
-            DO J=1,ELDOF
-               KE(I,J) = KE(I,J) + AREA*DUM(I,J)
+         CALL MATMULT_FFF ( CTX%SHELL_A, BM, 3, 3, CTX%ELDOF, AMB )
+         CALL MATMULT_FFF_T ( BM, AMB, 3, CTX%ELDOF, CTX%ELDOF, DUM )
+         DO I=1,CTX%ELDOF
+            DO J=1,CTX%ELDOF
+               CTX%KE(I,J) = CTX%KE(I,J) + AREA*DUM(I,J)
             ENDDO
          ENDDO
 
@@ -479,12 +477,12 @@
       IF (OPT(5) == 'Y') THEN
 
          DO J=1,NSUB
-            PPE( 1,J) = AREA*PRESS(1,J)/THREE
-            PPE( 2,J) = AREA*PRESS(2,J)/THREE
-            PPE( 7,J) = AREA*PRESS(1,J)/THREE
-            PPE( 8,J) = AREA*PRESS(2,J)/THREE
-            PPE(13,J) = AREA*PRESS(1,J)/THREE
-            PPE(14,J) = AREA*PRESS(2,J)/THREE
+            CTX%PPE( 1,J) = AREA*CTX%PRESS(1,J)/THREE
+            CTX%PPE( 2,J) = AREA*CTX%PRESS(2,J)/THREE
+            CTX%PPE( 7,J) = AREA*CTX%PRESS(1,J)/THREE
+            CTX%PPE( 8,J) = AREA*CTX%PRESS(2,J)/THREE
+            CTX%PPE(13,J) = AREA*CTX%PRESS(1,J)/THREE
+            CTX%PPE(14,J) = AREA*CTX%PRESS(2,J)/THREE
          ENDDO
 
       ENDIF
@@ -494,9 +492,9 @@
 
       IF ((OPT(6) == 'Y') .AND. (LOAD_ISTEP > 1)) THEN
 
-        IF (PCOMP_PROPS == 'Y') THEN
+        IF (CTX%PCOMP_PROPS == 'Y') THEN
           FATAL_ERR          = FATAL_ERR + 1
-          NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+          CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
           WRITE(ERR,*) ' *ERROR: Code not written for CTRIA3 composite buckling or differential stiffness.'
           WRITE(F06,*) ' *ERROR: Code not written for CTRIA3 composite buckling or differential stiffness.'
           CALL OUTA_HERE ( 'Y' )
@@ -524,47 +522,47 @@
 ! [ σ] = ⌡   ⌡   DPSHX  [ Nxy Ny  ]  DPSHX  |J|  dξ dη
 !        -1  -1
 
-        CALL ELMDIS
+        CALL ELMDIS ( CTX )
 
-        DO I=1,ELGP
-          DO J=1,ELGP
+        DO I=1,CTX%ELGP
+          DO J=1,CTX%ELGP
             KS(I,J) = ZERO
           ENDDO
         ENDDO
 
-        CALL ELEM_STRE_STRN_ARRAYS (1)                     ! Stress at the Gauss point
+        CALL ELEM_STRE_STRN_ARRAYS (CTX, 1)                     ! Stress at the Gauss point
 
-        FORCEx  = FCONV(1)*STRESS(1)                       ! Engineering forces at the Gauss point
-        FORCEy  = FCONV(1)*STRESS(2)
-        FORCExy = FCONV(1)*STRESS(3)
+        FORCEx  = CTX%FCONV(1)*CTX%STRESS(1)                       ! Engineering forces at the Gauss point
+        FORCEy  = CTX%FCONV(1)*CTX%STRESS(2)
+        FORCExy = CTX%FCONV(1)*CTX%STRESS(3)
         DUM11(1,1) = FORCEx  ; DUM11(1,2) = FORCExy
         DUM11(2,1) = FORCExy ; DUM11(2,2) = FORCEy
 
-        DO I=1,ELGP                                        ! Shape function derivatives at the Gauss point.
+        DO I=1,CTX%ELGP                                        ! Shape function derivatives at the Gauss point.
           DPSHX(1,I) = BM(1,6*(I-1)+1)
           DPSHX(2,I) = BM(2,6*(I-1)+2)
         ENDDO
 
-        CALL MATMULT_FFF_T ( DPSHX, DUM11, 2, ELGP, 2, DUM12 )
-        CALL MATMULT_FFF ( DUM12, DPSHX, ELGP, 2, ELGP, DUM13 )
+        CALL MATMULT_FFF_T ( DPSHX, DUM11, 2, CTX%ELGP, 2, DUM12 )
+        CALL MATMULT_FFF ( DUM12, DPSHX, CTX%ELGP, 2, CTX%ELGP, DUM13 )
 
                                                            ! Accumulate integrand into the result
-        DO I=1,ELGP
-          DO J=1,ELGP
+        DO I=1,CTX%ELGP
+          DO J=1,CTX%ELGP
             KS(I,J) = KS(I,J) + DUM13(I,J) * AREA
           ENDDO
         ENDDO
                                                            ! Copy KS into KED for each translational DOF.
-        DO I=1,6*ELGP
-          DO J=1,6*ELGP
-            KED(I,J) = 0
+        DO I=1,6*CTX%ELGP
+          DO J=1,6*CTX%ELGP
+            CTX%KED(I,J) = 0
           ENDDO
         ENDDO
-        DO I=1,ELGP
-          DO J=1,ELGP
-            KED(6*(I-1) + 1,6*(J-1) + 1) = KS(I,J)
-            KED(6*(I-1) + 2,6*(J-1) + 2) = KS(I,J)
-            KED(6*(I-1) + 3,6*(J-1) + 3) = KS(I,J)
+        DO I=1,CTX%ELGP
+          DO J=1,CTX%ELGP
+            CTX%KED(6*(I-1) + 1,6*(J-1) + 1) = KS(I,J)
+            CTX%KED(6*(I-1) + 2,6*(J-1) + 2) = KS(I,J)
+            CTX%KED(6*(I-1) + 3,6*(J-1) + 3) = KS(I,J)
           ENDDO
         ENDDO
 
@@ -602,7 +600,8 @@
       END SUBROUTINE TMEM1
 
 
-      SUBROUTINE TPLT1 ( OPT, AREA, X2E, X3E, Y3E )
+      RECURSIVE SUBROUTINE TPLT1 ( CTX, OPT, AREA, X2E, X3E, Y3E )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! DKT triangular thin (Kirchoff) plate bending element. This element is based on the following work:
 
@@ -622,14 +621,14 @@
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, NSUB, NTSUB
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, ONE, TWO, THREE, FOUR, SIX, TWELVE
-      USE MODEL_STUF, ONLY            :  ALPVEC, BE2, DT, EB, KE, PRESS, PPE, PTE, SHELL_DALP, SHELL_D, SHELL_PROP_ALP, SE2, STE2
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
       USE FULL_MATRIX_ALGEBRA, ONLY   :  MATMULT_FFF
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'TPLT1'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'TPLT1'
       CHARACTER(1*BYTE), INTENT(IN)   :: OPT(6)            ! 'Y'/'N' flags for whether to calc certain elem matrices
 
       INTEGER(LONG)                   :: I,J,K             ! DO loop indices
@@ -686,9 +685,9 @@
 ! Generate element parameters
 
       AREAF = FOUR*TWELVE*AREA
-      E1 = SHELL_D(1,1)/AREAF
-      E2 = SHELL_D(1,2)/AREAF
-      E4 = SHELL_D(3,3)/AREAF
+      E1 = CTX%SHELL_D(1,1)/AREAF
+      E2 = CTX%SHELL_D(1,2)/AREAF
+      E4 = CTX%SHELL_D(3,3)/AREAF
 
       X12  = -X2E
       X31  =  X3E
@@ -714,12 +713,12 @@
       IF (OPT(2) == 'Y') THEN
 
          DO J=1,NTSUB
-            CT0 = SHELL_DALP(1)*DT(4,J)/TWO
-            PTE(4,J)  = CT0*X23
-            PTE(5,J)  = CT0*Y23
-            PTE(10,J) = CT0*X31
-            PTE(11,J) = CT0*Y31
-            PTE(16,J) = CT0*X12
+            CT0 = CTX%SHELL_DALP(1)*CTX%DT(4,J)/TWO
+            CTX%PTE(4,J)  = CT0*X23
+            CTX%PTE(5,J)  = CT0*Y23
+            CTX%PTE(10,J) = CT0*X31
+            CTX%PTE(11,J) = CT0*Y31
+            CTX%PTE(16,J) = CT0*X12
          ENDDO
       ENDIF
 
@@ -728,9 +727,9 @@
 
       IF (OPT(5) == 'Y') THEN
          DO J=1,NSUB
-            PPE( 3,J) = AREA*PRESS(3,J)/THREE
-            PPE( 9,J) = AREA*PRESS(3,J)/THREE
-            PPE(15,J) = AREA*PRESS(3,J)/THREE
+            CTX%PPE( 3,J) = AREA*CTX%PRESS(3,J)/THREE
+            CTX%PPE( 9,J) = AREA*CTX%PRESS(3,J)/THREE
+            CTX%PPE(15,J) = AREA*CTX%PRESS(3,J)/THREE
          ENDDO
       ENDIF
 
@@ -791,82 +790,82 @@
          C22 = ONE/(SIX*AREA)
          C33 = ONE/(SIX*AREA)
 
-         BE2(1, 3,1) = (C11*S(1,1) + C12*S(2,1))
-         BE2(1, 4,1) = (C11*S(1,2) + C12*S(2,2))
-         BE2(1, 5,1) = (C11*S(1,3) + C12*S(2,3))
-         BE2(1, 9,1) = (C11*S(1,4) + C12*S(2,4))
-         BE2(1,10,1) = (C11*S(1,5) + C12*S(2,5))
-         BE2(1,11,1) = (C11*S(1,6) + C12*S(2,6))
-         BE2(1,15,1) = (C11*S(1,7) + C12*S(2,7))
-         BE2(1,16,1) = (C11*S(1,8) + C12*S(2,8))
-         BE2(1,17,1) = (C11*S(1,9) + C12*S(2,9))
+         CTX%BE2(1, 3,1) = (C11*S(1,1) + C12*S(2,1))
+         CTX%BE2(1, 4,1) = (C11*S(1,2) + C12*S(2,2))
+         CTX%BE2(1, 5,1) = (C11*S(1,3) + C12*S(2,3))
+         CTX%BE2(1, 9,1) = (C11*S(1,4) + C12*S(2,4))
+         CTX%BE2(1,10,1) = (C11*S(1,5) + C12*S(2,5))
+         CTX%BE2(1,11,1) = (C11*S(1,6) + C12*S(2,6))
+         CTX%BE2(1,15,1) = (C11*S(1,7) + C12*S(2,7))
+         CTX%BE2(1,16,1) = (C11*S(1,8) + C12*S(2,8))
+         CTX%BE2(1,17,1) = (C11*S(1,9) + C12*S(2,9))
 
-         BE2(2, 3,1) = (C21*S(1,1) + C22*S(2,1))
-         BE2(2, 4,1) = (C21*S(1,2) + C22*S(2,2))
-         BE2(2, 5,1) = (C21*S(1,3) + C22*S(2,3))
-         BE2(2, 9,1) = (C21*S(1,4) + C22*S(2,4))
-         BE2(2,10,1) = (C21*S(1,5) + C22*S(2,5))
-         BE2(2,11,1) = (C21*S(1,6) + C22*S(2,6))
-         BE2(2,15,1) = (C21*S(1,7) + C22*S(2,7))
-         BE2(2,16,1) = (C21*S(1,8) + C22*S(2,8))
-         BE2(2,17,1) = (C21*S(1,9) + C22*S(2,9))
+         CTX%BE2(2, 3,1) = (C21*S(1,1) + C22*S(2,1))
+         CTX%BE2(2, 4,1) = (C21*S(1,2) + C22*S(2,2))
+         CTX%BE2(2, 5,1) = (C21*S(1,3) + C22*S(2,3))
+         CTX%BE2(2, 9,1) = (C21*S(1,4) + C22*S(2,4))
+         CTX%BE2(2,10,1) = (C21*S(1,5) + C22*S(2,5))
+         CTX%BE2(2,11,1) = (C21*S(1,6) + C22*S(2,6))
+         CTX%BE2(2,15,1) = (C21*S(1,7) + C22*S(2,7))
+         CTX%BE2(2,16,1) = (C21*S(1,8) + C22*S(2,8))
+         CTX%BE2(2,17,1) = (C21*S(1,9) + C22*S(2,9))
 
-         BE2(3, 3,1) = C33*S(3,1)
-         BE2(3, 4,1) = C33*S(3,2)
-         BE2(3, 5,1) = C33*S(3,3)
-         BE2(3, 9,1) = C33*S(3,4)
-         BE2(3,10,1) = C33*S(3,5)
-         BE2(3,11,1) = C33*S(3,6)
-         BE2(3,15,1) = C33*S(3,7)
-         BE2(3,16,1) = C33*S(3,8)
-         BE2(3,17,1) = C33*S(3,9)
+         CTX%BE2(3, 3,1) = C33*S(3,1)
+         CTX%BE2(3, 4,1) = C33*S(3,2)
+         CTX%BE2(3, 5,1) = C33*S(3,3)
+         CTX%BE2(3, 9,1) = C33*S(3,4)
+         CTX%BE2(3,10,1) = C33*S(3,5)
+         CTX%BE2(3,11,1) = C33*S(3,6)
+         CTX%BE2(3,15,1) = C33*S(3,7)
+         CTX%BE2(3,16,1) = C33*S(3,8)
+         CTX%BE2(3,17,1) = C33*S(3,9)
 
 ! SE2, STE2 generated in elem coords. Then, in LINK9 the stresses, calc'd in elem coords, will be transformed to ply coords
 
-         C11 = EB(1,1)/(SIX*AREA)
-         C12 = EB(1,2)/(SIX*AREA)
-         C21 = EB(2,1)/(SIX*AREA)
-         C22 = EB(2,2)/(SIX*AREA)
-         C33 = EB(3,3)/(SIX*AREA)
+         C11 = CTX%EB(1,1)/(SIX*AREA)
+         C12 = CTX%EB(1,2)/(SIX*AREA)
+         C21 = CTX%EB(2,1)/(SIX*AREA)
+         C22 = CTX%EB(2,2)/(SIX*AREA)
+         C33 = CTX%EB(3,3)/(SIX*AREA)
 
-         SE2(1, 3,1) = (C11*S(1,1) + C12*S(2,1))
-         SE2(1, 4,1) = (C11*S(1,2) + C12*S(2,2))
-         SE2(1, 5,1) = (C11*S(1,3) + C12*S(2,3))
-         SE2(1, 9,1) = (C11*S(1,4) + C12*S(2,4))
-         SE2(1,10,1) = (C11*S(1,5) + C12*S(2,5))
-         SE2(1,11,1) = (C11*S(1,6) + C12*S(2,6))
-         SE2(1,15,1) = (C11*S(1,7) + C12*S(2,7))
-         SE2(1,16,1) = (C11*S(1,8) + C12*S(2,8))
-         SE2(1,17,1) = (C11*S(1,9) + C12*S(2,9))
+         CTX%SE2(1, 3,1) = (C11*S(1,1) + C12*S(2,1))
+         CTX%SE2(1, 4,1) = (C11*S(1,2) + C12*S(2,2))
+         CTX%SE2(1, 5,1) = (C11*S(1,3) + C12*S(2,3))
+         CTX%SE2(1, 9,1) = (C11*S(1,4) + C12*S(2,4))
+         CTX%SE2(1,10,1) = (C11*S(1,5) + C12*S(2,5))
+         CTX%SE2(1,11,1) = (C11*S(1,6) + C12*S(2,6))
+         CTX%SE2(1,15,1) = (C11*S(1,7) + C12*S(2,7))
+         CTX%SE2(1,16,1) = (C11*S(1,8) + C12*S(2,8))
+         CTX%SE2(1,17,1) = (C11*S(1,9) + C12*S(2,9))
 
-         SE2(2, 3,1) = (C21*S(1,1) + C22*S(2,1))
-         SE2(2, 4,1) = (C21*S(1,2) + C22*S(2,2))
-         SE2(2, 5,1) = (C21*S(1,3) + C22*S(2,3))
-         SE2(2, 9,1) = (C21*S(1,4) + C22*S(2,4))
-         SE2(2,10,1) = (C21*S(1,5) + C22*S(2,5))
-         SE2(2,11,1) = (C21*S(1,6) + C22*S(2,6))
-         SE2(2,15,1) = (C21*S(1,7) + C22*S(2,7))
-         SE2(2,16,1) = (C21*S(1,8) + C22*S(2,8))
-         SE2(2,17,1) = (C21*S(1,9) + C22*S(2,9))
+         CTX%SE2(2, 3,1) = (C21*S(1,1) + C22*S(2,1))
+         CTX%SE2(2, 4,1) = (C21*S(1,2) + C22*S(2,2))
+         CTX%SE2(2, 5,1) = (C21*S(1,3) + C22*S(2,3))
+         CTX%SE2(2, 9,1) = (C21*S(1,4) + C22*S(2,4))
+         CTX%SE2(2,10,1) = (C21*S(1,5) + C22*S(2,5))
+         CTX%SE2(2,11,1) = (C21*S(1,6) + C22*S(2,6))
+         CTX%SE2(2,15,1) = (C21*S(1,7) + C22*S(2,7))
+         CTX%SE2(2,16,1) = (C21*S(1,8) + C22*S(2,8))
+         CTX%SE2(2,17,1) = (C21*S(1,9) + C22*S(2,9))
 
-         SE2(3, 3,1) = C33*S(3,1)
-         SE2(3, 4,1) = C33*S(3,2)
-         SE2(3, 5,1) = C33*S(3,3)
-         SE2(3, 9,1) = C33*S(3,4)
-         SE2(3,10,1) = C33*S(3,5)
-         SE2(3,11,1) = C33*S(3,6)
-         SE2(3,15,1) = C33*S(3,7)
-         SE2(3,16,1) = C33*S(3,8)
-         SE2(3,17,1) = C33*S(3,9)
+         CTX%SE2(3, 3,1) = C33*S(3,1)
+         CTX%SE2(3, 4,1) = C33*S(3,2)
+         CTX%SE2(3, 5,1) = C33*S(3,3)
+         CTX%SE2(3, 9,1) = C33*S(3,4)
+         CTX%SE2(3,10,1) = C33*S(3,5)
+         CTX%SE2(3,11,1) = C33*S(3,6)
+         CTX%SE2(3,15,1) = C33*S(3,7)
+         CTX%SE2(3,16,1) = C33*S(3,8)
+         CTX%SE2(3,17,1) = C33*S(3,9)
 
-         ALP(1) = ALPVEC(1,1)
-         ALP(2) = ALPVEC(2,1)
-         ALP(3) = ALPVEC(3,1)
+         ALP(1) = CTX%ALPVEC(1,1)
+         ALP(2) = CTX%ALPVEC(2,1)
+         ALP(3) = CTX%ALPVEC(3,1)
 
-         CALL MATMULT_FFF ( EB, ALP, 3, 3, 1, EALP )
+         CALL MATMULT_FFF ( CTX%EB, ALP, 3, 3, 1, EALP )
          DO J=1,NTSUB
             DO I=1,3
-               STE2(I,J,1) = EALP(I)*DT(4,J)
+               CTX%STE2(I,J,1) = EALP(I)*CTX%DT(4,J)
             ENDDO
          ENDDO
       ENDIF
@@ -1016,9 +1015,9 @@
 
                   DO K=1,3
                      K1 = K + I2
-                     KE(K1,J1+1) = KE(K1,J1+1) + E1*(D1(K,1)+D4(K,1)) + E2*(D2(K,1)+D2(1,K)) + E4*D5(K,1)
-                     KE(K1,J1+2) = KE(K1,J1+2) + E1*(D1(K,2)+D4(K,2)) + E2*(D2(K,2)+D2(2,K)) + E4*D5(K,2)
-                     KE(K1,J1+3) = KE(K1,J1+3) + E1*(D1(K,3)+D4(K,3)) + E2*(D2(K,3)+D2(3,K)) + E4*D5(K,3)
+                     CTX%KE(K1,J1+1) = CTX%KE(K1,J1+1) + E1*(D1(K,1)+D4(K,1)) + E2*(D2(K,1)+D2(1,K)) + E4*D5(K,1)
+                     CTX%KE(K1,J1+2) = CTX%KE(K1,J1+2) + E1*(D1(K,2)+D4(K,2)) + E2*(D2(K,2)+D2(2,K)) + E4*D5(K,2)
+                     CTX%KE(K1,J1+3) = CTX%KE(K1,J1+3) + E1*(D1(K,3)+D4(K,3)) + E2*(D2(K,3)+D2(3,K)) + E4*D5(K,3)
                   ENDDO
 
                ELSE
@@ -1026,9 +1025,9 @@
                   CALL ATRA ( ALPHA(1,1,1,I), ALPHA(1,1,2,J), S(1,I1), S(1,I1+1), S(1,I1+2), D3 )
                   DO K=1,3
                      K1 = K + I2
-                     KE(K1,J1+1) = KE(K1,J1+1) + E1*(D1(K,1)+D4(K,1)) + E2*(D2(K,1)+D3(K,1)) + E4*D5(K,1)
-                     KE(K1,J1+2) = KE(K1,J1+2) + E1*(D1(K,2)+D4(K,2)) + E2*(D2(K,2)+D3(K,2)) + E4*D5(K,2)
-                     KE(K1,J1+3) = KE(K1,J1+3) + E1*(D1(K,3)+D4(K,3)) + E2*(D2(K,3)+D3(K,3)) + E4*D5(K,3)
+                     CTX%KE(K1,J1+1) = CTX%KE(K1,J1+1) + E1*(D1(K,1)+D4(K,1)) + E2*(D2(K,1)+D3(K,1)) + E4*D5(K,1)
+                     CTX%KE(K1,J1+2) = CTX%KE(K1,J1+2) + E1*(D1(K,2)+D4(K,2)) + E2*(D2(K,2)+D3(K,2)) + E4*D5(K,2)
+                     CTX%KE(K1,J1+3) = CTX%KE(K1,J1+3) + E1*(D1(K,3)+D4(K,3)) + E2*(D2(K,3)+D3(K,3)) + E4*D5(K,3)
                   ENDDO
 
                ENDIF
@@ -1039,7 +1038,7 @@
 
          DO I=2,18                                         ! Calculate sub-diagonal portion by enforcing symmetry
             DO J=1,I-1
-               KE(I,J) = KE(J,I)
+               CTX%KE(I,J) = CTX%KE(J,I)
             ENDDO
          ENDDO
 
@@ -1057,7 +1056,7 @@
 
 ! ######################################################################
 
-      SUBROUTINE ATRA ( A1, A2, SL1, SL2, SL3, D )
+      RECURSIVE SUBROUTINE ATRA ( A1, A2, SL1, SL2, SL3, D )
 
 ! Subroutine to calculate the triple matrix product, below, needed for the DKT elem stiff matrix:
 
@@ -1072,7 +1071,7 @@
 
       IMPLICIT NONE
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'ATRA'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'ATRA'
 
 
 
@@ -1134,7 +1133,8 @@
       END SUBROUTINE TPLT1
 
 
-      SUBROUTINE TPLT2(OPT, AREA, X2E, X3E, Y3E, CALC_EMATS, IERROR, KV, PTV, PPV, B2V, B3V, S2V, S3V, BIG_BB, MN4T_QD,TRIA_NUM,PSI)
+      RECURSIVE SUBROUTINE TPLT2( CTX,OPT, AREA, X2E, X3E, Y3E, CALC_EMATS, IERROR, KV, PTV, PPV, B2V, B3V, S2V, S3V, BIG_BB, MN4T_QD,TRIA_NUM,PSI)
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! MIN3 triangular thick (Mindlin) plate bending element. This element is based on the following work:
 
@@ -1154,9 +1154,6 @@
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, MEMATC, NSUB, NTSUB
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, ONE, TWO, THREE, FOUR, SIX, EIGHT, TWELVE, CONV_RAD_DEG
-      USE MODEL_STUF, ONLY            :  ALPVEC, BE2, BE3, BENSUM, DT, EB, EBM, EID, ET, ELDOF, FCONV, KE,                         &
-                                         MTRL_TYPE, PCOMP_LAM, PCOMP_PROPS, PHI_SQ, PPE, PRESS, PTE, SE2, SE3, SHELL_B, SHELL_DALP,&
-                                         SHELL_D, SHELL_T, SHRSUM, STE2, TYPE
       USE PARAMS, ONLY                :  EPSIL, CBMIN3, CBMIN4T
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
 
@@ -1168,8 +1165,9 @@
       USE SHELL_ROTATION_SUPPORT, ONLY:  CALC_PHI_SQ
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'TPLT2'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'TPLT2'
       CHARACTER(1*BYTE), INTENT(IN)   :: CALC_EMATS        ! 'Y'/'N' flags for whether to calc certain elem matrices
       CHARACTER(1*BYTE), INTENT(IN)   :: OPT(6)            ! 'Y'/'N' flags for whether to calc certain elem matrices
       CHARACTER(LEN=*) , INTENT(IN)   :: MN4T_QD           ! Arg used to say whether the triangular elem is part of a QUAD4
@@ -1302,42 +1300,42 @@
 ! Set initial values before coord transform (NOTE: Only needed for DEBUG(53)
 
       DO I=1,3
-         SHELL_DALP0_TRIA(I) = SHELL_DALP(I)
+         SHELL_DALP0_TRIA(I) = CTX%SHELL_DALP(I)
          DO J=1,3
-            EB0(I,J)           = EB(I,J)
-            SHELL_D0_TRIA(I,J) = SHELL_D(I,J)
-            EBM0(I,J)          = EBM(I,J)
-            SHELL_B0_TRIA(I,J) = SHELL_B(I,J)
+            EB0(I,J)           = CTX%EB(I,J)
+            SHELL_D0_TRIA(I,J) = CTX%SHELL_D(I,J)
+            EBM0(I,J)          = CTX%EBM(I,J)
+            SHELL_B0_TRIA(I,J) = CTX%SHELL_B(I,J)
          ENDDO
       ENDDO
 
       DO I=1,2
          DO J=1,2
-            ET0(I,J)           = ET(I,J)
-            SHELL_T0_TRIA(I,J) = SHELL_T(I,J)
+            ET0(I,J)           = CTX%ET(I,J)
+            SHELL_T0_TRIA(I,J) = CTX%SHELL_T(I,J)
          ENDDO
       ENDDO
 
       DO I=1,3
-         SHELL_DALP_TRIA(I) = SHELL_DALP(I)
+         SHELL_DALP_TRIA(I) = CTX%SHELL_DALP(I)
          DO J=1,3
-            EB_TRIA(I,J)      = EB(I,J)
-            SHELL_D_TRIA(I,J) = SHELL_D(I,J)
-            EBM_TRIA(I,J)     = EBM(I,J)
-            SHELL_B_TRIA(I,J) = SHELL_B(I,J)
+            EB_TRIA(I,J)      = CTX%EB(I,J)
+            SHELL_D_TRIA(I,J) = CTX%SHELL_D(I,J)
+            EBM_TRIA(I,J)     = CTX%EBM(I,J)
+            SHELL_B_TRIA(I,J) = CTX%SHELL_B(I,J)
          ENDDO
       ENDDO
 
       DO I=1,2
          DO J=1,2
-            ET_TRIA(I,J)      = ET(I,J)
-            SHELL_T_TRIA(I,J) = SHELL_T(I,J)
+            ET_TRIA(I,J)      = CTX%ET(I,J)
+            SHELL_T_TRIA(I,J) = CTX%SHELL_T(I,J)
          ENDDO
       ENDDO
 
       DO I=1,6
          DO J=1,MEMATC
-            ALPVEC_TRIA(I,J) = ALPVEC(I,J)
+            ALPVEC_TRIA(I,J) = CTX%ALPVEC(I,J)
          ENDDO
       ENDDO
 
@@ -1345,7 +1343,7 @@
       IF ((MN4T_QD == 'Y') .AND. (TRIA_NUM >= 1) .AND. (TRIA_NUM <= 4)) THEN
                                                            ! If either bending or transverse shear props are ortho we need TF matrix
          CBMIN4T = CBMIN3
-         IF ((MTRL_TYPE(2) == 8) .OR. (MTRL_TYPE(3) == 8)) THEN
+         IF ((CTX%MTRL_TYPE(2) == 8) .OR. (CTX%MTRL_TYPE(3) == 8)) THEN
 
             CALL PLANE_COORD_TRANS_21 ( PSI, TME, SUBR_NAME )
             CALL MATL_TRANSFORM_MATRIX ( TME, TF )
@@ -1359,32 +1357,32 @@
             TF_TS(2,1) = TF(6,5)     ;     TF_TS(2,2) = TF(6,6)
 
 !           ------------------------------------------------------------------------------------------------------------------------
-            IF ((MTRL_TYPE(2) == 2) .OR. (MTRL_TYPE(2) == 8)) THEN   ! Transform bending material matrix
+            IF ((CTX%MTRL_TYPE(2) == 2) .OR. (CTX%MTRL_TYPE(2) == 8)) THEN   ! Transform bending material matrix
                CALL MATMULT_FFF   ( EB_TRIA , TF_MB  , 3, 3, 3, DUM33)
                CALL MATMULT_FFF_T ( TF_MB   , DUM33  , 3, 3, 3, EB_TRIA)
             ENDIF
 
-            IF ((MTRL_TYPE(2) == 2) .OR. (MTRL_TYPE(2) == 8)) THEN   ! Transform SHELL_D matrix
+            IF ((CTX%MTRL_TYPE(2) == 2) .OR. (CTX%MTRL_TYPE(2) == 8)) THEN   ! Transform SHELL_D matrix
                CALL MATMULT_FFF   ( SHELL_D_TRIA , TF_MB  , 3, 3, 3, DUM33)
                CALL MATMULT_FFF_T ( TF_MB        , DUM33  , 3, 3, 3, SHELL_D_TRIA)
             ENDIF
 !           ------------------------------------------------------------------------------------------------------------------------
-            IF ((MTRL_TYPE(3) == 2) .OR. (MTRL_TYPE(3) == 8)) THEN   ! Transform transverse shear material matrix
+            IF ((CTX%MTRL_TYPE(3) == 2) .OR. (CTX%MTRL_TYPE(3) == 8)) THEN   ! Transform transverse shear material matrix
                CALL MATMULT_FFF   ( ET_TRIA , TF_TS  , 2, 2, 2, DUM22)
                CALL MATMULT_FFF_T ( TF_TS   , DUM22  , 2, 2, 2, ET_TRIA)
             ENDIF
 
-            IF ((MTRL_TYPE(3) == 2) .OR. (MTRL_TYPE(3) == 8)) THEN   ! Transform SHELL_T matrix
+            IF ((CTX%MTRL_TYPE(3) == 2) .OR. (CTX%MTRL_TYPE(3) == 8)) THEN   ! Transform SHELL_T matrix
                CALL MATMULT_FFF   ( SHELL_T_TRIA , TF_TS  , 2, 2, 2, DUM22)
                CALL MATMULT_FFF_T ( TF_TS        , DUM22  , 2, 2, 2, SHELL_T_TRIA)
             ENDIF
 !           ------------------------------------------------------------------------------------------------------------------------
-            IF ((MTRL_TYPE(4) == 2) .OR. (MTRL_TYPE(4) == 8)) THEN   ! Transform coupled bending/membrane material matrix
+            IF ((CTX%MTRL_TYPE(4) == 2) .OR. (CTX%MTRL_TYPE(4) == 8)) THEN   ! Transform coupled bending/membrane material matrix
                CALL MATMULT_FFF   ( EBM_TRIA, TF_MB  , 3, 3, 3, DUM33)
                CALL MATMULT_FFF_T ( TF_MB   , DUM33  , 3, 3, 3, EBM_TRIA)
             ENDIF
 
-            IF ((MTRL_TYPE(4) == 2) .OR. (MTRL_TYPE(4) == 8)) THEN   ! Transform SHELL_B matrix
+            IF ((CTX%MTRL_TYPE(4) == 2) .OR. (CTX%MTRL_TYPE(4) == 8)) THEN   ! Transform SHELL_B matrix
                CALL MATMULT_FFF   ( SHELL_B_TRIA , TF_MB  , 3, 3, 3, DUM33)
                CALL MATMULT_FFF_T ( TF_MB        , DUM33  , 3, 3, 3, SHELL_B_TRIA)
             ENDIF
@@ -1423,19 +1421,19 @@
       A42 = A4*AREA
 ! BB is used in several places below:
 
-      CALL BBMIN3 ( A, B, AREA, '(bending strains)', 'Y', BB )
+      CALL BBMIN3 ( CTX, A, B, AREA, '(bending strains)', 'Y', BB )
 
 ! **********************************************************************************************************************************
 ! Determine element thermal loads. Code is only valid for materials with ALPHA-12 = 0.
 
       IF (OPT(2) == 'Y') THEN
 
-         CALL MATMULT_FFF_T ( BB, SHELL_DALP, 3, 9, 1, DUM0 )
+         CALL MATMULT_FFF_T ( BB, CTX%SHELL_DALP, 3, 9, 1, DUM0 )
          DO J=1,NTSUB
             DO I=1,9
-               PTV(I,J) = AREA*DUM0(I)*DT(4,J)
+               PTV(I,J) = AREA*DUM0(I)*CTX%DT(4,J)
                IF (CALC_EMATS == 'Y') THEN
-                  PTE(ID(I),J) = PTV(I,J)
+                  CTX%PTE(ID(I),J) = PTV(I,J)
                ENDIF
             ENDDO
          ENDDO
@@ -1483,9 +1481,9 @@
             ENDDO
          ENDDO
 
-         BENSUM = ZERO
+         CTX%BENSUM = ZERO
          DO I=4,9
-            BENSUM = BENSUM + KB(I,I)
+            CTX%BENSUM = CTX%BENSUM + KB(I,I)
          ENDDO
 ! Shear stress terms (KS)
 
@@ -1641,16 +1639,16 @@
             ENDDO
          ENDDO
 
-         SHRSUM = ZERO
+         CTX%SHRSUM = ZERO
          DO I=4,9
-            SHRSUM = SHRSUM + KS(I,I)
+            CTX%SHRSUM = CTX%SHRSUM + KS(I,I)
          ENDDO
   ! Now calculate the finite elem shear factor, PHI_SQ
 
-         IF (SHRSUM > EPS1) THEN
-            CALL CALC_PHI_SQ ( IERROR )
+         IF (CTX%SHRSUM > EPS1) THEN
+            CALL CALC_PHI_SQ ( CTX, IERROR )
          ELSE
-            PHI_SQ = ZERO
+            CTX%PHI_SQ = ZERO
          ENDIF
 ! Return if IERROR > 0
 
@@ -1658,17 +1656,17 @@
 
          DO I=1,9
             DO J=1,9
-               KV(I,J) = KB(I,J) + PHI_SQ*KS(I,J)
+               KV(I,J) = KB(I,J) + CTX%PHI_SQ*KS(I,J)
                IF (CALC_EMATS == 'Y') THEN
-                  KE(ID(I),ID(J)) = KE(ID(I),ID(J)) + KV(I,J)
+                  CTX%KE(ID(I),ID(J)) = CTX%KE(ID(I),ID(J)) + KV(I,J)
                ENDIF
             ENDDO
          ENDDO
          IF (DEBUG(54) == 1) THEN
             IF (MN4T_QD == 'Y') THEN
-               WRITE(F06,'(A,I2,A,A,I8)') ' KV, in TPLT2 for MIN4T QUAD4: tria ', TRIA_NUM, ' of 4 for ',TRIM(TYPE), EID
+               WRITE(F06,'(A,I2,A,A,I8)') ' KV, in TPLT2 for MIN4T QUAD4: tria ', TRIA_NUM, ' of 4 for ',TRIM(CTX%TYPE), CTX%EID
             ELSE
-               WRITE(F06,'(A,I8)') ' KV in TPLT2 for TRIA3 ', EID
+               WRITE(F06,'(A,I8)') ' KV in TPLT2 for TRIA3 ', CTX%EID
             ENDIF
             WRITE(F06,*) '    Column  3      Column  4      Column  5      Column  9      Column 10      Column 11      Column 15',&
                        '      Column 16      Column 17'
@@ -1680,9 +1678,9 @@
 
 ! Set lower triangular partition equal to upper partition
          IF (CALC_EMATS == 'Y') THEN
-            DO I=2,ELDOF
+            DO I=2,CTX%ELDOF
                DO J=1,I-1
-                  KE(I,J) = KE(J,I)
+                  CTX%KE(I,J) = CTX%KE(J,I)
                ENDDO
             ENDDO
          ENDIF
@@ -1695,12 +1693,12 @@
 
 ! BS (transverse shear strain-displ matrices) is used in several places below:
 
-      CALL BBMIN3 ( A, B, AREA, '(bending strains)', 'N', BB )
+      CALL BBMIN3 ( CTX, A, B, AREA, '(bending strains)', 'N', BB )
 
       XI(1) = ONE/THREE
       XI(2) = ONE/THREE
       XI(3) = ONE/THREE
-      CALL BSMIN3 ( XI, A, B, AREA, '(transverse shear strains)', 'Y', BS )
+      CALL BSMIN3 ( CTX, XI, A, B, AREA, '(transverse shear strains)', 'Y', BS )
 
 ! Calc BEi matrices regardless of OPT
 
@@ -1714,14 +1712,14 @@
       DO I=1,3
          DO J=1,9
             B2V(I,J)       = BB(I,J)
-            BE2(I,ID(J),1) = BB(I,J)
+            CTX%BE2(I,ID(J),1) = BB(I,J)
          ENDDO
       ENDDO
 
       DO I=1,2
          DO J=1,9
             B3V(I,J)       = BS(I,J)
-            BE3(I,ID(J),1) = BS(I,J)
+            CTX%BE3(I,ID(J),1) = BS(I,J)
          ENDDO
       ENDDO
 
@@ -1740,7 +1738,7 @@
          DO I=1,3
             DO J=1,9
                S2V(I,J)       = DUM5(I,J)
-               SE2(I,ID(J),1) = DUM5(I,J)
+               CTX%SE2(I,ID(J),1) = DUM5(I,J)
             ENDDO
          ENDDO
 
@@ -1752,15 +1750,15 @@
 
          DO J=1,NTSUB                                      ! Thermal stress terms
             DO I=1,3
-               STE2(I,J,1) = EALP_TRIA(I)*DT(4,J)
+               CTX%STE2(I,J,1) = EALP_TRIA(I)*CTX%DT(4,J)
             ENDDO
          ENDDO
 
          CALL MATMULT_FFF ( ET_TRIA, BS, 2, 2, 9, DUM6 )
          DO I=1,2
             DO J=1,9
-               S3V(I,J)       = PHI_SQ*DUM6(I,J)
-               SE3(I,ID(J),1) = PHI_SQ*DUM6(I,J)
+               S3V(I,J)       = CTX%PHI_SQ*DUM6(I,J)
+               CTX%SE3(I,ID(J),1) = CTX%PHI_SQ*DUM6(I,J)
             ENDDO
          ENDDO
 
@@ -1775,7 +1773,7 @@
          ENDDO
       ENDDO
 
-      IF ((PCOMP_PROPS == 'Y') .AND. (PCOMP_LAM == 'NON')) THEN
+      IF ((CTX%PCOMP_PROPS == 'Y') .AND. (CTX%PCOMP_LAM == 'NON')) THEN
 
          DO I=1,3
             DO J=1,9
@@ -1805,9 +1803,9 @@
 
             DO J=1,NSUB
                DO I=1,9
-                  PPV(I,J)     = PRESS(3,J)*DUM0(I)
+                  PPV(I,J)     = CTX%PRESS(3,J)*DUM0(I)
                   IF (CALC_EMATS == 'Y') THEN
-                     PPE(ID(I),J) = PPV(I,J)
+                     CTX%PPE(ID(I),J) = PPV(I,J)
                   ENDIF
                ENDDO
             ENDDO
@@ -1815,13 +1813,13 @@
          ELSE                                              ! Generate PPE as static equilavent loads
 
             DO J=1,NSUB
-               PPV( 1,J) = AREA*PRESS(3,J)/THREE
-               PPV( 2,J) = AREA*PRESS(3,J)/THREE
-               PPV( 3,J) = AREA*PRESS(3,J)/THREE
+               PPV( 1,J) = AREA*CTX%PRESS(3,J)/THREE
+               PPV( 2,J) = AREA*CTX%PRESS(3,J)/THREE
+               PPV( 3,J) = AREA*CTX%PRESS(3,J)/THREE
                IF (CALC_EMATS == 'Y') THEN
-                  PPE( 3,J) = AREA*PRESS(3,J)/THREE
-                  PPE( 9,J) = AREA*PRESS(3,J)/THREE
-                  PPE(15,J) = AREA*PRESS(3,J)/THREE
+                  CTX%PPE( 3,J) = AREA*CTX%PRESS(3,J)/THREE
+                  CTX%PPE( 9,J) = AREA*CTX%PRESS(3,J)/THREE
+                  CTX%PPE(15,J) = AREA*CTX%PRESS(3,J)/THREE
                ENDIF
             ENDDO
 
@@ -1839,10 +1837,9 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE DEBUG_ROT_AXES_2
+      RECURSIVE SUBROUTINE DEBUG_ROT_AXES_2
 
       USE IOUNT1, ONLY                :  F06
-      USE MODEL_STUF, ONLY            :  EID
 
       IMPLICIT NONE
 
@@ -1857,7 +1854,7 @@
 
       WRITE(F06,98720)
 
-      WRITE(F06,'(A,I2,A,I8,A,1ES14.6,A)') ' Data for TRIA_NUM ', tria_num,' of MIN4T QUAD4 elem ', eid, ' which is to be rotated',&
+      WRITE(F06,'(A,I2,A,I8,A,1ES14.6,A)') ' Data for TRIA_NUM ', tria_num,' of MIN4T QUAD4 elem ', CTX%eid, ' which is to be rotated',&
                                           conv_rad_deg*psi,' deg'
       WRITE(F06,55566)
 
@@ -1895,7 +1892,7 @@
       WRITE(F06,*)
 
 
-bend: IF ((MTRL_TYPE(2) == 2) .OR. (MTRL_TYPE(2) == 8)) THEN
+bend: IF ((CTX%MTRL_TYPE(2) == 2) .OR. (CTX%MTRL_TYPE(2) == 8)) THEN
 
          WRITE(F06,99665) 'EB_TRIA '
          DO I=1,3
@@ -1911,7 +1908,7 @@ bend: IF ((MTRL_TYPE(2) == 2) .OR. (MTRL_TYPE(2) == 8)) THEN
 
       ENDIF bend
 
-tshr: IF ((MTRL_TYPE(3) == 2) .OR. (MTRL_TYPE(3) == 8)) THEN
+tshr: IF ((CTX%MTRL_TYPE(3) == 2) .OR. (CTX%MTRL_TYPE(3) == 8)) THEN
 
          write(f06,99665) 'ET_TRIA '
          do i=1,2
@@ -1927,7 +1924,7 @@ tshr: IF ((MTRL_TYPE(3) == 2) .OR. (MTRL_TYPE(3) == 8)) THEN
 
       ENDIF tshr
 
-mbend:IF ((MTRL_TYPE(4) == 2) .OR. (MTRL_TYPE(4) == 8)) THEN
+mbend:IF ((CTX%MTRL_TYPE(4) == 2) .OR. (CTX%MTRL_TYPE(4) == 8)) THEN
 
          WRITE(F06,99665) 'EBM_TRIA'
          DO I=1,3

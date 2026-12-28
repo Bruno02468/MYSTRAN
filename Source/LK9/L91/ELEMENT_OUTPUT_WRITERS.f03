@@ -35,6 +35,7 @@
    CONTAINS
 
       SUBROUTINE WRITE_ELEM_ENGR_FORCE ( JSUB, NUM, IHDR, NUM_PTS, ITABLE )
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
       ! Writes blocks of element engineering force output for one element type, one
       ! subcase. Elements that can have engineering force output are the ones
@@ -47,7 +48,7 @@
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
       USE NONLINEAR_PARAMS, ONLY      :  LOAD_ISTEP
       USE LINK9_STUFF, ONLY           :  EID_OUT_ARRAY, GID_OUT_ARRAY, OGEL
-      USE MODEL_STUF, ONLY            :  ELEM_ONAME, LABEL, SCNUM, STITLE, TITLE, TYPE
+      USE MODEL_STUF, ONLY            :  ELEM_ONAME, LABEL, SCNUM, STITLE, TITLE
       USE CC_OUTPUT_DESCRIBERS, ONLY  :  FORC_F06
       USE PARAMS, ONLY                :  POST
       USE ELEMENT_LOOKUPS, ONLY       :  GET_ELEM_ONAME
@@ -117,7 +118,7 @@
 
       ! Get element output name
       ONAME(1:) = ' '
-      CALL GET_ELEM_ONAME ( ONAME )
+      CALL GET_ELEM_ONAME ( SERIAL_ELEMENT, ONAME )
 
       ! Write output headers.
       ANALYSIS_CODE = -1
@@ -190,7 +191,7 @@ headr:IF (IHDR == 'Y') THEN
          IF(WRITE_F06) THEN
 
              !--- 1st 2 lines of element specific headers - general info on what type of output:
-             IF      (TYPE(1:3) == 'BAR') THEN
+             IF      (SERIAL_ELEMENT%TYPE(1:3) == 'BAR') THEN
                 IF (SOL_NAME(1:12) == 'GEN CB MODEL') THEN
                    WRITE(F06,302) FILL(1:33)
                 ELSE
@@ -198,7 +199,7 @@ headr:IF (IHDR == 'Y') THEN
                 ENDIF
                 WRITE(F06,401) FILL(1:45), ONAME
 
-             ELSE IF (TYPE(1:4) == 'BUSH') THEN
+             ELSE IF (SERIAL_ELEMENT%TYPE(1:4) == 'BUSH') THEN
                 IF (SOL_NAME(1:12) == 'GEN CB MODEL') THEN
                    WRITE(F06,302) FILL(1:19)
                 ELSE
@@ -206,7 +207,7 @@ headr:IF (IHDR == 'Y') THEN
                 ENDIF
                 WRITE(F06,401) FILL(1:29), ONAME
 
-             ELSE IF (TYPE(1:4) == 'ELAS') THEN
+             ELSE IF (SERIAL_ELEMENT%TYPE(1:4) == 'ELAS') THEN
                 IF (SOL_NAME(1:12) == 'GEN CB MODEL') THEN
                    WRITE(F06,302) FILL(1:27)
                 ELSE
@@ -214,7 +215,7 @@ headr:IF (IHDR == 'Y') THEN
                 ENDIF
                 WRITE(F06,401) FILL(1:37), ONAME
 
-             ELSE IF (TYPE(1:3) == 'ROD') THEN
+             ELSE IF (SERIAL_ELEMENT%TYPE(1:3) == 'ROD') THEN
                 IF (SOL_NAME(1:12) == 'GEN CB MODEL') THEN
                    WRITE(F06,302) FILL(1:27)
                 ELSE
@@ -222,7 +223,7 @@ headr:IF (IHDR == 'Y') THEN
                 ENDIF
                 WRITE(F06,401) FILL(1:37), ONAME
 
-             ELSE IF (TYPE(1:5) == 'SHEAR') THEN
+             ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'SHEAR') THEN
                 IF (SOL_NAME(1:12) == 'GEN CB MODEL') THEN
                    WRITE(F06,302) FILL(1:22)
                 ELSE
@@ -230,7 +231,7 @@ headr:IF (IHDR == 'Y') THEN
                 ENDIF
                 WRITE(F06,401) FILL(1:32), ONAME
 
-             ELSE IF((TYPE(1:5) == 'TRIA3') .OR. (TYPE(1:5) == 'QUAD4') .OR. (TYPE(1:5) == 'QUAD8') .OR. (TYPE(1:5) == 'TRIA6')) THEN
+             ELSE IF((SERIAL_ELEMENT%TYPE(1:5) == 'TRIA3') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD4') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6')) THEN
                 IF (SOL_NAME(1:12) == 'GEN CB MODEL') THEN
                    WRITE(F06,302) FILL(1:33)
                 ELSE
@@ -240,22 +241,22 @@ headr:IF (IHDR == 'Y') THEN
              ENDIF
 
              !--- Header lines describing columns of output for an element type:
-             IF      (TYPE(1:3) == 'BAR'  ) THEN
+             IF      (SERIAL_ELEMENT%TYPE(1:3) == 'BAR'  ) THEN
                 WRITE(F06,1101) FILL(1: 0), FILL(1: 0)
 
-             ELSE IF (TYPE(1:4) == 'ELAS') THEN
+             ELSE IF (SERIAL_ELEMENT%TYPE(1:4) == 'ELAS') THEN
                 WRITE(F06,1201) FILL(1: 0), FILL(1: 0)
 
-             ELSE IF (TYPE(1:3) == 'ROD') THEN
+             ELSE IF (SERIAL_ELEMENT%TYPE(1:3) == 'ROD') THEN
                 WRITE(F06,1301) FILL(1: 0), FILL(1: 0)
 
-             ELSE IF (TYPE(1:5) == 'SHEAR') THEN
+             ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'SHEAR') THEN
                 WRITE(F06,1401) FILL(1: 0), FILL(1: 0)
 
-             ELSE IF ((TYPE(1:5) == 'TRIA3') .OR. (TYPE(1:5) == 'QUAD4') .OR. (TYPE(1:5) == 'QUAD8') .OR. (TYPE(1:5) == 'TRIA6')) THEN
+             ELSE IF ((SERIAL_ELEMENT%TYPE(1:5) == 'TRIA3') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD4') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6')) THEN
                 WRITE(F06,1501) FILL(1: 0), FILL(1: 0), FILL(1: 0)
 
-             ELSE IF (TYPE(1:4) == 'BUSH') THEN
+             ELSE IF (SERIAL_ELEMENT%TYPE(1:4) == 'BUSH') THEN
                 WRITE(F06,1601) FILL(1: 0), FILL(1: 0)
              ENDIF
 
@@ -264,7 +265,7 @@ headr:IF (IHDR == 'Y') THEN
       ENDIF headr
 
       ! Write element force output
-      IF      (TYPE == 'BAR     ') THEN
+      IF      (SERIAL_ELEMENT%TYPE == 'BAR     ') THEN
 
          CALL GET_MAX_MIN_ABS ( 1, 8 )
 
@@ -291,14 +292,14 @@ headr:IF (IHDR == 'Y') THEN
 !        IF (FORC_OUT(4:4) == 'Y')  CALL WRITE_GRD_NEU_OUTPUTS(JVEC, NUM, WHAT)  ! NEU
 !        IF (FORC_OUT(5:5) == 'Y')  CALL WRITE_GRD_CSV_OUTPUTS(JVEC, NUM, WHAT)  ! CSV
 
-      ELSE IF (TYPE(1:4) == 'ELAS') THEN
+      ELSE IF (SERIAL_ELEMENT%TYPE(1:4) == 'ELAS') THEN
            ! Engr force for ELAS was put into OGEL(I,1)
 
          IF (WRITE_OP2)  THEN  ! op2/plot: MSC element types 11-14 for CELAS1-4; eid, force
            ELEMENT_TYPE = 11
-           IF (TYPE == 'ELAS2   ') ELEMENT_TYPE = 12
-           IF (TYPE == 'ELAS3   ') ELEMENT_TYPE = 13
-           IF (TYPE == 'ELAS4   ') ELEMENT_TYPE = 14
+           IF (SERIAL_ELEMENT%TYPE == 'ELAS2   ') ELEMENT_TYPE = 12
+           IF (SERIAL_ELEMENT%TYPE == 'ELAS3   ') ELEMENT_TYPE = 13
+           IF (SERIAL_ELEMENT%TYPE == 'ELAS4   ') ELEMENT_TYPE = 14
            NUM_WIDE = 2
            NVALUES = NUM_WIDE * NUM
            DEVICE_CODE = OP2_DEVICE_CODE ( 6, ISUBCASE )   ! 1 PRINT, 2 PLOT, 4 PUNCH, as requested in Case Control
@@ -325,7 +326,7 @@ headr:IF (IHDR == 'Y') THEN
                                                    (ABS_ANS(J),J=1,1), FILL(1: 0)
          ENDIF
 
-      ELSE IF (TYPE == 'ROD     ') THEN
+      ELSE IF (SERIAL_ELEMENT%TYPE == 'ROD     ') THEN
          IF (WRITE_OP2)  THEN  ! op2/plot
            !CALL WRITE_OEF_ROD ( ISUBCASE, NUM, FILL(1:1), FILL(1:16), ITABLE, TITLEI, STITLEI, LABELI )
            NUM_WIDE = 3  ! eid, axial, torsion
@@ -365,7 +366,7 @@ headr:IF (IHDR == 'Y') THEN
                                                    (ABS_ANS(J),J=7,8), FILL(1: 0)
          ENDIF
 
-      ELSE IF (TYPE == 'SHEAR   ') THEN
+      ELSE IF (SERIAL_ELEMENT%TYPE == 'SHEAR   ') THEN
          IF (WRITE_OP2)  THEN  ! op2/plot
            !CALL WRITE_SHEAR_OEF()
            ELEMENT_TYPE = 4  ! CSHEAR
@@ -400,7 +401,7 @@ headr:IF (IHDR == 'Y') THEN
                                                    (ABS_ANS(J),J=1,3), FILL(1: 0)
          ENDIF
 
-      ELSE IF ((TYPE == 'TRIA3K  ') .OR. (TYPE == 'QUAD4K  ')) THEN
+      ELSE IF ((SERIAL_ELEMENT%TYPE == 'TRIA3K  ') .OR. (SERIAL_ELEMENT%TYPE == 'QUAD4K  ')) THEN
          IF (WRITE_F06) THEN
              DO I=1,NUM
                 WRITE(F06,1512) FILL(1: 0), EID_OUT_ARRAY(I,1),(OGEL(I,J),J=1,6)
@@ -411,13 +412,13 @@ headr:IF (IHDR == 'Y') THEN
          ENDIF
          NUM_TERMS = 6
 
-      ELSE IF ((TYPE == 'TRIA3   ') .OR. (TYPE == 'QUAD4   ') .OR. (TYPE == 'QUAD8   ') .OR. (TYPE == 'TRIA6   ')) THEN
+      ELSE IF ((SERIAL_ELEMENT%TYPE == 'TRIA3   ') .OR. (SERIAL_ELEMENT%TYPE == 'QUAD4   ') .OR. (SERIAL_ELEMENT%TYPE == 'QUAD8   ') .OR. (SERIAL_ELEMENT%TYPE == 'TRIA6   ')) THEN
         IF (WRITE_OP2)  THEN
-          IF (TYPE == 'TRIA3   ') THEN
+          IF (SERIAL_ELEMENT%TYPE == 'TRIA3   ') THEN
               ELEMENT_TYPE = 74
-          ELSE IF (TYPE == 'QUAD4   ') THEN
+          ELSE IF (SERIAL_ELEMENT%TYPE == 'QUAD4   ') THEN
               ELEMENT_TYPE = 33  ! todo: verify no ELEMENT_TYPE=144
-          ELSE IF (TYPE == 'QUAD8   ') THEN
+          ELSE IF (SERIAL_ELEMENT%TYPE == 'QUAD8   ') THEN
               ELEMENT_TYPE = 33  ! centre values only (type 64 is MSC's 17-word corner layout, not this 9-word record)
           !ELSE
           !   error
@@ -425,14 +426,14 @@ headr:IF (IHDR == 'Y') THEN
           ! -MEMBRANE FORCES-   -BENDING MOMENTS- -TRANSVERSE SHEAR FORCES -
           !     FX FY FXY           MX MY MXY            QX QY         DO I=1,NUM
           ! [fx, fy, fxy,  mx,  my,  mxy, qx, qy]
-          IF (((TYPE == 'QUAD4   ') .AND. (NUM_PTS > 1)) .OR. (TYPE == 'TRIA6   ') .OR. (TYPE == 'QUAD8   ')) THEN
+          IF (((SERIAL_ELEMENT%TYPE == 'QUAD4   ') .AND. (NUM_PTS > 1)) .OR. (SERIAL_ELEMENT%TYPE == 'TRIA6   ') .OR. (SERIAL_ELEMENT%TYPE == 'QUAD8   ')) THEN
             ! QUAD4 with corner output: MSC's CQUAD4-144 force record, 2 + 9*(1+4) = 47 words per element:
             !   eid_device, "CEN/", number of corners, FX FY FXY MX MY MXY QX QY (centre),
             !   then for each corner: grid id, FX FY FXY MX MY MXY QX QY
             ! OGEL holds the centre row first and then the corner rows of each element (as the F06 code below reads it).
             ELEMENT_TYPE = 144
-            IF (TYPE == 'TRIA6   ') ELEMENT_TYPE = 75      ! CTRIA6: same record, 2 + 9*(1+3) = 38 words
-            IF (TYPE == 'QUAD8   ') ELEMENT_TYPE = 64      ! CQUAD8: same record, 2 + 9*(1+4) = 47 words
+            IF (SERIAL_ELEMENT%TYPE == 'TRIA6   ') ELEMENT_TYPE = 75      ! CTRIA6: same record, 2 + 9*(1+3) = 38 words
+            IF (SERIAL_ELEMENT%TYPE == 'QUAD8   ') ELEMENT_TYPE = 64      ! CQUAD8: same record, 2 + 9*(1+4) = 47 words
             CEN_WORD = "CEN/"
             NUM_WIDE = 2 + 9*NUM_PTS
             NVALUES = (NUM/NUM_PTS) * NUM_WIDE
@@ -443,8 +444,8 @@ headr:IF (IHDR == 'Y') THEN
             ! MSC: the word after "CEN/" is the number of nodes of the element (4 CQUAD4, 8 CQUAD8, 6 CTRIA6), not the number
             ! of corner rows that follow
             NODE_WORD = NUM_PTS - 1
-            IF (TYPE == 'QUAD8   ') NODE_WORD = 8
-            IF (TYPE == 'TRIA6   ') NODE_WORD = 6
+            IF (SERIAL_ELEMENT%TYPE == 'QUAD8   ') NODE_WORD = 8
+            IF (SERIAL_ELEMENT%TYPE == 'TRIA6   ') NODE_WORD = 6
             WRITE(OP2) (EID_OUT_ARRAY(I,1)*10+DEVICE_CODE, CEN_WORD, NODE_WORD, (REAL(OGEL(I,J),4),J=1,8),            &
                         (GID_OUT_ARRAY(I,L), (REAL(OGEL(I+L-1,J),4),J=1,8), L=2,NUM_PTS),                              &
                         I=1,NUM,NUM_PTS)
@@ -466,7 +467,7 @@ headr:IF (IHDR == 'Y') THEN
           DO I=1,NUM,NUM_PTS
              K = K + 1
                                                            ! Center forces
-             IF((TYPE == 'QUAD8   ') .OR. (TYPE == 'TRIA6   ')) THEN
+             IF((SERIAL_ELEMENT%TYPE == 'QUAD8   ') .OR. (SERIAL_ELEMENT%TYPE == 'TRIA6   ')) THEN
                WRITE(F06,1524) FILL(1: 0), EID_OUT_ARRAY(I,1), 'CENTER  ', (OGEL(K,J),J=1,8)
              ELSE
                WRITE(F06,1524) FILL(1: 0), EID_OUT_ARRAY(I,1), '        ', (OGEL(K,J),J=1,8)
@@ -483,7 +484,7 @@ headr:IF (IHDR == 'Y') THEN
         ENDIF
         NUM_TERMS = 8
 
-      ELSE IF (TYPE(1:4) == 'BUSH') THEN
+      ELSE IF (SERIAL_ELEMENT%TYPE(1:4) == 'BUSH') THEN
          ! Engr force for BUSH was put into OGEL(I,1-6)
          IF (WRITE_OP2)  THEN  ! op2/plot
            ELEMENT_TYPE = 102 ! CBUSH
@@ -671,6 +672,7 @@ headr:IF (IHDR == 'Y') THEN
 
 
       SUBROUTINE WRITE_ELEM_NODE_FORCE ( JSUB, NUM_ELGP, NUM, IHDR )
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Writes blocks of elem nodal force output for one elem type, one subcase. All elements can have node force output
 
@@ -721,7 +723,7 @@ headr:IF (IHDR == 'Y') THEN
 ! Get element output name
 
       ONAME(1:) = ' '
-      CALL GET_ELEM_ONAME ( ONAME )
+      CALL GET_ELEM_ONAME ( SERIAL_ELEMENT, ONAME )
 
 ! Write output headers if this is not the first use of this subr.
 
@@ -898,6 +900,7 @@ headr:IF (IHDR == 'Y') THEN
 
 
       SUBROUTINE WRITE_ELEM_STRAINS ( JSUB, NUM, IHDR, NUM_PTS, ITABLE )
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Writes blocks of element strains for one subcase and one element type for elements that do not have PCOMP properties, including
 ! all 2-D, 3-D  plus several 1-D elements (i.e. that have strain calculations).
@@ -911,7 +914,7 @@ headr:IF (IHDR == 'Y') THEN
       USE PARAMS, ONLY                :  STR_CID, POST
       USE NONLINEAR_PARAMS, ONLY      :  LOAD_ISTEP
       USE LINK9_STUFF, ONLY           :  EID_OUT_ARRAY, GID_OUT_ARRAY, OGEL, POLY_FIT_ERR, POLY_FIT_ERR_INDEX
-      USE MODEL_STUF, ONLY            :  ELEM_ONAME, ELMTYP, LABEL, SCNUM, STITLE, TITLE, TYPE
+      USE MODEL_STUF, ONLY            :  ELEM_ONAME, ELMTYP, LABEL, SCNUM, STITLE, TITLE
       USE CC_OUTPUT_DESCRIBERS, ONLY  :  STRN_LOC, STRN_OPT, STRN_F06, STRN_CUR
 
       USE ELEMENT_LOOKUPS, ONLY       :  GET_ELEM_ONAME
@@ -1030,7 +1033,7 @@ headr:IF (IHDR == 'Y') THEN
 
       ! Get element output name
       ONAME(1:) = ' '
-      CALL GET_ELEM_ONAME ( ONAME )
+      CALL GET_ELEM_ONAME ( SERIAL_ELEMENT, ONAME )
 
       ! Write output headers if this is not the first use of this subr.
       ANALYSIS_CODE = -1
@@ -1124,7 +1127,7 @@ headr:IF (IHDR == 'Y') THEN
             ENDIF
 
             ! -- F06 1st 2 header lines for strain output description
-            IF (TYPE(1:4) == 'ELAS') THEN
+            IF (SERIAL_ELEMENT%TYPE(1:4) == 'ELAS') THEN
                 IF (SOL_NAME(1:12) == 'GEN CB MODEL') THEN
                    WRITE(F06,302) FILL(1: 20)
                 ELSE
@@ -1132,7 +1135,7 @@ headr:IF (IHDR == 'Y') THEN
                 ENDIF
                 WRITE(F06,401) FILL(1: 40), ONAME
 
-            ELSE IF ((TYPE(1:4) == 'HEXA') .OR. (TYPE(1:5) == 'PENTA') .OR. (TYPE(1:5) == 'TETRA')) THEN
+            ELSE IF ((SERIAL_ELEMENT%TYPE(1:4) == 'HEXA') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'PENTA') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TETRA')) THEN
                IF (STRN_OPT == 'VONMISES') THEN
                   IF (SOL_NAME(1:12) == 'GEN CB MODEL') THEN
                      IF(STR_CID == -2) THEN
@@ -1165,7 +1168,7 @@ headr:IF (IHDR == 'Y') THEN
                   WRITE(F06,401) FILL(1: 61), ONAME
                ENDIF
 
-            ELSE IF ((TYPE(1:5) == 'QUAD4') .OR. (TYPE(1:5) == 'QUAD8') .OR. (TYPE(1:5) == 'TRIA6')) THEN
+            ELSE IF ((SERIAL_ELEMENT%TYPE(1:5) == 'QUAD4') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6')) THEN
                IF (SOL_NAME(1:12) == 'GEN CB MODEL') THEN
                   WRITE(F06,302) FILL(1: 20)
                ELSE
@@ -1173,7 +1176,7 @@ headr:IF (IHDR == 'Y') THEN
                ENDIF
                WRITE(F06,401) FILL(1: 71), ONAME
 
-            ELSE IF (TYPE(1:3) == 'ROD') THEN
+            ELSE IF (SERIAL_ELEMENT%TYPE(1:3) == 'ROD') THEN
                IF (SOL_NAME(1:12) == 'GEN CB MODEL') THEN
                   WRITE(F06,302) FILL(1: 20)
                ELSE
@@ -1181,7 +1184,7 @@ headr:IF (IHDR == 'Y') THEN
                ENDIF
                WRITE(F06,401) FILL(1: 42), ONAME
 
-            ELSE IF (TYPE(1:5) == 'SHEAR') THEN
+            ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'SHEAR') THEN
                IF (SOL_NAME(1:12) == 'GEN CB MODEL') THEN
                   WRITE(F06,302) FILL(1: 20)
                ELSE
@@ -1189,7 +1192,7 @@ headr:IF (IHDR == 'Y') THEN
                ENDIF
                WRITE(F06,401) FILL(1: 42), ONAME
 
-            ELSE IF (TYPE(1:5) == 'TRIA3') THEN
+            ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA3') THEN
                IF (SOL_NAME(1:12) == 'GEN CB MODEL') THEN
                   WRITE(F06,302) FILL(1: 20)
                ELSE
@@ -1197,7 +1200,7 @@ headr:IF (IHDR == 'Y') THEN
                ENDIF
                WRITE(F06,401) FILL(1: 65), ONAME
 
-            ELSE IF (TYPE(1:4) == 'BUSH') THEN
+            ELSE IF (SERIAL_ELEMENT%TYPE(1:4) == 'BUSH') THEN
                IF (SOL_NAME(1:12) == 'GEN CB MODEL') THEN
                   WRITE(F06,302) FILL(1:  0)
                ELSE
@@ -1205,36 +1208,36 @@ headr:IF (IHDR == 'Y') THEN
                ENDIF
                WRITE(F06,401) FILL(1: 39), ONAME
             ELSE
-               WRITE(ERR,9300) SUBR_NAME,TYPE
-               WRITE(F06,9300) SUBR_NAME,TYPE
+               WRITE(ERR,9300) SUBR_NAME,SERIAL_ELEMENT%TYPE
+               WRITE(F06,9300) SUBR_NAME,SERIAL_ELEMENT%TYPE
                FATAL_ERR = FATAL_ERR + 1
                CALL OUTA_HERE ( 'Y' )                            ! Coding error (elem type not valid) , so quit
             ENDIF  ! element types - header
 
              ! -- F06 header lines describing strain columns
-            IF (TYPE(1:4) == 'ELAS') THEN
+            IF (SERIAL_ELEMENT%TYPE(1:4) == 'ELAS') THEN
                WRITE(F06,1201) FILL(1:1), FILL(1:1)
-            ELSE IF((TYPE(1:4) == 'HEXA') .OR. (TYPE(1:5) == 'PENTA') .OR. (TYPE(1:5) == 'TETRA')) THEN
+            ELSE IF((SERIAL_ELEMENT%TYPE(1:4) == 'HEXA') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'PENTA') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TETRA')) THEN
                IF (STRN_OPT == 'VONMISES') THEN
                   WRITE(F06,1301)
                ELSE
                   WRITE(F06,1302)
                ENDIF
-            ELSE IF ((TYPE(1:5) == 'QUAD4') .OR. (TYPE(1:5) == 'QUAD8') .OR. (TYPE(1:5) == 'TRIA6')) THEN
+            ELSE IF ((SERIAL_ELEMENT%TYPE(1:5) == 'QUAD4') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6')) THEN
                WRITE(F06,1400) FIBER_HDR_1, ' Strains', ' Strains', OPT_HDR_1, FIBER_HDR_2, OPT_HDR_2
-            ELSE IF  (TYPE == 'ROD     ') THEN
+            ELSE IF  (SERIAL_ELEMENT%TYPE == 'ROD     ') THEN
                WRITE(F06,1501) FILL(1: 1), FILL(1: 1)
-            ELSE IF (TYPE(1:5) == 'SHEAR') THEN
+            ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'SHEAR') THEN
                WRITE(F06,1601) FILL(1: 1), FILL(1: 1)
-            ELSE IF (TYPE(1:5) == 'TRIA3') THEN
+            ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA3') THEN
                WRITE(F06,1700) FIBER_HDR_1, ' Strains', ' Strains', OPT_HDR_1, FIBER_HDR_2, OPT_HDR_2
-            ELSE IF  (TYPE == 'BUSH    ') THEN
+            ELSE IF  (SERIAL_ELEMENT%TYPE == 'BUSH    ') THEN
                WRITE(F06,1801) FILL(1:  1), FILL(1:  1)
-            ELSE IF  (TYPE == 'USERIN  ') THEN
+            ELSE IF  (SERIAL_ELEMENT%TYPE == 'USERIN  ') THEN
                WRITE(F06,1901) FILL(1:  1), FILL(1:  1)
             ELSE
-               WRITE(ERR,9300) SUBR_NAME,TYPE
-               WRITE(F06,9300) SUBR_NAME,TYPE
+               WRITE(ERR,9300) SUBR_NAME,SERIAL_ELEMENT%TYPE
+               WRITE(F06,9300) SUBR_NAME,SERIAL_ELEMENT%TYPE
                FATAL_ERR = FATAL_ERR + 1
                CALL OUTA_HERE ( 'Y' )     ! Coding error (elem type not valid) , so quit
             ENDIF
@@ -1247,7 +1250,7 @@ headr:IF (IHDR == 'Y') THEN
       ! Write the element strain output
       !IF      (TYPE == 'BAR     ') THEN
          !CALL WRITE_BAR ( NUM, FILL(1:1), FILL(1:16) )
-      IF (TYPE(1:4) == 'ELAS') THEN
+      IF (SERIAL_ELEMENT%TYPE(1:4) == 'ELAS') THEN
 
          IF (WRITE_OP2) THEN
              CALL GET_SPRING_OP2_ELEMENT_TYPE(ELEMENT_TYPE)
@@ -1271,17 +1274,17 @@ headr:IF (IHDR == 'Y') THEN
             WRITE(F06,1103) (FILL(1:1), EID_OUT_ARRAY(I,1), OGEL(I,1),I=1,NUM)
          ENDIF
 
-      ELSE IF((TYPE(1:4) == 'HEXA') .OR. (TYPE(1:5) == 'PENTA') .OR. (TYPE(1:5) == 'TETRA')) THEN
+      ELSE IF((SERIAL_ELEMENT%TYPE(1:4) == 'HEXA') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'PENTA') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TETRA')) THEN
 
          IF (WRITE_OP2) THEN
 
-            IF (TYPE(1:4) == "HEXA") THEN
+            IF (SERIAL_ELEMENT%TYPE(1:4) == "HEXA") THEN
                 ELEMENT_TYPE = 67
                 NNODES = 9
-            ELSE IF (TYPE(1:5) == "TETRA") THEN
+            ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == "TETRA") THEN
                 ELEMENT_TYPE = 39
                 NNODES = 5
-            ELSE IF (TYPE(1:5) == "PENTA") THEN
+            ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == "PENTA") THEN
                 ELEMENT_TYPE = 68
                 NNODES = 7
             ENDIF
@@ -1294,9 +1297,9 @@ headr:IF (IHDR == 'Y') THEN
             ! MSC: word 3 of a solid element entry is GRID, or GAUS if the PSOLID has STRESS = GAUSS, and word 4 is the number
             ! of nodes of the element (4 or 10 CTETRA, 6 or 15 CPENTA, 8 or 20 CHEXA), not the number of corner rows that follow
             NODE_WORD = NNODES - 1
-            IF (TYPE(1:6) == 'HEXA20' ) NODE_WORD = 20
-            IF (TYPE(1:7) == 'TETRA10') NODE_WORD = 10
-            IF (TYPE(1:7) == 'PENTA15') NODE_WORD = 15
+            IF (SERIAL_ELEMENT%TYPE(1:6) == 'HEXA20' ) NODE_WORD = 20
+            IF (SERIAL_ELEMENT%TYPE(1:7) == 'TETRA10') NODE_WORD = 10
+            IF (SERIAL_ELEMENT%TYPE(1:7) == 'PENTA15') NODE_WORD = 15
 
             ! Coord system of the output of each element (CORDM can be different for each PSOLID)
             ALLOCATE(CID_OUT(NUM))
@@ -1365,11 +1368,11 @@ headr:IF (IHDR == 'Y') THEN
             ! MSC/NX layout. For each element: a line with the element ID, the output coordinate system, GRID or GAUS and the
             ! number of element nodes; then three lines for the centre and for each corner.
             F06_NODES = 8
-            IF (TYPE(1:5) == 'TETRA'  ) F06_NODES = 4
-            IF (TYPE(1:5) == 'PENTA'  ) F06_NODES = 6
-            IF (TYPE(1:6) == 'HEXA20' ) F06_NODES = 20
-            IF (TYPE(1:7) == 'TETRA10') F06_NODES = 10
-            IF (TYPE(1:7) == 'PENTA15') F06_NODES = 15
+            IF (SERIAL_ELEMENT%TYPE(1:5) == 'TETRA'  ) F06_NODES = 4
+            IF (SERIAL_ELEMENT%TYPE(1:5) == 'PENTA'  ) F06_NODES = 6
+            IF (SERIAL_ELEMENT%TYPE(1:6) == 'HEXA20' ) F06_NODES = 20
+            IF (SERIAL_ELEMENT%TYPE(1:7) == 'TETRA10') F06_NODES = 10
+            IF (SERIAL_ELEMENT%TYPE(1:7) == 'PENTA15') F06_NODES = 15
             K = 0
             DO I=1,NUM,NUM_PTS
                WRITE(F06,1311) EID_OUT_ARRAY(I,1), SOLID_OUTPUT_CID ( EID_OUT_ARRAY(I,1) ),                                        &
@@ -1425,20 +1428,20 @@ headr:IF (IHDR == 'Y') THEN
 
          ENDIF
 
-      ELSE IF ((TYPE(1:5) == 'QUAD4') .OR. (TYPE(1:5) == 'QUAD8') .OR. (TYPE(1:5) == 'TRIA6')) THEN
+      ELSE IF ((SERIAL_ELEMENT%TYPE(1:5) == 'QUAD4') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6')) THEN
 
          IF (WRITE_OP2) THEN
            !CALL WRITE_OST_CQUAD4 ( NUM, FILL, ISUBCASE, ITABLE, TITLEI, STITLEI, LABELI )
 
            !CALL GET_STRESS_CODE(STRESS_CODE, IS_VON_MISES, IS_STRAIN, IS_FIBER_DISTANCE)
            CALL GET_STRESS_CODE( STRESS_CODE, 1,            1,         IS_FIBER_DISTANCE)
-            IF ((STRN_LOC == 'CENTER  ') .AND. (TYPE(1:5) /= 'QUAD8') .AND. (TYPE(1:5) /= 'TRIA6')) THEN
+            IF ((STRN_LOC == 'CENTER  ') .AND. (SERIAL_ELEMENT%TYPE(1:5) /= 'QUAD8') .AND. (SERIAL_ELEMENT%TYPE(1:5) /= 'TRIA6')) THEN
                ! CQUAD4-33
                !(eid_device,
                ! fd1, sx1, sy1, txy1, angle1, major1, minor1, vm1,
                ! fd2, sx2, sy2, txy2, angle2, major2, minor2, vm2,) = out; n=17
                NUM_WIDE = 17
-               IF (TYPE(1:5) == 'QUAD4') THEN
+               IF (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD4') THEN
                   ELEMENT_TYPE = 33
                ELSE
                   ELEMENT_TYPE = 64 ! QUAD8
@@ -1458,8 +1461,8 @@ headr:IF (IHDR == 'Y') THEN
                WRITE(ERR,3) NUM,NUM_PTS,STRN_LOC,ITABLE
                ELEMENT_TYPE = 144
                NUM_WIDE = 87 ! 2 + 17 * (4+1)  ! 4 nodes + 1 centroid
-               IF (TYPE(1:5) == 'QUAD8') ELEMENT_TYPE = 64     ! CQUAD8-64: same record as CQUAD4-144
-               IF (TYPE(1:5) == 'TRIA6') THEN
+               IF (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8') ELEMENT_TYPE = 64     ! CQUAD8-64: same record as CQUAD4-144
+               IF (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6') THEN
                   ELEMENT_TYPE = 75
                   NUM_WIDE = 2 + 17*NUM_PTS
                ENDIF
@@ -1479,9 +1482,9 @@ headr:IF (IHDR == 'Y') THEN
                CALL WRITE_OES3_STATIC(ITABLE, ISUBCASE, DEVICE_CODE, ELEMENT_TYPE, NUM_WIDE, STRESS_CODE, &
                                       TITLEI, STITLEI, LABELI, FIELD5_INT_MODE, FIELD6_EIGENVALUE)
                NODE_WORD = 4                                 ! MSC: number of nodes of the element after "CEN/" (8 for a CQUAD8)
-               IF (TYPE(1:5) == 'QUAD8') NODE_WORD = 8
+               IF (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8') NODE_WORD = 8
                WRITE(OP2) NVALUES
-               IF (TYPE(1:5) == 'TRIA6') THEN
+               IF (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6') THEN
                   ! CTRIA6-75: same record as CQUAD4-144 with 3 corners, 2 + 17*(3+1) = 70 words. OGEL has 2 rows (Z1, Z2) per point.
                   WRITE(OP2) (EID_OUT_ARRAY(NUM_PTS*I+1,1)*10+DEVICE_CODE, "CEN/", 6,                                                  &
                               (REAL(OGEL(2*NUM_PTS*I+1,J),4), J=1,8), (REAL(OGEL(2*NUM_PTS*I+2,J),4), J=1,8),                      &
@@ -1562,7 +1565,7 @@ headr:IF (IHDR == 'Y') THEN
             ! Get abs POLY_FIT_ERR
             ABS_ANS(11) = MAX( DABS(MAX_ANS(11)), DABS(MIN_ANS(11)) )
 
-            IF ((STRN_LOC == 'CORNER  ') .OR. (TYPE(1:5) == 'QUAD8')) THEN
+            IF ((STRN_LOC == 'CORNER  ') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8')) THEN
                WRITE(F06,1408) FILL(1: 0), FILL(1: 0), MAX_ANS(2),MAX_ANS(3),MAX_ANS(4),MAX_ANS(6),MAX_ANS(7),MAX_ANS(8), &
                                             MAX_ANS(9), MAX_ANS(10),MAX_ANS(11),                                           &
                                             FILL(1: 0), MIN_ANS(2),MIN_ANS(3),MIN_ANS(4),MIN_ANS(6),MIN_ANS(7),MIN_ANS(8), &
@@ -1596,21 +1599,21 @@ headr:IF (IHDR == 'Y') THEN
 
          ENDIF
 
-      ELSE IF (TYPE == 'ROD     ') THEN
+      ELSE IF (SERIAL_ELEMENT%TYPE == 'ROD     ') THEN
          CALL WRITE_ROD (ISUBCASE, NUM, FILL(1:1), ITABLE, TITLEI, STITLEI, LABELI, &
                          FIELD5_INT_MODE, FIELD6_EIGENVALUE, WRITE_F06, WRITE_OP2 )
 
-      ELSE IF (TYPE(1:5) == 'SHEAR') THEN
+      ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'SHEAR') THEN
          CALL WRITE_OST_CSHEAR (NUM, FILL, ISUBCASE, ITABLE, TITLEI, STITLEI, LABELI, &
                                 FIELD5_INT_MODE, FIELD6_EIGENVALUE,                   &
                                 WRITE_F06, WRITE_OP2)
 
-      ELSE IF (TYPE(1:5) == 'TRIA3') THEN
+      ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA3') THEN
          CALL WRITE_OST_CTRIA3 (NUM, FILL, ISUBCASE, ITABLE, TITLEI, STITLEI, LABELI, &
                                 FIELD5_INT_MODE, FIELD6_EIGENVALUE,                   &
                                 WRITE_F06, WRITE_OP2, IS_FIBER_DISTANCE)
 
-      ELSE IF (TYPE == 'BUSH    ') THEN
+      ELSE IF (SERIAL_ELEMENT%TYPE == 'BUSH    ') THEN
          IF (WRITE_OP2) THEN
              ELEMENT_TYPE = 102 ! CBUSH
              NUM_WIDE = 7       ! eid, tx, ty, tz, rx, ry, rz
@@ -1633,15 +1636,15 @@ headr:IF (IHDR == 'Y') THEN
             ENDDO
          ENDIF
 
-      ELSE IF (TYPE == 'USERIN  ') THEN
+      ELSE IF (SERIAL_ELEMENT%TYPE == 'USERIN  ') THEN
          IF (WRITE_F06) THEN
             DO I=1,NUM
                WRITE(F06,1902) EID_OUT_ARRAY(I,1),(OGEL(I,J),J=1,6)
             ENDDO
          ENDIF
       ELSE
-         WRITE(ERR,9300) SUBR_NAME,TYPE
-         WRITE(F06,9300) SUBR_NAME,TYPE
+         WRITE(ERR,9300) SUBR_NAME,SERIAL_ELEMENT%TYPE
+         WRITE(F06,9300) SUBR_NAME,SERIAL_ELEMENT%TYPE
          FATAL_ERR = FATAL_ERR + 1
          CALL OUTA_HERE ( 'Y' )                            ! Coding error (elem type not valid) , so quit
       ENDIF
@@ -2010,6 +2013,7 @@ headr:IF (IHDR == 'Y') THEN
 
 
       SUBROUTINE WRITE_ELEM_STRESSES ( JSUB, NUM, IHEADER, NUM_PTS, ITABLE )
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
       ! Writes blocks of element stresses for one subcase and one element type for elements that do not have PCOMP properties, including
       ! all 1-D, 2-D, 3-D elements.
@@ -2022,7 +2026,7 @@ headr:IF (IHDR == 'Y') THEN
       USE PARAMS, ONLY                :  STR_CID, POST
       USE NONLINEAR_PARAMS, ONLY      :  LOAD_ISTEP
       USE LINK9_STUFF, ONLY           :  EID_OUT_ARRAY, GID_OUT_ARRAY, OGEL, POLY_FIT_ERR, POLY_FIT_ERR_INDEX
-      USE MODEL_STUF, ONLY            :  ELEM_ONAME, ELMTYP, LABEL, SCNUM, STITLE, TITLE, TYPE
+      USE MODEL_STUF, ONLY            :  ELEM_ONAME, ELMTYP, LABEL, SCNUM, STITLE, TITLE
       USE CC_OUTPUT_DESCRIBERS, ONLY  :  STRE_LOC, STRE_OPT, STRE_F06
 
       USE ELEMENT_LOOKUPS, ONLY       :  GET_ELEM_ONAME
@@ -2142,7 +2146,7 @@ headr:IF (IHDR == 'Y') THEN
 
       ! Get element output name
       ONAME(1:) = ' '
-      CALL GET_ELEM_ONAME ( ONAME )
+      CALL GET_ELEM_ONAME ( SERIAL_ELEMENT, ONAME )
 
       ! Write output headers if this is not the first use of this subr.
       ANALYSIS_CODE = -1
@@ -2223,7 +2227,7 @@ headr:IF (IHDR == 'Y') THEN
             ENDIF
 
            ! -- F06 1st 2 header lines for stress output description
-            IF     ((TYPE(1:3) == 'BAR') .OR. (TYPE(1:4) == 'BEAM')) THEN
+            IF     ((SERIAL_ELEMENT%TYPE(1:3) == 'BAR') .OR. (SERIAL_ELEMENT%TYPE(1:4) == 'BEAM')) THEN
                IF (SOL_NAME(1:12) == 'GEN CB MODEL') THEN
                   WRITE(F06,302) FILL(1: 20)
                ELSE
@@ -2231,7 +2235,7 @@ headr:IF (IHDR == 'Y') THEN
                ENDIF
                WRITE(F06,401) FILL(1: 42), ONAME
 
-            ELSE IF (TYPE(1:4) == 'BUSH') THEN
+            ELSE IF (SERIAL_ELEMENT%TYPE(1:4) == 'BUSH') THEN
                IF (SOL_NAME(1:12) == 'GEN CB MODEL') THEN
                   WRITE(F06,302) FILL(1: 20)
                ELSE
@@ -2239,7 +2243,7 @@ headr:IF (IHDR == 'Y') THEN
                ENDIF
                WRITE(F06,401) FILL(1: 40), ONAME
 
-            ELSE IF (TYPE(1:4) == 'ELAS') THEN
+            ELSE IF (SERIAL_ELEMENT%TYPE(1:4) == 'ELAS') THEN
                IF (SOL_NAME(1:12) == 'GEN CB MODEL') THEN
                   WRITE(F06,302) FILL(1: 20)
                ELSE
@@ -2247,7 +2251,7 @@ headr:IF (IHDR == 'Y') THEN
                ENDIF
                WRITE(F06,401) FILL(1: 40), ONAME
 
-            ELSE IF ((TYPE(1:4) == 'HEXA') .OR. (TYPE(1:5) == 'PENTA') .OR. (TYPE(1:5) == 'TETRA')) THEN
+            ELSE IF ((SERIAL_ELEMENT%TYPE(1:4) == 'HEXA') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'PENTA') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TETRA')) THEN
                IF (STRE_OPT == 'VONMISES') THEN
                   IF (SOL_NAME(1:12) == 'GEN CB MODEL') THEN
                      IF(STR_CID == -2) THEN
@@ -2280,7 +2284,7 @@ headr:IF (IHDR == 'Y') THEN
                   WRITE(F06,401) FILL(1: 61), ONAME
                ENDIF
 
-            ELSE IF ((TYPE(1:5) == 'QUAD4') .OR. (TYPE(1:5) == 'QUAD8') .OR. (TYPE(1:5) == 'TRIA6')) THEN
+            ELSE IF ((SERIAL_ELEMENT%TYPE(1:5) == 'QUAD4') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6')) THEN
                IF (SOL_NAME(1:12) == 'GEN CB MODEL') THEN
                   WRITE(F06,302) FILL(1: 20)
                ELSE
@@ -2288,7 +2292,7 @@ headr:IF (IHDR == 'Y') THEN
                ENDIF
                WRITE(F06,401) FILL(1: 71), ONAME
 
-            ELSE IF (TYPE(1:3) == 'ROD') THEN
+            ELSE IF (SERIAL_ELEMENT%TYPE(1:3) == 'ROD') THEN
                IF (SOL_NAME(1:12) == 'GEN CB MODEL') THEN
                   WRITE(F06,302) FILL(1: 20)
                ELSE
@@ -2296,7 +2300,7 @@ headr:IF (IHDR == 'Y') THEN
                ENDIF
                WRITE(F06,401) FILL(1: 42), ONAME
 
-            ELSE IF (TYPE(1:5) == 'SHEAR') THEN
+            ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'SHEAR') THEN
                IF (SOL_NAME(1:12) == 'GEN CB MODEL') THEN
                   WRITE(F06,302) FILL(1: 20)
                ELSE
@@ -2304,7 +2308,7 @@ headr:IF (IHDR == 'Y') THEN
                ENDIF
                WRITE(F06,401) FILL(1: 42), ONAME
 
-            ELSE IF (TYPE(1:5) == 'TRIA3') THEN
+            ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA3') THEN
                IF (SOL_NAME(1:12) == 'GEN CB MODEL') THEN
                   WRITE(F06,302) FILL(1: 20)
                ELSE
@@ -2314,39 +2318,39 @@ headr:IF (IHDR == 'Y') THEN
             ENDIF
 
             ! -- F06 header lines describing stress columns
-            IF      (TYPE == 'BAR     ') THEN
+            IF      (SERIAL_ELEMENT%TYPE == 'BAR     ') THEN
                IF (BARTOR == 'Y') THEN
                   WRITE(F06,1101) FILL(1:1), FILL(1:1)
                ELSE
                   WRITE(F06,1102) FILL(1:1), FILL(1:1)
                ENDIF
 
-            ELSE IF (TYPE(1:4) == 'ELAS') THEN
+            ELSE IF (SERIAL_ELEMENT%TYPE(1:4) == 'ELAS') THEN
                WRITE(F06,1201) FILL(1:1), FILL(1:1)
 
-            ELSE IF((TYPE(1:4) == 'HEXA') .OR. (TYPE(1:5) == 'PENTA') .OR. (TYPE(1:5) == 'TETRA')) THEN
+            ELSE IF((SERIAL_ELEMENT%TYPE(1:4) == 'HEXA') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'PENTA') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TETRA')) THEN
                IF (STRE_OPT == 'VONMISES') THEN
                   WRITE(F06,1301)
                ELSE
                   WRITE(F06,1302)
                ENDIF
 
-            ELSE IF ((TYPE(1:5) == 'QUAD4') .OR. (TYPE(1:5) == 'QUAD8') .OR. (TYPE(1:5) == 'TRIA6')) THEN
+            ELSE IF ((SERIAL_ELEMENT%TYPE(1:5) == 'QUAD4') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6')) THEN
                WRITE(F06,1400) 'Fiber', 'Stresses', 'Stresses', OPT_HDR_1, 'Distance', OPT_HDR_2
 
-            ELSE IF  (TYPE == 'ROD     ') THEN
+            ELSE IF  (SERIAL_ELEMENT%TYPE == 'ROD     ') THEN
                WRITE(F06,1501) FILL(1: 1), FILL(1: 1)
 
-            ELSE IF (TYPE(1:5) == 'SHEAR') THEN
+            ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'SHEAR') THEN
                WRITE(F06,1601) FILL(1: 1), FILL(1: 1)
 
-            ELSE IF (TYPE(1:5) == 'TRIA3') THEN
+            ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA3') THEN
                WRITE(F06,1700) 'Fiber', 'Stresses', 'Stresses', OPT_HDR_1, 'Distance', OPT_HDR_2
 
-            ELSE IF  (TYPE == 'BUSH    ') THEN
+            ELSE IF  (SERIAL_ELEMENT%TYPE == 'BUSH    ') THEN
                WRITE(F06,1801) FILL(1: 1), FILL(1: 1)
 
-            ELSE IF  (TYPE == 'USERIN  ') THEN
+            ELSE IF  (SERIAL_ELEMENT%TYPE == 'USERIN  ') THEN
                WRITE(F06,1901) FILL(1: 1), FILL(1: 1)
 
             ENDIF
@@ -2362,12 +2366,12 @@ headr:IF (IHDR == 'Y') THEN
       ENDIF
 
       ! Write the element stress output
-      IF      (TYPE == 'BAR     ') THEN
+      IF      (SERIAL_ELEMENT%TYPE == 'BAR     ') THEN
          CALL WRITE_BAR(NUM, FILL(1:1), ISUBCASE, ITABLE, TITLEI, STITLEI, LABELI, &
                         FIELD5_INT_MODE, FIELD6_EIGENVALUE, WRITE_F06)
 
-      ELSE IF (TYPE(1:4) == 'ELAS') THEN
-         IF (WRITE_OP2 .AND. (TYPE /= 'ELAS4   ')) THEN      ! CELAS4 has no stress coefficient: MSC writes no stress block for it
+      ELSE IF (SERIAL_ELEMENT%TYPE(1:4) == 'ELAS') THEN
+         IF (WRITE_OP2 .AND. (SERIAL_ELEMENT%TYPE /= 'ELAS4   ')) THEN      ! CELAS4 has no stress coefficient: MSC writes no stress block for it
              CALL GET_SPRING_OP2_ELEMENT_TYPE(ELEMENT_TYPE)
 
              NUM_WIDE = 2 ! eid, spring_stress
@@ -2389,17 +2393,17 @@ headr:IF (IHDR == 'Y') THEN
             WRITE(F06,1103) (FILL(1:1), EID_OUT_ARRAY(I,1), OGEL(I,1),I=1,NUM)
          ENDIF
 
-      ELSE IF((TYPE(1:4) == 'HEXA') .OR. (TYPE(1:5) == 'PENTA') .OR. (TYPE(1:5) == 'TETRA')) THEN
+      ELSE IF((SERIAL_ELEMENT%TYPE(1:4) == 'HEXA') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'PENTA') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TETRA')) THEN
 
          IF (WRITE_OP2) THEN
 
-            IF (TYPE(1:4) == "HEXA") THEN
+            IF (SERIAL_ELEMENT%TYPE(1:4) == "HEXA") THEN
                 ELEMENT_TYPE = 67
                 NNODES = 9
-            ELSE IF (TYPE(1:5) == "TETRA") THEN
+            ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == "TETRA") THEN
                 ELEMENT_TYPE = 39
                 NNODES = 5
-            ELSE IF (TYPE(1:5) == "PENTA") THEN
+            ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == "PENTA") THEN
                 ELEMENT_TYPE = 68
                 NNODES = 7
             ENDIF
@@ -2412,9 +2416,9 @@ headr:IF (IHDR == 'Y') THEN
             ! MSC: word 3 of a solid element entry is GRID, or GAUS if the PSOLID has STRESS = GAUSS, and word 4 is the number
             ! of nodes of the element (4 or 10 CTETRA, 6 or 15 CPENTA, 8 or 20 CHEXA), not the number of corner rows that follow
             NODE_WORD = NNODES - 1
-            IF (TYPE(1:6) == 'HEXA20' ) NODE_WORD = 20
-            IF (TYPE(1:7) == 'TETRA10') NODE_WORD = 10
-            IF (TYPE(1:7) == 'PENTA15') NODE_WORD = 15
+            IF (SERIAL_ELEMENT%TYPE(1:6) == 'HEXA20' ) NODE_WORD = 20
+            IF (SERIAL_ELEMENT%TYPE(1:7) == 'TETRA10') NODE_WORD = 10
+            IF (SERIAL_ELEMENT%TYPE(1:7) == 'PENTA15') NODE_WORD = 15
 
             ! Coord system of the output of each element (CORDM can be different for each PSOLID)
             ALLOCATE(CID_OUT(NUM))
@@ -2481,11 +2485,11 @@ headr:IF (IHDR == 'Y') THEN
             ! MSC/NX layout. For each element: a line with the element ID, the output coordinate system, GRID or GAUS and the
             ! number of element nodes; then three lines for the centre and for each corner.
             F06_NODES = 8
-            IF (TYPE(1:5) == 'TETRA'  ) F06_NODES = 4
-            IF (TYPE(1:5) == 'PENTA'  ) F06_NODES = 6
-            IF (TYPE(1:6) == 'HEXA20' ) F06_NODES = 20
-            IF (TYPE(1:7) == 'TETRA10') F06_NODES = 10
-            IF (TYPE(1:7) == 'PENTA15') F06_NODES = 15
+            IF (SERIAL_ELEMENT%TYPE(1:5) == 'TETRA'  ) F06_NODES = 4
+            IF (SERIAL_ELEMENT%TYPE(1:5) == 'PENTA'  ) F06_NODES = 6
+            IF (SERIAL_ELEMENT%TYPE(1:6) == 'HEXA20' ) F06_NODES = 20
+            IF (SERIAL_ELEMENT%TYPE(1:7) == 'TETRA10') F06_NODES = 10
+            IF (SERIAL_ELEMENT%TYPE(1:7) == 'PENTA15') F06_NODES = 15
             K = 0
             DO I=1,NUM,NUM_PTS
                WRITE(F06,1311) EID_OUT_ARRAY(I,1), SOLID_OUTPUT_CID ( EID_OUT_ARRAY(I,1) ),                                        &
@@ -2540,7 +2544,7 @@ headr:IF (IHDR == 'Y') THEN
 
          ENDIF
 
-      ELSE IF ((TYPE(1:5) == 'QUAD4') .OR. (TYPE(1:5) == 'QUAD8') .OR. (TYPE(1:5) == 'TRIA6')) THEN
+      ELSE IF ((SERIAL_ELEMENT%TYPE(1:5) == 'QUAD4') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6')) THEN
          !CALL WRITE_OES_CQUAD4 ( NUM, FILL, ISUBCASE, ITABLE, TITLEI, STITLEI, LABELI )
 
          !CALL GET_STRESS_CODE(STRESS_CODE, IS_VON_MISES, IS_STRAIN, IS_FIBER_DISTANCE)
@@ -2548,7 +2552,7 @@ headr:IF (IHDR == 'Y') THEN
 
          IF (WRITE_OP2) THEN
 
-           IF ((STRE_LOC == 'CENTER  ') .AND. (TYPE(1:5) /= 'QUAD8') .AND. (TYPE(1:5) /= 'TRIA6')) THEN
+           IF ((STRE_LOC == 'CENTER  ') .AND. (SERIAL_ELEMENT%TYPE(1:5) /= 'QUAD8') .AND. (SERIAL_ELEMENT%TYPE(1:5) /= 'TRIA6')) THEN
               ! CQUAD4-33
   2           FORMAT(' *DEBUG:  WRITE_CQUAD4-33:  NUM=',I4, " NUM_PTS=", I4, " STRE_LOC=",A,"ITABLE=",I4)
               WRITE(ERR,2) NUM,NUM_PTS,STRE_LOC,ITABLE
@@ -2573,8 +2577,8 @@ headr:IF (IHDR == 'Y') THEN
               WRITE(ERR,3) NUM,NUM_PTS,STRE_LOC,ITABLE
               ELEMENT_TYPE = 144
               NUM_WIDE = 87 ! 2 + 17 * (4+1)  ! 4 nodes + 1 centroid
-              IF (TYPE(1:5) == 'QUAD8') ELEMENT_TYPE = 64      ! CQUAD8-64: same record as CQUAD4-144
-              IF (TYPE(1:5) == 'TRIA6') THEN
+              IF (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8') ELEMENT_TYPE = 64      ! CQUAD8-64: same record as CQUAD4-144
+              IF (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6') THEN
                  ELEMENT_TYPE = 75
                  NUM_WIDE = 2 + 17*NUM_PTS
               ENDIF
@@ -2594,9 +2598,9 @@ headr:IF (IHDR == 'Y') THEN
               CALL WRITE_OES3_STATIC(ITABLE, ISUBCASE, DEVICE_CODE, ELEMENT_TYPE, NUM_WIDE, STRESS_CODE, &
                                      TITLEI, STITLEI, LABELI, FIELD5_INT_MODE, FIELD6_EIGENVALUE)
               NODE_WORD = 4                                  ! MSC: number of nodes of the element after "CEN/" (8 for a CQUAD8)
-              IF (TYPE(1:5) == 'QUAD8') NODE_WORD = 8
+              IF (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8') NODE_WORD = 8
               WRITE(OP2) NVALUES
-              IF (TYPE(1:5) == 'TRIA6') THEN
+              IF (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6') THEN
                  ! CTRIA6-75: same record as CQUAD4-144 with 3 corners, 2 + 17*(3+1) = 70 words. OGEL has 2 rows (Z1, Z2) per point.
                  WRITE(OP2) (EID_OUT_ARRAY(NUM_PTS*I+1,1)*10+DEVICE_CODE, "CEN/", 6,                                                  &
                              (REAL(OGEL(2*NUM_PTS*I+1,J),4), J=1,8), (REAL(OGEL(2*NUM_PTS*I+2,J),4), J=1,8),                      &
@@ -2679,7 +2683,7 @@ headr:IF (IHDR == 'Y') THEN
                 ! Get abs POLY_FIT_ERR
             ABS_ANS(11) = MAX( DABS(MAX_ANS(11)), DABS(MIN_ANS(11)) )
 
-            IF ((STRE_LOC == 'CORNER  ') .OR. (TYPE(1:5) == 'QUAD8')) THEN
+            IF ((STRE_LOC == 'CORNER  ') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8')) THEN
                WRITE(F06,1408) FILL(1: 0),                                                                                      &
                                FILL(1: 0),       MAX_ANS(2),MAX_ANS(3),MAX_ANS(4),MAX_ANS(6),MAX_ANS(7),MAX_ANS(8),MAX_ANS(9),  &
                                                  MAX_ANS(10),MAX_ANS(11),                                                       &
@@ -2715,21 +2719,21 @@ headr:IF (IHDR == 'Y') THEN
 
          ENDIF
 
-      ELSE IF (TYPE == 'ROD     ') THEN
+      ELSE IF (SERIAL_ELEMENT%TYPE == 'ROD     ') THEN
          CALL WRITE_ROD (ISUBCASE, NUM, FILL(1:1), ITABLE, TITLEI, STITLEI, LABELI,  &
                          FIELD5_INT_MODE, FIELD6_EIGENVALUE, WRITE_F06, WRITE_OP2 )
 
-      ELSE IF (TYPE(1:5) == 'SHEAR') THEN
+      ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'SHEAR') THEN
          CALL WRITE_OES_CSHEAR(NUM, FILL, ISUBCASE, ITABLE, TITLEI, STITLEI, LABELI, &
                                FIELD5_INT_MODE, FIELD6_EIGENVALUE,                   &
                                WRITE_F06, WRITE_OP2)
 
-      ELSE IF (TYPE(1:5) == 'TRIA3') THEN
+      ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA3') THEN
          CALL WRITE_OES_CTRIA3(NUM, FILL, ISUBCASE, ITABLE, TITLEI, STITLEI, LABELI, &
                                FIELD5_INT_MODE, FIELD6_EIGENVALUE,                   &
                                WRITE_F06, WRITE_OP2)
 
-      ELSE IF (TYPE == 'BUSH    ') THEN
+      ELSE IF (SERIAL_ELEMENT%TYPE == 'BUSH    ') THEN
          IF (WRITE_OP2) THEN
              ELEMENT_TYPE = 102 ! CBUSH
              NUM_WIDE = 7       ! eid, tx, ty, tz, rx, ry, rz
@@ -2749,7 +2753,7 @@ headr:IF (IHDR == 'Y') THEN
             ENDDO
          ENDIF
 
-      ELSE IF (TYPE == 'USERIN  ') THEN
+      ELSE IF (SERIAL_ELEMENT%TYPE == 'USERIN  ') THEN
          IF (WRITE_F06) THEN
             DO I=1,NUM
                WRITE(F06,1902) EID_OUT_ARRAY(I,1), (OGEL(I,J),J=1,6)
@@ -2757,8 +2761,8 @@ headr:IF (IHDR == 'Y') THEN
          ENDIF
 
       ELSE
-         WRITE(ERR,9300) SUBR_NAME,TYPE
-         WRITE(F06,9300) SUBR_NAME,TYPE
+         WRITE(ERR,9300) SUBR_NAME,SERIAL_ELEMENT%TYPE
+         WRITE(F06,9300) SUBR_NAME,SERIAL_ELEMENT%TYPE
          FATAL_ERR = FATAL_ERR + 1
          CALL OUTA_HERE ( 'Y' )                            ! Coding error (elem type not valid) , so quit
       ENDIF
@@ -3126,9 +3130,9 @@ headr:IF (IHDR == 'Y') THEN
 
 !==============================================================================
       SUBROUTINE GET_SPRING_OP2_ELEMENT_TYPE(ELEMENT_TYPE)
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
       USE IOUNT1, ONLY      :  ERR
-      USE MODEL_STUF, ONLY  :  TYPE
       IMPLICIT NONE
       INTEGER(LONG)    :: ELEMENT_TYPE ! the OP2 flag for the element
       !               12345
@@ -3136,17 +3140,17 @@ headr:IF (IHDR == 'Y') THEN
       ! 12 : CELAS2
       ! 13 : CELAS3
       ! 14 : CELAS4
-      IF (TYPE(5:5) == "1") THEN
+      IF (SERIAL_ELEMENT%TYPE(5:5) == "1") THEN
           ELEMENT_TYPE = 11
-      ELSE IF (TYPE(5:5) == "2") THEN
+      ELSE IF (SERIAL_ELEMENT%TYPE(5:5) == "2") THEN
           ELEMENT_TYPE = 12
-      ELSE IF (TYPE(5:5) == "3") THEN
+      ELSE IF (SERIAL_ELEMENT%TYPE(5:5) == "3") THEN
           ELEMENT_TYPE = 13
-      ELSE IF (TYPE(5:5) == "4") THEN
+      ELSE IF (SERIAL_ELEMENT%TYPE(5:5) == "4") THEN
           ELEMENT_TYPE = 14
       ELSE
  42       FORMAT("TYPE(4:4)=",A," TYPE(5:5)=",A," TYPE(6:6)=",A)
-          WRITE(ERR,42) TYPE(4:4),TYPE(5:5),TYPE(6:6)
+          WRITE(ERR,42) SERIAL_ELEMENT%TYPE(4:4),SERIAL_ELEMENT%TYPE(5:5),SERIAL_ELEMENT%TYPE(6:6)
           ELEMENT_TYPE = -1
       ENDIF
       END SUBROUTINE GET_SPRING_OP2_ELEMENT_TYPE

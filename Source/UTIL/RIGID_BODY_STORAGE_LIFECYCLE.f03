@@ -35,6 +35,7 @@
    CONTAINS
 
       SUBROUTINE ALLOCATE_CB_ELM_OTM ( NAME_IN )
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Calculates how many rows/cols are going to be needed for element related OTM's (Output Transformation Matrices) for Craig-Bampton
 ! model generation runs and allocates memory to the arrays
@@ -51,7 +52,7 @@
 
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, ONEPP6
-      USE MODEL_STUF, ONLY            :  ELGP, ELOUT, ELMTYP, ETYPE, METYPE, NELGP, TYPE
+      USE MODEL_STUF, ONLY            :  ELOUT, ELMTYP, ETYPE, METYPE, NELGP
       USE CC_OUTPUT_DESCRIBERS, ONLY  :  STRN_LOC, STRE_LOC
       USE OUTPUT4_MATRICES, ONLY      :  OTM_ELFE, OTM_ELFN, OTM_STRE, OTM_STRN, TXT_ELFE, TXT_ELFN, TXT_STRE, TXT_STRN
       USE PARAMS, ONLY                :  OTMSKIP
@@ -100,7 +101,7 @@
 
              DO J = 1,NELE
 
-               TYPE  = ETYPE(J)
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
 
                IF      (ETYPE(J)(1:4) == 'ELAS') THEN
                   IF (ETYPE(J) == ELMTYP(I)) THEN
@@ -154,8 +155,8 @@
 
                ELSE
                   FATAL_ERR = FATAL_ERR + 1
-                  WRITE(ERR,963) SUBR_NAME, TYPE
-                  WRITE(F06,963) SUBR_NAME, TYPE
+                  WRITE(ERR,963) SUBR_NAME, SERIAL_ELEMENT%TYPE
+                  WRITE(F06,963) SUBR_NAME, SERIAL_ELEMENT%TYPE
                   CALL OUTA_HERE ( 'Y' )
 
                ENDIF
@@ -221,7 +222,7 @@
          NROWS_TXT = 0
          DO I=1,METYPE
             DO J = 1,NELE
-               TYPE  = ETYPE(J)
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J) == ELMTYP(I)) THEN
                   ELOUT_ELFN   = IAND(ELOUT(J,1), IBIT(ELOUT_ELFN_BIT))
                   IF (ELOUT_ELFN > 0) THEN
@@ -288,20 +289,20 @@
          NROWS_TXT = 0
          DO I=1,METYPE
             DO J = 1,NELE
-               TYPE  = ETYPE(J)
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J) == ELMTYP(I)) THEN
                   ELOUT_STRE = IAND(ELOUT(J,1),IBIT(ELOUT_STRE_BIT))
                   IF (ELOUT_STRE > 0) THEN
-                     IF (TYPE(1:4) == 'ELAS') THEN
+                     IF (SERIAL_ELEMENT%TYPE(1:4) == 'ELAS') THEN
                         NROWS_MAT = NROWS_MAT + 1
                         NROWS_TXT = NROWS_TXT + 1 + OTMSKIP
-                     ELSE IF (TYPE == 'ROD     ') THEN
+                     ELSE IF (SERIAL_ELEMENT%TYPE == 'ROD     ') THEN
                         NROWS_MAT = NROWS_MAT + 4
                         NROWS_TXT = NROWS_TXT + 4 + OTMSKIP
-                     ELSE IF (TYPE == 'BAR     ') THEN
+                     ELSE IF (SERIAL_ELEMENT%TYPE == 'BAR     ') THEN
                         NROWS_MAT = NROWS_MAT + 18
                         NROWS_TXT = NROWS_TXT + 18 + OTMSKIP
-                     ELSE IF (TYPE(1:5) == 'QUAD4') THEN
+                     ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD4') THEN
                         IF ((STRE_LOC == 'CORNER  ') .OR. (STRE_LOC == 'GAUSS   ')) THEN
                            NROWS_MAT = NROWS_MAT + 100     ! 10 stresses each for -Z1, Z1 mult by 5 (CENTER + 4 grids)
                            NROWS_TXT = NROWS_TXT + 100 + OTMSKIP
@@ -309,22 +310,22 @@
                            NROWS_MAT = NROWS_MAT + 20
                            NROWS_TXT = NROWS_TXT + 20 + OTMSKIP
                         ENDIF
-                     ELSE IF (TYPE(1:5) == 'TRIA3') THEN
+                     ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA3') THEN
                         NROWS_MAT = NROWS_MAT + 20
                         NROWS_TXT = NROWS_TXT + 20 + OTMSKIP
-                     ELSE IF (TYPE(1:5) == 'SHEAR') THEN
+                     ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'SHEAR') THEN
                         NROWS_MAT = NROWS_MAT + 3
                         NROWS_TXT = NROWS_TXT + 3 + OTMSKIP
-                     ELSE IF (TYPE(1:5) == 'TRIA6') THEN
+                     ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6') THEN
                         NROWS_MAT = NROWS_MAT + 80         ! 10 each for -Z1, Z1 mult by 4 (CENTER + 3 corner grids)
                         NROWS_TXT = NROWS_TXT + 80 + OTMSKIP
-                     ELSE IF (TYPE(1:5) == 'QUAD8') THEN
+                     ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8') THEN
                         NROWS_MAT = NROWS_MAT + 100        ! 10 each for -Z1, Z1 mult by 5 (CENTER + 4 corner grids)
                         NROWS_TXT = NROWS_TXT + 100 + OTMSKIP
-                     ELSE IF (TYPE == 'USERIN  ') THEN
+                     ELSE IF (SERIAL_ELEMENT%TYPE == 'USERIN  ') THEN
                         NROWS_MAT = NROWS_MAT + 9
                         NROWS_TXT = NROWS_TXT + 9 + OTMSKIP
-                     ELSE IF ((TYPE(1:4) == 'HEXA') .OR. (TYPE(1:5) == 'PENTA') .OR. (TYPE(1:5) == 'TETRA')) THEN
+                     ELSE IF ((SERIAL_ELEMENT%TYPE(1:4) == 'HEXA') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'PENTA') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TETRA')) THEN
                         NROWS_MAT = NROWS_MAT + 6
                         NROWS_TXT = NROWS_TXT + 6 + OTMSKIP
                      ENDIF
@@ -389,11 +390,11 @@
          NROWS_TXT = 0
          DO I=1,METYPE
             DO J = 1,NELE
-               TYPE  = ETYPE(J)
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J) == ELMTYP(I)) THEN
                   ELOUT_STRN = IAND(ELOUT(J,1),IBIT(ELOUT_STRN_BIT))
                   IF (ELOUT_STRN > 0) THEN
-                     IF      (TYPE(1:5) == 'QUAD4') THEN
+                     IF      (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD4') THEN
                         IF ((STRN_LOC == 'CORNER  ') .OR. (STRN_LOC == 'GAUSS   ')) THEN
                            NROWS_MAT = NROWS_MAT + 100     ! 10 strains each for -Z1, Z1 mult by 5 (CENTER + 4 grids)
                            NROWS_TXT = NROWS_TXT + 100 + OTMSKIP
@@ -401,22 +402,22 @@
                            NROWS_MAT = NROWS_MAT + 20
                            NROWS_TXT = NROWS_TXT + 20 + OTMSKIP
                         ENDIF
-                     ELSE IF (TYPE(1:5) == 'TRIA3') THEN
+                     ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA3') THEN
                         NROWS_MAT = NROWS_MAT + 20
                         NROWS_TXT = NROWS_TXT + 20 + OTMSKIP
-                     ELSE IF (TYPE(1:5) == 'SHEAR') THEN
+                     ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'SHEAR') THEN
                         NROWS_MAT = NROWS_MAT + 3
                         NROWS_TXT = NROWS_TXT + 3 + OTMSKIP
-                     ELSE IF (TYPE(1:5) == 'TRIA6') THEN
+                     ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6') THEN
                         NROWS_MAT = NROWS_MAT + 80         ! 10 each for -Z1, Z1 mult by 4 (CENTER + 3 corner grids)
                         NROWS_TXT = NROWS_TXT + 80 + OTMSKIP
-                     ELSE IF (TYPE(1:5) == 'QUAD8') THEN
+                     ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8') THEN
                         NROWS_MAT = NROWS_MAT + 100        ! 10 each for -Z1, Z1 mult by 5 (CENTER + 4 corner grids)
                         NROWS_TXT = NROWS_TXT + 100 + OTMSKIP
-                     ELSE IF (TYPE == 'USERIN  ') THEN
+                     ELSE IF (SERIAL_ELEMENT%TYPE == 'USERIN  ') THEN
                         NROWS_MAT = NROWS_MAT + 9
                         NROWS_TXT = NROWS_TXT + 9 + OTMSKIP
-                     ELSE IF ((TYPE(1:4) == 'HEXA') .OR. (TYPE(1:5) == 'PENTA') .OR. (TYPE(1:5) == 'TETRA')) THEN
+                     ELSE IF ((SERIAL_ELEMENT%TYPE(1:4) == 'HEXA') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'PENTA') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TETRA')) THEN
                         NROWS_MAT = NROWS_MAT + 6
                         NROWS_TXT = NROWS_TXT + 6 + OTMSKIP
                      ENDIF

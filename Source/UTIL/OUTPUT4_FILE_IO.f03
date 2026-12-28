@@ -1473,7 +1473,8 @@
       END SUBROUTINE OUTPUT4_PROC
 
 
-      SUBROUTINE READ_IN4_FULL_MAT ( ELEM_TYP, ELEM_ID, MAT_NAME_IN, NRI, NCI, UNT, FILNAM, MAT_FULL, IERRT, CALLING_SUBR )
+      RECURSIVE SUBROUTINE READ_IN4_FULL_MAT ( CTX, ELEM_TYP, ELEM_ID, MAT_NAME_IN, NRI, NCI, UNT, FILNAM, MAT_FULL, IERRT, CALLING_SUBR )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Reads a matrix that is in full NASTRAN OUTPUT4 format from file FILNAM attached to unit UNT
 
@@ -1482,12 +1483,12 @@
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, FATAL_ERR
       USE TIMDAT, ONLY                 :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO
-      USE MODEL_STUF, ONLY            :  NUM_EMG_FATAL_ERRS
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
       USE FILE_LIFECYCLE, ONLY   :  OUTA_HERE
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'READ_IN4_FULL_MAT'
       CHARACTER(LEN=*), INTENT(IN)    :: CALLING_SUBR      ! Name of subr that called this one
@@ -1544,7 +1545,7 @@ do_1: DO                                                   ! Loop over unknown n
          MAT_NUM = MAT_NUM + 1                             ! Read header for a matrix
          READ(UNT,IOSTAT=IOCHK) NCOLS, NROWS, FORM, PREC, MAT_NAME        ;  REC_NUM = REC_NUM + 1
          IF (PREC /= 2) THEN
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             FATAL_ERR          = FATAL_ERR + 1
             WRITE(ERR,956) PREC, FILNAM
             WRITE(F06,956) PREC, FILNAM
@@ -1610,7 +1611,7 @@ do_1: DO                                                   ! Loop over unknown n
 
                   WRITE(ERR,953) ELEM_TYP, ELEM_ID, MAT_NAME, FILNAM, NRI, NCI, NROWS, NCOLS
                   WRITE(F06,953) ELEM_TYP, ELEM_ID, MAT_NAME, FILNAM, NRI, NCI, NROWS, NCOLS
-                  NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+                  CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                   FATAL_ERR          = FATAL_ERR + 1
                   IERRT              = IERRT + IERR1
                   RETURN
@@ -1686,7 +1687,7 @@ do_1: DO                                                   ! Loop over unknown n
 
 ! ##################################################################################################################################
 
-      SUBROUTINE IN4_READ_ERR ( II )
+      RECURSIVE SUBROUTINE IN4_READ_ERR ( II )
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, SPARSE_INDEX
       USE IOUNT1, ONLY                :  ERR, F06

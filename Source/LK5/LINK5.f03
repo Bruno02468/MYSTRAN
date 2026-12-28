@@ -35,6 +35,7 @@
    CONTAINS
 
       SUBROUTINE LINK5
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! LINK5 takes the L-set displacements solved for in LINK3 (statics) or LINK4 (eigenvalues) and builds it back up to the G-set.
 ! See Appendix B to the MYSTRAN User's Reference Guide for an explanation of how this is done.
@@ -42,7 +43,7 @@
 ! In addition, for Craig-Bampton model generation (SOL = GEN CB MODEL or 31), array PHIXA is expanded to G-set size
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  WRT_BUG, WRT_ERR, ERR, F06, L1H, L2A, L2E, L2F, L3A, L5A, L5B, SC1
+      USE IOUNT1, ONLY            :  WRT_ERR, ERR, F06, L1H, L2A, L2E, L2F, L3A, L5A, L5B, SC1
       USE IOUNT1, ONLY                :  LINK1H, LINK2A, LINK2E, LINK2F, LINK3A, LINK5A, LINK5B
       USE IOUNT1, ONLY                :  L1H_MSG, L2A_MSG, L2E_MSG, L2F_MSG, L3A_MSG, L5A_MSG, L5B_MSG
       USE IOUNT1, ONLY                :  ERRSTAT, L1HSTAT, L2ESTAT, L2FSTAT, L3ASTAT
@@ -127,7 +128,7 @@
 ! Initialize WRT_BUG
 
       DO I=0,MBUG-1
-         WRT_BUG(I) = 0
+         SERIAL_ELEMENT%WRT_BUG(I) = 0
       ENDDO
 
 ! Get date and time, write to screen

@@ -35,20 +35,19 @@
    CONTAINS
 
       SUBROUTINE GPWG ( WHICH )
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Generates rigid body mass properties for the finite element model
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  ERR, F06, OP2, SC1, WRT_BUG, WRT_ERR
+      USE IOUNT1, ONLY            :  ERR, F06, OP2, SC1, WRT_ERR
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, ELDT_BUG_ME_BIT, IBIT, MBUG, MELGP, NCONM2, NCORD, NELE, NGRID, SOL_NAME, WARN_ERR
       USE PARAMS, ONLY                :  EPSIL, GRDPNT, MEFMGRID, MEFMLOC, SUPWARN, WTMASS
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO
-      USE MODEL_STUF, ONLY            :  AGRID, BGRID, CONM2, CORD, CAN_ELEM_TYPE_OFFSET, ELDT, ELGP, NUM_EMG_FATAL_ERRS,          &
-                                         GRID, GRID_ID, MCG, ME, MEFFMASS_CALC, MEFM_RB_MASS,                                      &
-                                         MODEL_MASS, MODEL_IXX, MODEL_IYY, MODEL_IZZ, MODEL_XCG, MODEL_YCG, MODEL_ZCG,             &
-                                         OFFDIS, OFFSET, PLY_NUM, RCONM2, RGRID, TE, TYPE, USERIN_RBM0
+      USE MODEL_STUF, ONLY            :  CONM2, CORD, ELDT, GRID, GRID_ID, MCG, MEFFMASS_CALC, MEFM_RB_MASS, MODEL_MASS, &
+                                         MODEL_IXX, MODEL_IYY, MODEL_IZZ, MODEL_XCG, MODEL_YCG, MODEL_ZCG, RCONM2, RGRID
 
       USE DOF_ARRAY_INDEXING, ONLY    :  GET_ARRAY_ROW_NUM, GET_GRID_NUM_COMPS
       USE EMG_MOD, ONLY               :  EMG
@@ -192,33 +191,33 @@
       IERROR = 0
       CALL COUNTER_INIT('    Working on element', NELE)
 elems:DO I = 1,NELE
-         PLY_NUM = 0
-         CALL EMG ( I   , OPT, 'N', SUBR_NAME, 'N' )       ! 'N' means do not write to BUG file
+         SERIAL_ELEMENT%PLY_NUM = 0
+         CALL EMG ( SERIAL_ELEMENT, I   , OPT, 'N', SUBR_NAME, 'N' )       ! 'N' means do not write to BUG file
 
-         IF (NUM_EMG_FATAL_ERRS == 0) THEN
+         IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS == 0) THEN
 
-            IF (TYPE /= 'USERIN  ') THEN
+            IF (SERIAL_ELEMENT%TYPE /= 'USERIN  ') THEN
 
 res_or_oa:     IF ((WHICH(1:8) == 'OA MODEL') .OR. (WHICH == 'RESIDUAL STR')) THEN
 
-elgp_do:          DO J=1,ELGP
+elgp_do:          DO J=1,SERIAL_ELEMENT%ELGP
 
                      BASIC_OFF(1) = ZERO
                      BASIC_OFF(2) = ZERO
                      BASIC_OFF(3) = ZERO
-                     IF (CAN_ELEM_TYPE_OFFSET == 'Y') THEN
-                        IF (OFFSET(J) == 'Y') THEN               ! Calc (or set to 0) elem offset in basic (BASIC_OFF) at this grid
-                           IF ((TYPE(1:5) == 'TRIA3') .OR. (TYPE(1:5) == 'QUAD4') .OR. (TYPE(1:5) == 'TRIA6') .OR. (TYPE(1:5) == 'QUAD8')) THEN
+                     IF (SERIAL_ELEMENT%CAN_ELEM_TYPE_OFFSET == 'Y') THEN
+                        IF (SERIAL_ELEMENT%OFFSET(J) == 'Y') THEN               ! Calc (or set to 0) elem offset in basic (BASIC_OFF) at this grid
+                           IF ((SERIAL_ELEMENT%TYPE(1:5) == 'TRIA3') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD4') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8')) THEN
                                                                  ! Plate offsets are in local elem coords (see subr ELMOFF)
-                              LOCAL_OFF(1) = OFFDIS(J,1)
-                              LOCAL_OFF(2) = OFFDIS(J,2)
-                              LOCAL_OFF(3) = OFFDIS(J,3)
-                              CALL MATMULT_FFF_T ( TE, LOCAL_OFF, 3, 3, 1, BASIC_OFF )
+                              LOCAL_OFF(1) = SERIAL_ELEMENT%OFFDIS(J,1)
+                              LOCAL_OFF(2) = SERIAL_ELEMENT%OFFDIS(J,2)
+                              LOCAL_OFF(3) = SERIAL_ELEMENT%OFFDIS(J,3)
+                              CALL MATMULT_FFF_T ( SERIAL_ELEMENT%TE, LOCAL_OFF, 3, 3, 1, BASIC_OFF )
                            ELSE                                  ! Other elem offsets are in global coords at the grid
-                              GLOBAL_OFF(1) = OFFDIS(J,1)
-                              GLOBAL_OFF(2) = OFFDIS(J,2)
-                              GLOBAL_OFF(3) = OFFDIS(J,3)
-                              CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, AGRID(J), GRID_ID_ROW_NUM )
+                              GLOBAL_OFF(1) = SERIAL_ELEMENT%OFFDIS(J,1)
+                              GLOBAL_OFF(2) = SERIAL_ELEMENT%OFFDIS(J,2)
+                              GLOBAL_OFF(3) = SERIAL_ELEMENT%OFFDIS(J,3)
+                              CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, SERIAL_ELEMENT%AGRID(J), GRID_ID_ROW_NUM )
                               ACID_G = GRID(GRID_ID_ROW_NUM,3)
                               IF (ACID_G /= 0) THEN
 k_do111:                         DO K=1,NCORD
@@ -238,18 +237,18 @@ k_do111:                         DO K=1,NCORD
                         ENDIF
                      ENDIF
 
-                     CALL GET_GRID_NUM_COMPS ( BGRID(J), NUM_COMPS, SUBR_NAME )
+                     CALL GET_GRID_NUM_COMPS ( SERIAL_ELEMENT%BGRID(J), NUM_COMPS, SUBR_NAME )
                      JDOFE(J) = NUM_COMPS*(J - 1) + 1
-                     XDE(1,J) = RGRID(BGRID(J),1) + BASIC_OFF(1) - XREF(1)
-                     XDE(2,J) = RGRID(BGRID(J),2) + BASIC_OFF(2) - XREF(2)
-                     XDE(3,J) = RGRID(BGRID(J),3) + BASIC_OFF(3) - XREF(3)
+                     XDE(1,J) = RGRID(SERIAL_ELEMENT%BGRID(J),1) + BASIC_OFF(1) - XREF(1)
+                     XDE(2,J) = RGRID(SERIAL_ELEMENT%BGRID(J),2) + BASIC_OFF(2) - XREF(2)
+                     XDE(3,J) = RGRID(SERIAL_ELEMENT%BGRID(J),3) + BASIC_OFF(3) - XREF(3)
 
                   ENDDO elgp_do
                                                            ! Rigid body mass D'*ME*D from the translational terms of ME. Assumes
                                                            ! the terms for a pair of grids are the same for x, y and z
-                  DO J=1,ELGP
-                     DO K2=1,ELGP
-                        MJK   = ME(JDOFE(J),JDOFE(K2))
+                  DO J=1,SERIAL_ELEMENT%ELGP
+                     DO K2=1,SERIAL_ELEMENT%ELGP
+                        MJK   = SERIAL_ELEMENT%ME(JDOFE(J),JDOFE(K2))
                         IF (MJK == ZERO) CYCLE
                         MASS  = MASS + MJK
                         MX    = MX + MJK*XDE(1,J)
@@ -276,23 +275,23 @@ k_do111:                         DO K=1,NCORD
 
 userin:        IF ((WHICH(1:8) == 'OA MODEL') .OR. (WHICH(1:6) == 'USERIN')) THEN
 
-                  M0   = USERIN_RBM0(1,1)
+                  M0   = SERIAL_ELEMENT%USERIN_RBM0(1,1)
                   MASS = MASS + M0
                   IF (DABS(M0) > EPS1) THEN
-                     XD(1) = USERIN_RBM0(2,6)/M0 !- XREF(1)
-                     XD(2) = USERIN_RBM0(3,4)/M0 !- XREF(2)
-                     XD(3) = USERIN_RBM0(1,5)/M0 !- XREF(3)
+                     XD(1) = SERIAL_ELEMENT%USERIN_RBM0(2,6)/M0 !- XREF(1)
+                     XD(2) = SERIAL_ELEMENT%USERIN_RBM0(3,4)/M0 !- XREF(2)
+                     XD(3) = SERIAL_ELEMENT%USERIN_RBM0(1,5)/M0 !- XREF(3)
                      MX    = MX + M0*XD(1)
                      MY    = MY + M0*XD(2)
                      MZ    = MZ + M0*XD(3)
 
                      ! NOTE: USERIN_RBM0 was calc'd rel to GRDPNT grid point
-                     MOI1(1,1) = MOI1(1,1) + USERIN_RBM0(4,4)
-                     MOI1(2,2) = MOI1(2,2) + USERIN_RBM0(5,5)
-                     MOI1(3,3) = MOI1(3,3) + USERIN_RBM0(6,6)
-                     MOI1(2,1) = MOI1(2,1) + USERIN_RBM0(5,4)
-                     MOI1(3,1) = MOI1(3,1) + USERIN_RBM0(6,4)
-                     MOI1(3,2) = MOI1(3,2) + USERIN_RBM0(6,5)
+                     MOI1(1,1) = MOI1(1,1) + SERIAL_ELEMENT%USERIN_RBM0(4,4)
+                     MOI1(2,2) = MOI1(2,2) + SERIAL_ELEMENT%USERIN_RBM0(5,5)
+                     MOI1(3,3) = MOI1(3,3) + SERIAL_ELEMENT%USERIN_RBM0(6,6)
+                     MOI1(2,1) = MOI1(2,1) + SERIAL_ELEMENT%USERIN_RBM0(5,4)
+                     MOI1(3,1) = MOI1(3,1) + SERIAL_ELEMENT%USERIN_RBM0(6,4)
+                     MOI1(3,2) = MOI1(3,2) + SERIAL_ELEMENT%USERIN_RBM0(6,5)
                   ELSE
                      XD(1) = ZERO
                      XD(2) = ZERO
@@ -305,7 +304,7 @@ userin:        IF ((WHICH(1:8) == 'OA MODEL') .OR. (WHICH(1:6) == 'USERIN')) THE
 
          ELSE
 
-            IERROR = IERROR + NUM_EMG_FATAL_ERRS
+            IERROR = IERROR + SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS
             CYCLE
 
          ENDIF
@@ -843,6 +842,7 @@ userin:        IF ((WHICH(1:8) == 'OA MODEL') .OR. (WHICH(1:6) == 'USERIN')) THE
 
 
       SUBROUTINE GPWG_USERIN ( IEID )
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Generates rigid body mass properties for one USERIN element
 
@@ -852,7 +852,7 @@ userin:        IF ((WHICH(1:8) == 'OA MODEL') .OR. (WHICH(1:6) == 'USERIN')) THE
       USE PARAMS, ONLY                :  EPSIL, GRDPNT, MEFMGRID, SUPWARN, WTMASS
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO
-      USE MODEL_STUF, ONLY            :  NUM_EMG_FATAL_ERRS, EID, GRID_ID, ME, PLY_NUM, RGRID, USERIN_RBM0
+      USE MODEL_STUF, ONLY            :  GRID_ID, RGRID
 
 
       USE DOF_ARRAY_INDEXING, ONLY    :  GET_ARRAY_ROW_NUM
@@ -941,16 +941,16 @@ userin:        IF ((WHICH(1:8) == 'OA MODEL') .OR. (WHICH(1:6) == 'USERIN')) THE
       OPT(6) = 'N'                                         ! OPT(6) is for calc of KE-diff stiff
 
       IERROR  = 0
-      PLY_NUM = 0
-      CALL EMG ( IEID, OPT, 'N', SUBR_NAME, 'N' )          ! 'N' means do not write to BUG file
+      SERIAL_ELEMENT%PLY_NUM = 0
+      CALL EMG ( SERIAL_ELEMENT, IEID, OPT, 'N', SUBR_NAME, 'N' )          ! 'N' means do not write to BUG file
 
-      IF (NUM_EMG_FATAL_ERRS == 0) THEN
+      IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS == 0) THEN
 
-         M0   = USERIN_RBM0(1,1)
+         M0   = SERIAL_ELEMENT%USERIN_RBM0(1,1)
          IF (DABS(M0) > EPS1) THEN
-            XD(1) = USERIN_RBM0(2,6)/M0 !- XREF(1)
-            XD(2) = USERIN_RBM0(3,4)/M0 !- XREF(2)
-            XD(3) = USERIN_RBM0(1,5)/M0 !- XREF(3)
+            XD(1) = SERIAL_ELEMENT%USERIN_RBM0(2,6)/M0 !- XREF(1)
+            XD(2) = SERIAL_ELEMENT%USERIN_RBM0(3,4)/M0 !- XREF(2)
+            XD(3) = SERIAL_ELEMENT%USERIN_RBM0(1,5)/M0 !- XREF(3)
             MX    = MX + M0*XD(1)
             MY    = MY + M0*XD(2)
             MZ    = MZ + M0*XD(3)
@@ -982,7 +982,7 @@ userin:        IF ((WHICH(1:8) == 'OA MODEL') .OR. (WHICH(1:6) == 'USERIN')) THE
 ! Output results so far
 
       IF (GRDPNT >= 0) THEN
-         WRITE(F06,1000) EID
+         WRITE(F06,1000) SERIAL_ELEMENT%EID
          IF (GRDPNT == 0) THEN
             WRITE(F06,1001)
          ELSE IF (GRDPNT > 0) THEN
@@ -999,11 +999,11 @@ userin:        IF ((WHICH(1:8) == 'OA MODEL') .OR. (WHICH(1:6) == 'USERIN')) THE
          WRITE(F06,1021)
          WRITE(F06,1901)
          DO I=1,3
-            WRITE(F06,1022) (USERIN_RBM0(I,J),J=1,6)
+            WRITE(F06,1022) (SERIAL_ELEMENT%USERIN_RBM0(I,J),J=1,6)
          ENDDO
          WRITE(F06,1902)
          DO I=4,6
-            WRITE(F06,1022) (USERIN_RBM0(I,J),J=1,6)
+            WRITE(F06,1022) (SERIAL_ELEMENT%USERIN_RBM0(I,J),J=1,6)
          ENDDO
          WRITE(F06,1901)
          WRITE(F06,*)
@@ -1012,7 +1012,7 @@ userin:        IF ((WHICH(1:8) == 'OA MODEL') .OR. (WHICH(1:6) == 'USERIN')) THE
          WRITE(F06,1006)
          WRITE(F06,1900)
          DO I=1,3
-            WRITE(F06,1101) (USERIN_RBM0(I+3,J+3),J=1,3)
+            WRITE(F06,1101) (SERIAL_ELEMENT%USERIN_RBM0(I+3,J+3),J=1,3)
          ENDDO
          WRITE(F06,1900)
          WRITE(F06,*)
@@ -1033,7 +1033,7 @@ userin:        IF ((WHICH(1:8) == 'OA MODEL') .OR. (WHICH(1:6) == 'USERIN')) THE
       TRANS(3,2) =  TRANS(2,3)
       DO I=1,3
          DO J=1,3
-            MOI1(I,J) = USERIN_RBM0(I+3,J+3) - TRANS(I,J)
+            MOI1(I,J) = SERIAL_ELEMENT%USERIN_RBM0(I+3,J+3) - TRANS(I,J)
          ENDDO
       ENDDO
 
@@ -1127,7 +1127,7 @@ userin:        IF ((WHICH(1:8) == 'OA MODEL') .OR. (WHICH(1:6) == 'USERIN')) THE
       END SUBROUTINE GPWG_USERIN
 
 
-      SUBROUTINE RB_DISP_MATRIX_PROC ( REF_PT_TXT, REF_PT )
+      RECURSIVE SUBROUTINE RB_DISP_MATRIX_PROC ( REF_PT_TXT, REF_PT )
 
 ! Generates a 6 x 6 rigid body displacement matrix in global coords for one grid point via the following procedure:
 !    1) for each grid generate a 6 x 6 rigid body displ matrix in basic coords relative to the reference grid which can be:
@@ -1494,7 +1494,7 @@ userin:        IF ((WHICH(1:8) == 'OA MODEL') .OR. (WHICH(1:6) == 'USERIN')) THE
    ! Compatibility entry point for USER_DEFINED_ELEMENTS. The module procedure remains
    ! available to existing GRID_POINT_WEIGHT callers while this external symbol avoids
    ! a module dependency cycle through EMG_MOD.
-      SUBROUTINE RB_DISP_MATRIX_PROC ( REF_PT_TXT, REF_PT )
+      RECURSIVE SUBROUTINE RB_DISP_MATRIX_PROC ( REF_PT_TXT, REF_PT )
 
       USE GRID_POINT_WEIGHT, ONLY : RB_DISP_MATRIX_PROC_MOD => RB_DISP_MATRIX_PROC
 

@@ -38,7 +38,7 @@
 
    CONTAINS
 
-      SUBROUTINE ALLOCATED_MEMORY ( ARRAY_NAME, MB_ALLOCATED, WHAT, WRITE_TABLE, CURRENT_MB_ALLOCATED, CALLING_SUBR )
+      RECURSIVE SUBROUTINE ALLOCATED_MEMORY ( ARRAY_NAME, MB_ALLOCATED, WHAT, WRITE_TABLE, CURRENT_MB_ALLOCATED, CALLING_SUBR )
 
 ! Keeps track of memory allocated to every ALLOCATABLE array. Array ALLOCATED_ARRAY_MEM, after this subr has run, will have the
 ! amount of memory that is currently allocated to ARRAY_NAME. The output CURRENT_MB_ALLOCATED is what was allocated to
@@ -374,6 +374,7 @@ j_do:    DO J=1,LEN(ARRAY_NAME)
 
 
       SUBROUTINE CHK_ARRAY_ALLOC_STAT
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Checks allocation status of all allocatable arrays. User has to include a Bulk Data DEBUG entry (see module DEBUG_PARAMS for
 ! which DEBUG to use)
@@ -416,17 +417,17 @@ j_do:    DO J=1,LEN(ARRAY_NAME)
       ENDDO
 
       IF (ALLOCATED( ABAND                          )) THEN;  NAME(  1) = 'ABAND                          ';  IA(  1) = 1;   ENDIF
-      IF (ALLOCATED( AGRID                          )) THEN;  NAME(  2) = 'AGRID                          ';  IA(  2) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%AGRID                          )) THEN;  NAME(  2) = 'AGRID                          ';  IA(  2) = 1;   ENDIF
       IF (ALLOCATED( ALG                            )) THEN;  NAME(  3) = 'ALG                            ';  IA(  3) = 1;   ENDIF
       IF (ALLOCATED( ALL_SETS_ARRAY                 )) THEN;  NAME(  4) = 'ALL_SETS_ARRAY                 ';  IA(  4) = 1;   ENDIF
       IF (ALLOCATED( AROW                           )) THEN;  NAME(  5) = 'AROW                           ';  IA(  5) = 1;   ENDIF
       IF (ALLOCATED( BAROFF                         )) THEN;  NAME(  6) = 'BAROFF                         ';  IA(  6) = 1;   ENDIF
       IF (ALLOCATED( BUSHOFF                        )) THEN;  NAME(  7) = 'BUSHOFF                        ';  IA(  7) = 1;   ENDIF
       IF (ALLOCATED( BBAND                          )) THEN;  NAME(  8) = 'BBAND                          ';  IA(  8) = 1;   ENDIF
-      IF (ALLOCATED( BE1                            )) THEN;  NAME(  9) = 'BE1                            ';  IA(  9) = 1;   ENDIF
-      IF (ALLOCATED( BE2                            )) THEN;  NAME( 10) = 'BE2                            ';  IA( 10) = 1;   ENDIF
-      IF (ALLOCATED( BE3                            )) THEN;  NAME( 11) = 'BE3                            ';  IA( 11) = 1;   ENDIF
-      IF (ALLOCATED( BGRID                          )) THEN;  NAME( 12) = 'BGRID                          ';  IA( 12) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%BE1                            )) THEN;  NAME(  9) = 'BE1                            ';  IA(  9) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%BE2                            )) THEN;  NAME( 10) = 'BE2                            ';  IA( 10) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%BE3                            )) THEN;  NAME( 11) = 'BE3                            ';  IA( 11) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%BGRID                          )) THEN;  NAME( 12) = 'BGRID                          ';  IA( 12) = 1;   ENDIF
       IF (ALLOCATED( CCS1                           )) THEN;  NAME( 13) = 'CCS1                           ';  IA( 13) = 1;   ENDIF
       IF (ALLOCATED( CCS2                           )) THEN;  NAME( 14) = 'CCS2                           ';  IA( 14) = 1;   ENDIF
       IF (ALLOCATED( CCS3                           )) THEN;  NAME( 15) = 'CCS3                           ';  IA( 15) = 1;   ENDIF
@@ -442,8 +443,8 @@ j_do:    DO J=1,LEN(ARRAY_NAME)
       IF (ALLOCATED( CRS3                           )) THEN;  NAME( 25) = 'CRS3                           ';  IA( 25) = 1;   ENDIF
       IF (ALLOCATED( DLR                            )) THEN;  NAME( 26) = 'DLR                            ';  IA( 26) = 1;   ENDIF
       IF (ALLOCATED( DLRt                           )) THEN;  NAME( 27) = 'DLRt                           ';  IA( 27) = 1;   ENDIF
-      IF (ALLOCATED( DOFPIN                         )) THEN;  NAME( 28) = 'DOFPIN                         ';  IA( 28) = 1;   ENDIF
-      IF (ALLOCATED( DT                             )) THEN;  NAME( 29) = 'DT                             ';  IA( 29) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%DOFPIN                         )) THEN;  NAME( 28) = 'DOFPIN                         ';  IA( 28) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%DT                             )) THEN;  NAME( 29) = 'DT                             ';  IA( 29) = 1;   ENDIF
       IF (ALLOCATED( DUM1                           )) THEN;  NAME( 30) = 'DUM1                           ';  IA( 30) = 1;   ENDIF
       IF (ALLOCATED( DUM2                           )) THEN;  NAME( 31) = 'DUM2                           ';  IA( 31) = 1;   ENDIF
       IF (ALLOCATED( DUM3                           )) THEN;  NAME( 32) = 'DUM3                           ';  IA( 32) = 1;   ENDIF
@@ -705,9 +706,9 @@ j_do:    DO J=1,LEN(ARRAY_NAME)
       IF (ALLOCATED( KAA_FULL                       )) THEN;  NAME(292) = 'KAA_FULL                       ';  IA(292) = 1;   ENDIF
       IF (ALLOCATED( KAO                            )) THEN;  NAME(293) = 'KAO                            ';  IA(293) = 1;   ENDIF
       IF (ALLOCATED( KAO_FULL                       )) THEN;  NAME(294) = 'KAO_FULL                       ';  IA(294) = 1;   ENDIF
-      IF (ALLOCATED( KE                             )) THEN;  NAME(295) = 'KE                             ';  IA(295) = 1;   ENDIF
-      IF (ALLOCATED( KED                            )) THEN;  NAME(296) = 'KED                            ';  IA(296) = 1;   ENDIF
-      IF (ALLOCATED( KEM                            )) THEN;  NAME(297) = 'KEM                            ';  IA(297) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%KE                             )) THEN;  NAME(295) = 'KE                             ';  IA(295) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%KED                            )) THEN;  NAME(296) = 'KED                            ';  IA(296) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%KEM                            )) THEN;  NAME(297) = 'KEM                            ';  IA(297) = 1;   ENDIF
       IF (ALLOCATED( KFF                            )) THEN;  NAME(298) = 'KFF                            ';  IA(298) = 1;   ENDIF
       IF (ALLOCATED( KFF_FULL                       )) THEN;  NAME(299) = 'KFF_FULL                       ';  IA(299) = 1;   ENDIF
       IF (ALLOCATED( KFS                            )) THEN;  NAME(300) = 'KFS                            ';  IA(300) = 1;   ENDIF
@@ -755,7 +756,7 @@ j_do:    DO J=1,LEN(ARRAY_NAME)
       IF (ALLOCATED( MAO_FULL                       )) THEN;  NAME(342) = 'MAO_FULL                       ';  IA(342) = 1;   ENDIF
       IF (ALLOCATED( MATANGLE                       )) THEN;  NAME(343) = 'MATANGLE                       ';  IA(343) = 1;   ENDIF
       IF (ALLOCATED( MATL                           )) THEN;  NAME(344) = 'MATL                           ';  IA(344) = 1;   ENDIF
-      IF (ALLOCATED( ME                             )) THEN;  NAME(345) = 'ME                             ';  IA(345) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%ME                             )) THEN;  NAME(345) = 'ME                             ';  IA(345) = 1;   ENDIF
       IF (ALLOCATED( MEFFMASS                       )) THEN;  NAME(346) = 'MEFFMASS                       ';  IA(346) = 1;   ENDIF
       IF (ALLOCATED( MFF                            )) THEN;  NAME(347) = 'MFF                            ';  IA(347) = 1;   ENDIF
       IF (ALLOCATED( MFF_FULL                       )) THEN;  NAME(348) = 'MFF_FULL                       ';  IA(348) = 1;   ENDIF
@@ -800,8 +801,8 @@ j_do:    DO J=1,LEN(ARRAY_NAME)
       IF (ALLOCATED( MXXn                           )) THEN;  NAME(387) = 'MXXn                           ';  IA(387) = 1;   ENDIF
       IF (ALLOCATED( NL_SID                         )) THEN;  NAME(388) = 'NL_SID                         ';  IA(388) = 1;   ENDIF
       IF (ALLOCATED( OELOUT                         )) THEN;  NAME(389) = 'OELOUT                         ';  IA(389) = 1;   ENDIF
-      IF (ALLOCATED( OFFDIS                         )) THEN;  NAME(390) = 'OFFDIS                         ';  IA(390) = 1;   ENDIF
-      IF (ALLOCATED( OFFSET                         )) THEN;  NAME(391) = 'OFFSET                         ';  IA(391) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%OFFDIS                         )) THEN;  NAME(390) = 'OFFDIS                         ';  IA(390) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%OFFSET                         )) THEN;  NAME(391) = 'OFFSET                         ';  IA(391) = 1;   ENDIF
       IF (ALLOCATED( OGEL                           )) THEN;  NAME(392) = 'OGEL                           ';  IA(392) = 1;   ENDIF
       IF (ALLOCATED( OGROUT                         )) THEN;  NAME(393) = 'OGROUT                         ';  IA(393) = 1;   ENDIF
       IF (ALLOCATED( ONE_SET_ARRAY                  )) THEN;  NAME(394) = 'ONE_SET_ARRAY                  ';  IA(394) = 1;   ENDIF
@@ -822,9 +823,9 @@ j_do:    DO J=1,LEN(ARRAY_NAME)
       IF (ALLOCATED( PBUSH                          )) THEN;  NAME(409) = 'PBUSH                          ';  IA(409) = 1;   ENDIF
       IF (ALLOCATED( PCOMP                          )) THEN;  NAME(410) = 'PCOMP                          ';  IA(410) = 1;   ENDIF
       IF (ALLOCATED( PDATA                          )) THEN;  NAME(411) = 'PDATA                          ';  IA(411) = 1;   ENDIF
-      IF (ALLOCATED( PEB                            )) THEN;  NAME(412) = 'PEB                            ';  IA(412) = 1;   ENDIF
-      IF (ALLOCATED( PEG                            )) THEN;  NAME(413) = 'PEG                            ';  IA(413) = 1;   ENDIF
-      IF (ALLOCATED( PEL                            )) THEN;  NAME(414) = 'PEL                            ';  IA(414) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%PEB                            )) THEN;  NAME(412) = 'PEB                            ';  IA(412) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%PEG                            )) THEN;  NAME(413) = 'PEG                            ';  IA(413) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%PEL                            )) THEN;  NAME(414) = 'PEL                            ';  IA(414) = 1;   ENDIF
       IF (ALLOCATED( PELAS                          )) THEN;  NAME(415) = 'PELAS                          ';  IA(415) = 1;   ENDIF
       IF (ALLOCATED( PF                             )) THEN;  NAME(416) = 'PF                             ';  IA(416) = 1;   ENDIF
       IF (ALLOCATED( PF_FULL                        )) THEN;  NAME(417) = 'PF_FULL                        ';  IA(417) = 1;   ENDIF
@@ -860,10 +861,10 @@ j_do:    DO J=1,LEN(ARRAY_NAME)
       IF (ALLOCATED( PO_FULL                        )) THEN;  NAME(447) = 'PO_FULL                        ';  IA(447) = 1;   ENDIF
       IF (ALLOCATED( POLY_FIT_ERR                   )) THEN;  NAME(448) = 'POLY_FIT_ERR                   ';  IA(448) = 1;   ENDIF
       IF (ALLOCATED( POLY_FIT_ERR_INDEX             )) THEN;  NAME(449) = 'POLY_FIT_ERR_INDEX             ';  IA(449) = 1;   ENDIF
-      IF (ALLOCATED( PPE                            )) THEN;  NAME(450) = 'PPE                            ';  IA(450) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%PPE                            )) THEN;  NAME(450) = 'PPE                            ';  IA(450) = 1;   ENDIF
       IF (ALLOCATED( PPNT                           )) THEN;  NAME(451) = 'PPNT                           ';  IA(451) = 1;   ENDIF
       IF (ALLOCATED( PR                             )) THEN;  NAME(452) = 'PR                             ';  IA(452) = 1;   ENDIF
-      IF (ALLOCATED( PRESS                          )) THEN;  NAME(453) = 'PRESS                          ';  IA(453) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%PRESS                          )) THEN;  NAME(453) = 'PRESS                          ';  IA(453) = 1;   ENDIF
       IF (ALLOCATED( PLOAD4_3D_DATA                 )) THEN;  NAME(454) = 'PLOAD4_3D_DATA                 ';  IA(454) = 1;   ENDIF
       IF (ALLOCATED( PRESS_SIDS                     )) THEN;  NAME(455) = 'PRESS_SIDS                     ';  IA(455) = 1;   ENDIF
       IF (ALLOCATED( PROD                           )) THEN;  NAME(456) = 'PROD                           ';  IA(456) = 1;   ENDIF
@@ -873,7 +874,7 @@ j_do:    DO J=1,LEN(ARRAY_NAME)
       IF (ALLOCATED( PSHEAR                         )) THEN;  NAME(460) = 'PSHEAR                         ';  IA(460) = 1;   ENDIF
       IF (ALLOCATED( PSHEL                          )) THEN;  NAME(461) = 'PSHEL                          ';  IA(461) = 1;   ENDIF
       IF (ALLOCATED( PSOLID                         )) THEN;  NAME(462) = 'PSOLID                         ';  IA(462) = 1;   ENDIF
-      IF (ALLOCATED( PTE                            )) THEN;  NAME(463) = 'PTE                            ';  IA(463) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%PTE                            )) THEN;  NAME(463) = 'PTE                            ';  IA(463) = 1;   ENDIF
       IF (ALLOCATED( PTYPE                          )) THEN;  NAME(464) = 'PTYPE                          ';  IA(464) = 1;   ENDIF
       IF (ALLOCATED( PUSER1                         )) THEN;  NAME(465) = 'PUSER1                         ';  IA(465) = 1;   ENDIF
       IF (ALLOCATED( PUSERIN                        )) THEN;  NAME(466) = 'PUSERIN                        ';  IA(466) = 1;   ENDIF
@@ -927,9 +928,9 @@ j_do:    DO J=1,LEN(ARRAY_NAME)
       IF (ALLOCATED( SC_STRE                        )) THEN;  NAME(514) = 'SC_STRE                        ';  IA(514) = 1;   ENDIF
       IF (ALLOCATED( SC_STRN                        )) THEN;  NAME(515) = 'SC_STRN                        ';  IA(515) = 1;   ENDIF
       IF (ALLOCATED( SCNUM                          )) THEN;  NAME(516) = 'SCNUM                          ';  IA(516) = 1;   ENDIF
-      IF (ALLOCATED( SE1                            )) THEN;  NAME(517) = 'SE1                            ';  IA(517) = 1;   ENDIF
-      IF (ALLOCATED( SE2                            )) THEN;  NAME(518) = 'SE2                            ';  IA(518) = 1;   ENDIF
-      IF (ALLOCATED( SE3                            )) THEN;  NAME(519) = 'SE3                            ';  IA(519) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%SE1                            )) THEN;  NAME(517) = 'SE1                            ';  IA(517) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%SE2                            )) THEN;  NAME(518) = 'SE2                            ';  IA(518) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%SE3                            )) THEN;  NAME(519) = 'SE3                            ';  IA(519) = 1;   ENDIF
       IF (ALLOCATED( SELECT                         )) THEN;  NAME(520) = 'SELECT                         ';  IA(520) = 1;   ENDIF
       IF (ALLOCATED( SEQ1                           )) THEN;  NAME(521) = 'SEQ1                           ';  IA(521) = 1;   ENDIF
       IF (ALLOCATED( SEQ2                           )) THEN;  NAME(522) = 'SEQ2                           ';  IA(522) = 1;   ENDIF
@@ -940,9 +941,9 @@ j_do:    DO J=1,LEN(ARRAY_NAME)
       IF (ALLOCATED( SPC1_SIDS                      )) THEN;  NAME(527) = 'SPCSETS                        ';  IA(527) = 1;   ENDIF
       IF (ALLOCATED( SPCADD_SIDS                    )) THEN;  NAME(528) = 'SPCADD_SIDS                    ';  IA(528) = 1;   ENDIF
       IF (ALLOCATED( SPCSIDS                        )) THEN;  NAME(529) = 'SPCSIDS                        ';  IA(529) = 1;   ENDIF
-      IF (ALLOCATED( STE1                           )) THEN;  NAME(530) = 'STE1                           ';  IA(530) = 1;   ENDIF
-      IF (ALLOCATED( STE2                           )) THEN;  NAME(531) = 'STE2                           ';  IA(531) = 1;   ENDIF
-      IF (ALLOCATED( STE3                           )) THEN;  NAME(532) = 'STE3                           ';  IA(532) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%STE1                           )) THEN;  NAME(530) = 'STE1                           ';  IA(530) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%STE2                           )) THEN;  NAME(531) = 'STE2                           ';  IA(531) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%STE3                           )) THEN;  NAME(532) = 'STE3                           ';  IA(532) = 1;   ENDIF
       IF (ALLOCATED( STF                            )) THEN;  NAME(533) = 'STF                            ';  IA(533) = 1;   ENDIF
       IF (ALLOCATED( STFCOL                         )) THEN;  NAME(534) = 'STFCOL                         ';  IA(534) = 1;   ENDIF
       IF (ALLOCATED( STFKEY                         )) THEN;  NAME(535) = 'STFKEY                         ';  IA(535) = 1;   ENDIF
@@ -971,12 +972,12 @@ j_do:    DO J=1,LEN(ARRAY_NAME)
       IF (ALLOCATED( TXT_STRE                       )) THEN;  NAME(559) = 'TXT_STRE                       ';  IA(559) = 1;   ENDIF
       IF (ALLOCATED( TXT_STRN                       )) THEN;  NAME(560) = 'TXT_STRN                       ';  IA(560) = 1;   ENDIF
       IF (ALLOCATED( UA_COL                         )) THEN;  NAME(561) = 'UA_COL                         ';  IA(561) = 1;   ENDIF
-      IF (ALLOCATED( UEB                            )) THEN;  NAME(562) = 'UEB                            ';  IA(562) = 1;   ENDIF
-      IF (ALLOCATED( UEG                            )) THEN;  NAME(563) = 'UEG                            ';  IA(563) = 1;   ENDIF
-      IF (ALLOCATED( UEL                            )) THEN;  NAME(564) = 'UEL                            ';  IA(564) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%UEB                            )) THEN;  NAME(562) = 'UEB                            ';  IA(562) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%UEG                            )) THEN;  NAME(563) = 'UEG                            ';  IA(563) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%UEL                            )) THEN;  NAME(564) = 'UEL                            ';  IA(564) = 1;   ENDIF
       IF (ALLOCATED( UF_COL                         )) THEN;  NAME(565) = 'UF_COL                         ';  IA(565) = 1;   ENDIF
       IF (ALLOCATED( UG_COL                         )) THEN;  NAME(566) = 'UG_COL                         ';  IA(566) = 1;   ENDIF
-      IF (ALLOCATED( UGG                            )) THEN;  NAME(567) = 'UGG                            ';  IA(567) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%UGG                            )) THEN;  NAME(567) = 'UGG                            ';  IA(567) = 1;   ENDIF
       IF (ALLOCATED( UL_COL                         )) THEN;  NAME(568) = 'UL_COL                         ';  IA(568) = 1;   ENDIF
       IF (ALLOCATED( UM_COL                         )) THEN;  NAME(569) = 'UM_COL                         ';  IA(569) = 1;   ENDIF
       IF (ALLOCATED( UN_COL                         )) THEN;  NAME(570) = 'UN_COL                         ';  IA(570) = 1;   ENDIF
@@ -984,16 +985,16 @@ j_do:    DO J=1,LEN(ARRAY_NAME)
       IF (ALLOCATED( UO0_COL                        )) THEN;  NAME(572) = 'UO0_COL                        ';  IA(572) = 1;   ENDIF
       IF (ALLOCATED( UR_COL                         )) THEN;  NAME(573) = 'UR_COL                         ';  IA(573) = 1;   ENDIF
       IF (ALLOCATED( US_COL                         )) THEN;  NAME(574) = 'US_COL                         ';  IA(574) = 1;   ENDIF
-      IF (ALLOCATED( USERIN_ACT_GRIDS               )) THEN;  NAME(575) = 'USERIN_ACT_GRIDS               ';  IA(575) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%USERIN_ACT_GRIDS               )) THEN;  NAME(575) = 'USERIN_ACT_GRIDS               ';  IA(575) = 1;   ENDIF
       IF (ALLOCATED( USERIN_MAT_NAMES               )) THEN;  NAME(576) = 'USERIN_MAT_NAMES               ';  IA(576) = 1;   ENDIF
       IF (ALLOCATED( USET                           )) THEN;  NAME(577) = 'USET                           ';  IA(577) = 1;   ENDIF
       IF (ALLOCATED( VBAS                           )) THEN;  NAME(578) = 'VBAS                           ';  IA(578) = 1;   ENDIF
       IF (ALLOCATED( VVEC                           )) THEN;  NAME(579) = 'VVEC                           ';  IA(579) = 1;   ENDIF
       IF (ALLOCATED( WORKD                          )) THEN;  NAME(580) = 'WORKD                          ';  IA(580) = 1;   ENDIF
       IF (ALLOCATED( WORKL                          )) THEN;  NAME(581) = 'WORKL                          ';  IA(581) = 1;   ENDIF
-      IF (ALLOCATED( XEB                            )) THEN;  NAME(582) = 'XEB                            ';  IA(582) = 1;   ENDIF
-      IF (ALLOCATED( XEL                            )) THEN;  NAME(583) = 'XEL                            ';  IA(583) = 1;   ENDIF
-      IF (ALLOCATED( XGL                            )) THEN;  NAME(584) = 'XGL                            ';  IA(584) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%XEB                            )) THEN;  NAME(582) = 'XEB                            ';  IA(582) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%XEL                            )) THEN;  NAME(583) = 'XEL                            ';  IA(583) = 1;   ENDIF
+      IF (ALLOCATED( SERIAL_ELEMENT%XGL                            )) THEN;  NAME(584) = 'XGL                            ';  IA(584) = 1;   ENDIF
       IF (ALLOCATED( YSe                            )) THEN;  NAME(585) = 'YSe                            ';  IA(585) = 1;   ENDIF
       IF (ALLOCATED( SNORM                          )) THEN;  NAME(586) = 'SNORM                          ';  IA(586) = 1;   ENDIF
       IF (ALLOCATED( RSNORM                         )) THEN;  NAME(587) = 'RSNORM                         ';  IA(587) = 1;   ENDIF

@@ -653,6 +653,7 @@ do_1: DO K=1,NELE
 
 
       SUBROUTINE WRITE_FIJFIL ( WHICH, JVEC )
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Writes elem matrices to unformatted disk files if disk file output for elem data is requested.
 ! User must have Case Control entries ELDATA in order to get these files written
@@ -662,8 +663,6 @@ do_1: DO K=1,NELE
       USE DEBUG_PARAMETERS
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, MAX_STRESS_POINTS, NSUB, NTSUB
       USE TIMDAT, ONLY                :  TSEC
-      USE MODEL_STUF, ONLY            :  EID, TYPE, ELGP, ELDOF, KE, ME, PEB, PEG, PEL, PPE, PTE,                                  &
-                                         SE1, SE2, SE3, STE1, STE2, STE3, UEB, UEG, UEL
       USE PARAMS, ONLY                :  ELFORCEN
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
@@ -690,19 +689,19 @@ do_1: DO K=1,NELE
 
       IF ((WHICH == 1) .OR. (WHICH == 9999)) THEN
          WRITE(F21) F21_MSG
-         WRITE(F21) EID
-         WRITE(F21) TYPE
-         WRITE(F21) ELDOF
+         WRITE(F21) SERIAL_ELEMENT%EID
+         WRITE(F21) SERIAL_ELEMENT%TYPE
+         WRITE(F21) SERIAL_ELEMENT%ELDOF
          WRITE(F21) NTSUB
          WRITE(F21) NSUB
          DO I=1,NTSUB
-            DO J=1,ELDOF
-               WRITE(F21) PTE(J,I)
+            DO J=1,SERIAL_ELEMENT%ELDOF
+               WRITE(F21) SERIAL_ELEMENT%PTE(J,I)
             ENDDO
          ENDDO
          DO I=1,NSUB
-            DO J=1,ELDOF
-               WRITE(F21) PPE(J,I)
+            DO J=1,SERIAL_ELEMENT%ELDOF
+               WRITE(F21) SERIAL_ELEMENT%PPE(J,I)
             ENDDO
          ENDDO
 !xx      WRITE(F21) 'FINISHED'
@@ -712,12 +711,12 @@ do_1: DO K=1,NELE
 
       IF ((WHICH == 2) .OR. (WHICH == 9999)) THEN
          WRITE(F22) F22_MSG
-         WRITE(F22) EID
-         WRITE(F22) TYPE
-         WRITE(F22) ELDOF
-         DO I=1,ELDOF
-            DO J=I,ELDOF
-               WRITE(F22) ME(I,J)
+         WRITE(F22) SERIAL_ELEMENT%EID
+         WRITE(F22) SERIAL_ELEMENT%TYPE
+         WRITE(F22) SERIAL_ELEMENT%ELDOF
+         DO I=1,SERIAL_ELEMENT%ELDOF
+            DO J=I,SERIAL_ELEMENT%ELDOF
+               WRITE(F22) SERIAL_ELEMENT%ME(I,J)
             ENDDO
          ENDDO
 !xx      WRITE(F22) 'FINISHED'
@@ -727,12 +726,12 @@ do_1: DO K=1,NELE
 
       IF ((WHICH == 3) .OR. (WHICH == 9999)) THEN
          WRITE(F23) F23_MSG
-         WRITE(F23) EID
-         WRITE(F23) TYPE
-         WRITE(F23) ELDOF
-         DO I=1,ELDOF
-            DO J=I,ELDOF
-               WRITE(F23) KE(I,J)
+         WRITE(F23) SERIAL_ELEMENT%EID
+         WRITE(F23) SERIAL_ELEMENT%TYPE
+         WRITE(F23) SERIAL_ELEMENT%ELDOF
+         DO I=1,SERIAL_ELEMENT%ELDOF
+            DO J=I,SERIAL_ELEMENT%ELDOF
+               WRITE(F23) SERIAL_ELEMENT%KE(I,J)
             ENDDO
          ENDDO
 !xx      WRITE(F23) 'FINISHED'
@@ -743,46 +742,46 @@ do_1: DO K=1,NELE
       IF ((WHICH == 4) .OR. (WHICH == 9999)) THEN
 
          WRITE(F24) F24_MSG
-         WRITE(F24) EID
-         WRITE(F24) TYPE
-         WRITE(F24) ELDOF
+         WRITE(F24) SERIAL_ELEMENT%EID
+         WRITE(F24) SERIAL_ELEMENT%TYPE
+         WRITE(F24) SERIAL_ELEMENT%ELDOF
          WRITE(F24) NTSUB
          WRITE(F24) MAX_STRESS_POINTS
 
          DO K=1,MAX_STRESS_POINTS+1
              DO I=1,3
-                DO J=1,ELDOF
-                   WRITE(F24) SE1(I,J,K)
+                DO J=1,SERIAL_ELEMENT%ELDOF
+                   WRITE(F24) SERIAL_ELEMENT%SE1(I,J,K)
                 ENDDO
              ENDDO
 
              DO I=1,3
-                DO J=1,ELDOF
-                   WRITE(F24) SE2(I,J,K)
+                DO J=1,SERIAL_ELEMENT%ELDOF
+                   WRITE(F24) SERIAL_ELEMENT%SE2(I,J,K)
                 ENDDO
              ENDDO
 
              DO I=1,3
-                DO J=1,ELDOF
-                   WRITE(F24) SE3(I,J,K)
+                DO J=1,SERIAL_ELEMENT%ELDOF
+                   WRITE(F24) SERIAL_ELEMENT%SE3(I,J,K)
                 ENDDO
              ENDDO
 
              DO J=1,NTSUB
                 DO I=1,3
-                   WRITE(F24) STE1(I,J,K)
+                   WRITE(F24) SERIAL_ELEMENT%STE1(I,J,K)
                 ENDDO
              ENDDO
 
              DO J=1,NTSUB
                 DO I=1,3
-                   WRITE(F24) STE2(I,J,K)
+                   WRITE(F24) SERIAL_ELEMENT%STE2(I,J,K)
                 ENDDO
              ENDDO
 
              DO J=1,NTSUB
                 DO I=1,3
-                   WRITE(F24) STE3(I,J,K)
+                   WRITE(F24) SERIAL_ELEMENT%STE3(I,J,K)
                 ENDDO
              ENDDO
 
@@ -796,21 +795,21 @@ do_1: DO K=1,NELE
       IF ((WHICH == 5) .OR. (WHICH == 9999)) THEN
          WRITE(F25) F25_MSG
          WRITE(F25) 'Displs and forces are in coord system: ', ELFORCEN
-         WRITE(F25) EID
-         WRITE(F25) TYPE
-         WRITE(F25) ELDOF
+         WRITE(F25) SERIAL_ELEMENT%EID
+         WRITE(F25) SERIAL_ELEMENT%TYPE
+         WRITE(F25) SERIAL_ELEMENT%ELDOF
          WRITE(F25) JVEC
          IF      (ELFORCEN == 'LOCAL') THEN
-            DO I=1,ELDOF
-               WRITE(F25) UEL(I),PEL(I)
+            DO I=1,SERIAL_ELEMENT%ELDOF
+               WRITE(F25) SERIAL_ELEMENT%UEL(I),SERIAL_ELEMENT%PEL(I)
             ENDDO
          ELSE IF (ELFORCEN == 'BASIC') THEN
-            DO I=1,ELDOF
-               WRITE(F25) UEB(I),PEB(I)
+            DO I=1,SERIAL_ELEMENT%ELDOF
+               WRITE(F25) SERIAL_ELEMENT%UEB(I),SERIAL_ELEMENT%PEB(I)
             ENDDO
          ELSE IF (ELFORCEN == 'GLOBAL') THEN
-            DO I=1,ELDOF
-               WRITE(F25) UEG(I),PEG(I)
+            DO I=1,SERIAL_ELEMENT%ELDOF
+               WRITE(F25) SERIAL_ELEMENT%UEG(I),SERIAL_ELEMENT%PEG(I)
             ENDDO
          ENDIF
 !xx      WRITE(F25) 'FINISHED'

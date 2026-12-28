@@ -62,7 +62,8 @@
    CONTAINS
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC3 ( OPT, INT_ELEM_ID )
+      RECURSIVE SUBROUTINE MITC3 ( CTX, OPT, INT_ELEM_ID )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calculates, or calls subr's to calculate, MITC3+ triangular element matrices:
 
@@ -77,11 +78,8 @@
       USE IOUNT1, ONLY                :  ERR, F06
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, FATAL_ERR, MAX_ORDER_TRIA, NTSUB, NSUB
       USE NONLINEAR_PARAMS, ONLY      :  LOAD_ISTEP
-      USE MODEL_STUF, ONLY            :  NUM_EMG_FATAL_ERRS, PCOMP_PROPS, ELGP, KE, EM, BE1, BE2, BE3, PHI_SQ, EID, TYPE,          &
-                                         EPROP, PTE, TREF, DT, PPE, PRESS, MASS_PER_UNIT_AREA, NUM_PLIES, PLY_NUM, TPLY, STRESS,   &
-                                         KED, SHELL_A, SHELL_B, SHELL_D, SHELL_T, SHELL_AALP, SHELL_BALP, SHELL_DALP
       USE CONSTANTS_1, ONLY           :  ZERO, HALF, ONE, TWO, THREE, THIRD
-      USE MITC_STUF, ONLY             :  THERM_KAPPA, MSTRPT
+      USE MITC_STUF, ONLY            :  MSTRPT
       USE RESULT_COORDINATES, ONLY    :  ELMDIS, ELMDIS_PLY
       USE ELEMENT_RECOVERY_SUPPORT, ONLY:  ELEM_STRE_STRN_ARRAYS
       USE QUADRATURE, ONLY            :  ORDER_TRIA
@@ -90,8 +88,9 @@
       USE COMPOSITE_SHELL_PREPARATION, ONLY:  GET_ELEM_NUM_PLIES, SHELL_ABD_MATRICES
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'MITC3'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'MITC3'
       CHARACTER(1*BYTE), INTENT(IN)   :: OPT(6)            ! 'Y'/'N' flags for whether to calc certain elem matrices
 
       INTEGER(LONG), INTENT(IN)       :: INT_ELEM_ID       ! Internal element ID
@@ -130,7 +129,7 @@
       REAL(DOUBLE)                    :: KAP_TH(3)         ! Free thermal curvature per unit temperature (curved shells w/ SNORM)
       REAL(DOUBLE)                    :: TBAR              ! Average elem temperature
       REAL(DOUBLE)                    :: UNIT_PPE(18)      ! Pressure load vector for unit pressure.
-      REAL(DOUBLE)                    :: M_1DOF(ELGP,ELGP) ! Consistent mass matrix with 1 DOF per node.
+      REAL(DOUBLE)                    :: M_1DOF(CTX%ELGP,CTX%ELGP) ! Consistent mass matrix with 1 DOF per node.
 
       REAL(DOUBLE)                    :: FORCEx, FORCEy, FORCExy ! Membrane engineering forces at the centroid (summed over plies)
       REAL(DOUBLE)                    :: DUM11(2,2)        ! Membrane force tensor
@@ -157,13 +156,13 @@
 
 ! Initialize
 
-      PHI_SQ  = ONE                                        ! No shear correction factor for this element (MIN3 only)
+      CTX%PHI_SQ  = ONE                                        ! No shear correction factor for this element (MIN3 only)
 
-      CALL MITC3_INITIALIZE
+      CALL MITC3_INITIALIZE ( CTX )
 
       CALL ORDER_TRIA ( IORD_IJ, SS_I, SS_J, HH_IJ )
 
-      CALL MITC3_COVARIANT_BASIS ( THIRD, THIRD, ZERO, G )
+      CALL MITC3_COVARIANT_BASIS ( CTX, THIRD, THIRD, ZERO, G )
       DETJ = DSQRT( DOT_PRODUCT( CROSS3(G(:,1),G(:,2)), CROSS3(G(:,1),G(:,2)) ) )
       AREA = HALF*DETJ
 
@@ -178,17 +177,17 @@
             R = SS_I(I)
             S = SS_J(I)
             CALL MITC3_SHAPE_FUNCTIONS ( R, S, H, DH, F, DF )
-            CALL MITC3_COVARIANT_BASIS ( R, S, ZERO, G )
+            CALL MITC3_COVARIANT_BASIS ( CTX, R, S, ZERO, G )
             DETJ = DSQRT( DOT_PRODUCT( CROSS3(G(:,1),G(:,2)), CROSS3(G(:,1),G(:,2)) ) )
             INTFAC = DETJ*HH_IJ(I)
-            DO K=1,ELGP
-               DO L=1,ELGP
-                  M_1DOF(K,L) = M_1DOF(K,L) + H(K)*H(L)*MASS_PER_UNIT_AREA*INTFAC
+            DO K=1,CTX%ELGP
+               DO L=1,CTX%ELGP
+                  M_1DOF(K,L) = M_1DOF(K,L) + H(K)*H(L)*CTX%MASS_PER_UNIT_AREA*INTFAC
                ENDDO
             ENDDO
          ENDDO
 
-         CALL EXPAND_MASS_DOFS ( M_1DOF )
+         CALL EXPAND_MASS_DOFS ( CTX, M_1DOF )
 
       ENDIF
 
@@ -212,17 +211,17 @@
             R = SS_I(I)
             S = SS_J(I)
 
-            CALL MITC3_BMBS ( R, S, BMI3, BBI3, BSI2 )
+            CALL MITC3_BMBS ( CTX, R, S, BMI3, BBI3, BSI2 )
 
-            CALL MITC3_COVARIANT_BASIS ( R, S, ZERO, G )
+            CALL MITC3_COVARIANT_BASIS ( CTX, R, S, ZERO, G )
             DETJ = DSQRT( DOT_PRODUCT( CROSS3(G(:,1),G(:,2)), CROSS3(G(:,1),G(:,2)) ) )
             INTFAC = DETJ*HH_IJ(I)
 
-            KB = KB + ( MATMUL( TRANSPOSE(BMI3), MATMUL( SHELL_A, BMI3 ) )                                                           &
-                      + MATMUL( TRANSPOSE(BBI3), MATMUL( SHELL_D, BBI3 ) )                                                           &
-                      + MATMUL( TRANSPOSE(BSI2), MATMUL( SHELL_T, BSI2 ) )                                                           &
-                      + MATMUL( TRANSPOSE(BMI3), MATMUL( SHELL_B, BBI3 ) )                                                           &
-                      + MATMUL( TRANSPOSE(BBI3), MATMUL( TRANSPOSE(SHELL_B), BMI3 ) ) ) * INTFAC
+            KB = KB + ( MATMUL( TRANSPOSE(BMI3), MATMUL( CTX%SHELL_A, BMI3 ) )                                                           &
+                      + MATMUL( TRANSPOSE(BBI3), MATMUL( CTX%SHELL_D, BBI3 ) )                                                           &
+                      + MATMUL( TRANSPOSE(BSI2), MATMUL( CTX%SHELL_T, BSI2 ) )                                                           &
+                      + MATMUL( TRANSPOSE(BMI3), MATMUL( CTX%SHELL_B, BBI3 ) )                                                           &
+                      + MATMUL( TRANSPOSE(BBI3), MATMUL( TRANSPOSE(CTX%SHELL_B), BMI3 ) ) ) * INTFAC
          ENDDO
 
                                                            ! Static condensation of the 2 bubble rotations:
@@ -246,15 +245,15 @@
          ENDIF
 
          IF (OPT(4) == 'Y') THEN
-            KE(1:18,1:18) = KB(1:18,1:18)
+            CTX%KE(1:18,1:18) = KB(1:18,1:18)
             IF (CONDENSE) THEN
-               KE(1:18,1:18) = KE(1:18,1:18) - MATMUL( KB(1:18,19:20), CMAT )
+               CTX%KE(1:18,1:18) = CTX%KE(1:18,1:18) - MATMUL( KB(1:18,19:20), CMAT )
             ENDIF
                                                            ! Symmetrize (round-off only)
             DO I=2,18
                DO J=1,I-1
-                  KE(I,J) = HALF*(KE(I,J) + KE(J,I))
-                  KE(J,I) = KE(I,J)
+                  CTX%KE(I,J) = HALF*(CTX%KE(I,J) + CTX%KE(J,I))
+                  CTX%KE(J,I) = CTX%KE(I,J)
                ENDDO
             ENDDO
          ENDIF
@@ -281,18 +280,18 @@
             R = SS_I(I)
             S = SS_J(I)
 
-            CALL MITC3_BMBS ( R, S, BMI3, BBI3, BSI2 )
+            CALL MITC3_BMBS ( CTX, R, S, BMI3, BBI3, BSI2 )
 
-            CALL MITC3_COVARIANT_BASIS ( R, S, ZERO, G )
+            CALL MITC3_COVARIANT_BASIS ( CTX, R, S, ZERO, G )
             DETJ = DSQRT( DOT_PRODUCT( CROSS3(G(:,1),G(:,2)), CROSS3(G(:,1),G(:,2)) ) )
             INTFAC = DETJ*HH_IJ(I)
 
-            CALL MITC3_THERM_CURV ( R, S, KAP_TH )
+            CALL MITC3_THERM_CURV ( CTX, R, S, KAP_TH )
 
-            UNIT_PTE   = UNIT_PTE   + ( MATMUL( TRANSPOSE(BMI3), SHELL_AALP + MATMUL( SHELL_B, KAP_TH ) )                          &
-                                      + MATMUL( TRANSPOSE(BBI3), SHELL_BALP + MATMUL( SHELL_D, KAP_TH ) ) ) * INTFAC
-            UNIT_PTE_G = UNIT_PTE_G + ( MATMUL( TRANSPOSE(BMI3), SHELL_BALP )                                                     &
-                                      + MATMUL( TRANSPOSE(BBI3), SHELL_DALP ) ) * INTFAC  ! Gradient: N = {B_alpha}g, M = {D_alpha}g
+            UNIT_PTE   = UNIT_PTE   + ( MATMUL( TRANSPOSE(BMI3), CTX%SHELL_AALP + MATMUL( CTX%SHELL_B, KAP_TH ) )                          &
+                                      + MATMUL( TRANSPOSE(BBI3), CTX%SHELL_BALP + MATMUL( CTX%SHELL_D, KAP_TH ) ) ) * INTFAC
+            UNIT_PTE_G = UNIT_PTE_G + ( MATMUL( TRANSPOSE(BMI3), CTX%SHELL_BALP )                                                     &
+                                      + MATMUL( TRANSPOSE(BBI3), CTX%SHELL_DALP ) ) * INTFAC  ! Gradient: N = {B_alpha}g, M = {D_alpha}g
          ENDDO
 
          IF (CONDENSE) THEN
@@ -301,8 +300,8 @@
          ENDIF
 
          DO J=1,NTSUB
-            TBAR = (DT(1,J) + DT(2,J) + DT(3,J))/THREE
-            PTE(1:18,J) = UNIT_PTE(1:18) * (TBAR - TREF(1)) + UNIT_PTE_G(1:18) * DT(ELGP+1,J)
+            TBAR = (CTX%DT(1,J) + CTX%DT(2,J) + CTX%DT(3,J))/THREE
+            CTX%PTE(1:18,J) = UNIT_PTE(1:18) * (TBAR - CTX%TREF(1)) + UNIT_PTE_G(1:18) * CTX%DT(CTX%ELGP+1,J)
          ENDDO
 
       ENDIF
@@ -314,19 +313,19 @@
 
       IF ((OPT(3) == 'Y') .OR. (OPT(6) == 'Y')) THEN
 
-         CALL MITC3_BMBS ( THIRD, THIRD, BMI3, BBI3, BSI2 )
+         CALL MITC3_BMBS ( CTX, THIRD, THIRD, BMI3, BBI3, BSI2 )
 
-         BE1(1:3,1:18,1) = BMI3(1:3,1:18)
-         BE2(1:3,1:18,1) = BBI3(1:3,1:18)
-         BE3(1:2,1:18,1) = BSI2(1:2,1:18)
+         CTX%BE1(1:3,1:18,1) = BMI3(1:3,1:18)
+         CTX%BE2(1:3,1:18,1) = BBI3(1:3,1:18)
+         CTX%BE3(1:2,1:18,1) = BSI2(1:2,1:18)
          IF (CONDENSE) THEN
-            BE1(1:3,1:18,1) = BE1(1:3,1:18,1) - MATMUL( BMI3(1:3,19:20), CMAT )
-            BE2(1:3,1:18,1) = BE2(1:3,1:18,1) - MATMUL( BBI3(1:3,19:20), CMAT )
-            BE3(1:2,1:18,1) = BE3(1:2,1:18,1) - MATMUL( BSI2(1:2,19:20), CMAT )
+            CTX%BE1(1:3,1:18,1) = CTX%BE1(1:3,1:18,1) - MATMUL( BMI3(1:3,19:20), CMAT )
+            CTX%BE2(1:3,1:18,1) = CTX%BE2(1:3,1:18,1) - MATMUL( BBI3(1:3,19:20), CMAT )
+            CTX%BE3(1:2,1:18,1) = CTX%BE3(1:2,1:18,1) - MATMUL( BSI2(1:2,19:20), CMAT )
          ENDIF
 
-         THERM_KAPPA(:,:) = ZERO
-         CALL MITC3_THERM_CURV ( THIRD, THIRD, THERM_KAPPA(1:3,1) )
+         CTX%THERM_KAPPA(:,:) = ZERO
+         CALL MITC3_THERM_CURV ( CTX, THIRD, THIRD, CTX%THERM_KAPPA(1:3,1) )
 
       ENDIF
 
@@ -337,32 +336,32 @@
       IF (OPT(5) == 'Y') THEN
 
          UNIT_PPE(:) = ZERO
-         PPE(1:18,1:NSUB) = ZERO
+         CTX%PPE(1:18,1:NSUB) = ZERO
 
          DO I=1,IORD_IJ
             R = SS_I(I)
             S = SS_J(I)
 
             CALL MITC3_SHAPE_FUNCTIONS ( R, S, H, DH, F, DF )
-            CALL MITC3_COVARIANT_BASIS ( R, S, ZERO, G )
+            CALL MITC3_COVARIANT_BASIS ( CTX, R, S, ZERO, G )
             NORMAL(:) = G(:,3) / DSQRT(DOT_PRODUCT(G(:,3), G(:,3)))
             DETJ = DSQRT( DOT_PRODUCT( CROSS3(G(:,1),G(:,2)), CROSS3(G(:,1),G(:,2)) ) )
             INTFAC = DETJ*HH_IJ(I)
 
             DO J=1,NSUB                                    ! Pressure at this point, interpolated from the PLOAD4 corner values
-               PGAUSS = DOT_PRODUCT( H(1:3), PRESS(4:6,J) )
-               DO GP=1,ELGP
+               PGAUSS = DOT_PRODUCT( H(1:3), CTX%PRESS(4:6,J) )
+               DO GP=1,CTX%ELGP
                   K = (GP-1)*6
-                  PPE(K+1:K+3,J) = PPE(K+1:K+3,J) + NORMAL*H(GP)*INTFAC*PGAUSS
+                  CTX%PPE(K+1:K+3,J) = CTX%PPE(K+1:K+3,J) + NORMAL*H(GP)*INTFAC*PGAUSS
                ENDDO
             ENDDO
          ENDDO
 
          DO J=1,NSUB
-            DO GP=1,ELGP
+            DO GP=1,CTX%ELGP
                K = (GP-1)*6
-               PPE(K+1,J) = PPE(K+1,J) + AREA*PRESS(1,J)/THREE
-               PPE(K+2,J) = PPE(K+2,J) + AREA*PRESS(2,J)/THREE
+               CTX%PPE(K+1,J) = CTX%PPE(K+1,J) + AREA*CTX%PRESS(1,J)/THREE
+               CTX%PPE(K+2,J) = CTX%PPE(K+2,J) + AREA*CTX%PRESS(2,J)/THREE
             ENDDO
          ENDDO
 
@@ -379,25 +378,25 @@
          FORCEy  = ZERO
          FORCExy = ZERO
 
-         CALL GET_ELEM_NUM_PLIES ( INT_ELEM_ID )           ! Get NUM_PLIES
+         CALL GET_ELEM_NUM_PLIES ( CTX, INT_ELEM_ID )           ! Get NUM_PLIES
 
-         DO JPLY=1,NUM_PLIES
+         DO JPLY=1,CTX%NUM_PLIES
 
-            IF (PCOMP_PROPS == 'N') THEN                   ! EM is already set
-               TPLY = EPROP(1)
-               CALL ELMDIS
+            IF (CTX%PCOMP_PROPS == 'N') THEN                   ! EM is already set
+               CTX%TPLY = CTX%EPROP(1)
+               CALL ELMDIS ( CTX )
             ELSE
-               PLY_NUM = JPLY                              ! Used by SHELL_ABD_MATRICES
-               CALL SHELL_ABD_MATRICES ( INT_ELEM_ID, 'N' )! Get EM, ZPLY, TPLY, ALPVEC for this ply
-               CALL ELMDIS
-               CALL ELMDIS_PLY                             ! Adjust UEL using ZPLY
+               CTX%PLY_NUM = JPLY                              ! Used by SHELL_ABD_MATRICES
+               CALL SHELL_ABD_MATRICES ( CTX, INT_ELEM_ID, 'N' )! Get EM, ZPLY, TPLY, ALPVEC for this ply
+               CALL ELMDIS ( CTX )
+               CALL ELMDIS_PLY ( CTX )                             ! Adjust UEL using ZPLY
             ENDIF
 
-            CALL ELEM_STRE_STRN_ARRAYS ( 1 )               ! Stress at the centroid using UEL, BE1, EM, ALPVEC, DT
+            CALL ELEM_STRE_STRN_ARRAYS ( CTX, 1 )               ! Stress at the centroid using UEL, BE1, EM, ALPVEC, DT
 
-            FORCEx  = FORCEx  + TPLY*STRESS(1)
-            FORCEy  = FORCEy  + TPLY*STRESS(2)
-            FORCExy = FORCExy + TPLY*STRESS(3)
+            FORCEx  = FORCEx  + CTX%TPLY*CTX%STRESS(1)
+            FORCEy  = FORCEy  + CTX%TPLY*CTX%STRESS(2)
+            FORCExy = FORCExy + CTX%TPLY*CTX%STRESS(3)
 
          ENDDO
 
@@ -412,7 +411,7 @@
          DUM11(2,1) = FORCExy ; DUM11(2,2) = FORCEy
 
          CALL MITC3_SHAPE_FUNCTIONS ( THIRD, THIRD, H, DH, F, DF )
-         CALL MITC3_COVARIANT_BASIS ( THIRD, THIRD, ZERO, G )
+         CALL MITC3_COVARIANT_BASIS ( CTX, THIRD, THIRD, ZERO, G )
          JAC2x2(1,1) = G(1,1) ; JAC2x2(1,2) = G(2,1)       ! Row i = d(x,y)/d(xi_i) in element coords (the facet is the x-y plane)
          JAC2x2(2,1) = G(1,2) ; JAC2x2(2,2) = G(2,2)
          DETJ = JAC2x2(1,1)*JAC2x2(2,2) - JAC2x2(1,2)*JAC2x2(2,1)
@@ -424,14 +423,14 @@
 
          KS = MATMUL( TRANSPOSE(DPSHX), MATMUL( DUM11, DPSHX ) ) * AREA
 
-         KED(1:18,1:18) = ZERO
-         DO I=1,ELGP
-            DO J=1,ELGP
+         CTX%KED(1:18,1:18) = ZERO
+         DO I=1,CTX%ELGP
+            DO J=1,CTX%ELGP
                KI = (I-1)*6
                KJ = (J-1)*6
-               KED(KI+1,KJ+1) = KS(I,J)
-               KED(KI+2,KJ+2) = KS(I,J)
-               KED(KI+3,KJ+3) = KS(I,J)
+               CTX%KED(KI+1,KJ+1) = KS(I,J)
+               CTX%KED(KI+2,KJ+2) = KS(I,J)
+               CTX%KED(KI+3,KJ+3) = KS(I,J)
             ENDDO
          ENDDO
 
@@ -445,7 +444,7 @@
 
 ! ##################################################################################################################################
 
-      FUNCTION CROSS3 ( A, B )
+      RECURSIVE FUNCTION CROSS3 ( A, B )
 
       USE PENTIUM_II_KIND, ONLY       :  DOUBLE
 
@@ -462,7 +461,8 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC3_INITIALIZE
+      RECURSIVE SUBROUTINE MITC3_INITIALIZE ( CTX )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Director vector and thickness at the 3 grids and at the internal bubble node, stored in MITC_STUF (slots 1-3 grids, slot 4 bubble):
 !
@@ -476,13 +476,13 @@
       USE PENTIUM_II_KIND, ONLY       :  LONG, DOUBLE
       USE IOUNT1, ONLY                :  ERR, F06
       USE SCONTR, ONLY                :  FATAL_ERR
-      USE MODEL_STUF, ONLY            :  ELGP, EPROP, XEL, BGRID, GRID_SNORM, TE
+      USE MODEL_STUF, ONLY            :  GRID_SNORM
       USE CONSTANTS_1, ONLY           :  ZERO, ONE, THIRD
-      USE MITC_STUF, ONLY             :  DIRECTOR, DIR_THICKNESS, GP_RS, BUB_V1, BUB_V2
       USE FULL_MATRIX_ALGEBRA, ONLY   :  MATMULT_FFF
       USE FILE_LIFECYCLE, ONLY        :  OUTA_HERE
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       INTEGER(LONG)                   :: GP                ! Element grid point number
 
@@ -494,29 +494,29 @@
 
 ! **********************************************************************************************************************************
 
-      GP_RS(1,1) = ZERO  ;  GP_RS(2,1) = ZERO
-      GP_RS(1,2) = ONE   ;  GP_RS(2,2) = ZERO
-      GP_RS(1,3) = ZERO  ;  GP_RS(2,3) = ONE
+      CTX%GP_RS(1,1) = ZERO  ;  CTX%GP_RS(2,1) = ZERO
+      CTX%GP_RS(1,2) = ONE   ;  CTX%GP_RS(2,2) = ZERO
+      CTX%GP_RS(1,3) = ZERO  ;  CTX%GP_RS(2,3) = ONE
 
-      NORMAL = CROSS3( XEL(2,:) - XEL(1,:), XEL(3,:) - XEL(1,:) )
+      NORMAL = CROSS3( CTX%XEL(2,:) - CTX%XEL(1,:), CTX%XEL(3,:) - CTX%XEL(1,:) )
       NORMAL = NORMAL / DSQRT(DOT_PRODUCT(NORMAL, NORMAL))
 
-      DO GP=1,ELGP
+      DO GP=1,CTX%ELGP
 
          SNORM = ZERO                                      ! Director from the grid point normal: SNORM Bulk Data entry (GRID_SNORM
-         IF (NINT(GRID_SNORM(BGRID(GP),4)) >= 1)  SNORM = GRID_SNORM(BGRID(GP),1:3)   ! column 4 = 1) or generated (column 4 = 2)
+         IF (NINT(GRID_SNORM(CTX%BGRID(GP),4)) >= 1)  SNORM = GRID_SNORM(CTX%BGRID(GP),1:3)   ! column 4 = 1) or generated (column 4 = 2)
 
          IF (ANY(SNORM /= ZERO)) THEN                      ! Transform SNORM from basic to XEL element coordinates.
-            CALL MATMULT_FFF ( TE, SNORM, 3, 3, 1, DIRECTOR(:,GP) )
-            DIRECTOR(:,GP) = DIRECTOR(:,GP) / DSQRT(DOT_PRODUCT(DIRECTOR(:,GP), DIRECTOR(:,GP)))
-            IF (DOT_PRODUCT(DIRECTOR(:,GP), NORMAL) < ZERO) THEN
-               DIRECTOR(:,GP) = -DIRECTOR(:,GP)            ! Grid point normal may point either way
+            CALL MATMULT_FFF ( CTX%TE, SNORM, 3, 3, 1, CTX%DIRECTOR(:,GP) )
+            CTX%DIRECTOR(:,GP) = CTX%DIRECTOR(:,GP) / DSQRT(DOT_PRODUCT(CTX%DIRECTOR(:,GP), CTX%DIRECTOR(:,GP)))
+            IF (DOT_PRODUCT(CTX%DIRECTOR(:,GP), NORMAL) < ZERO) THEN
+               CTX%DIRECTOR(:,GP) = -CTX%DIRECTOR(:,GP)            ! Grid point normal may point either way
             ENDIF
          ELSE
-            DIRECTOR(:,GP) = NORMAL
+            CTX%DIRECTOR(:,GP) = NORMAL
          ENDIF
 
-         THICKNESS_FACTOR = DOT_PRODUCT(DIRECTOR(:,GP), NORMAL)
+         THICKNESS_FACTOR = DOT_PRODUCT(CTX%DIRECTOR(:,GP), NORMAL)
 
          IF (THICKNESS_FACTOR < 0.01D0) THEN
             WRITE(ERR,*) ' *ERROR: SNORM IS TOO FAR FROM MIDSURFACE NORMAL'
@@ -525,18 +525,18 @@
             CALL OUTA_HERE ( 'Y' )
          ENDIF
 
-         DIR_THICKNESS(GP) = EPROP(1) / THICKNESS_FACTOR
+         CTX%DIR_THICKNESS(GP) = CTX%EPROP(1) / THICKNESS_FACTOR
 
       ENDDO
 
-      AV4 = THIRD*( DIR_THICKNESS(1)*DIRECTOR(:,1) + DIR_THICKNESS(2)*DIRECTOR(:,2) + DIR_THICKNESS(3)*DIRECTOR(:,3) )
-      DIR_THICKNESS(4) = DSQRT(DOT_PRODUCT(AV4, AV4))
-      DIRECTOR(:,4)    = AV4 / DIR_THICKNESS(4)
+      AV4 = THIRD*( CTX%DIR_THICKNESS(1)*CTX%DIRECTOR(:,1) + CTX%DIR_THICKNESS(2)*CTX%DIRECTOR(:,2) + CTX%DIR_THICKNESS(3)*CTX%DIRECTOR(:,3) )
+      CTX%DIR_THICKNESS(4) = DSQRT(DOT_PRODUCT(AV4, AV4))
+      CTX%DIRECTOR(:,4)    = AV4 / CTX%DIR_THICKNESS(4)
 
-      XR = XEL(2,:) - XEL(1,:)
-      BUB_V1 = XR - DIRECTOR(:,4)*DOT_PRODUCT(XR, DIRECTOR(:,4))
-      BUB_V1 = BUB_V1 / DSQRT(DOT_PRODUCT(BUB_V1, BUB_V1))
-      BUB_V2 = CROSS3( DIRECTOR(:,4), BUB_V1 )
+      XR = CTX%XEL(2,:) - CTX%XEL(1,:)
+      CTX%BUB_V1 = XR - CTX%DIRECTOR(:,4)*DOT_PRODUCT(XR, CTX%DIRECTOR(:,4))
+      CTX%BUB_V1 = CTX%BUB_V1 / DSQRT(DOT_PRODUCT(CTX%BUB_V1, CTX%BUB_V1))
+      CTX%BUB_V2 = CROSS3( CTX%DIRECTOR(:,4), CTX%BUB_V1 )
 
       RETURN
 
@@ -544,7 +544,7 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC3_SHAPE_FUNCTIONS ( R, S, H, DH, F, DF )
+      RECURSIVE SUBROUTINE MITC3_SHAPE_FUNCTIONS ( R, S, H, DH, F, DF )
 
 ! Corner shape functions h_i and the enriched rotation shape functions f_i of ref [1] eqn 7:
 !    h1 = 1-r-s, h2 = r, h3 = s
@@ -586,17 +586,17 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC3_COVARIANT_BASIS ( R, S, T, G )
+      RECURSIVE SUBROUTINE MITC3_COVARIANT_BASIS ( CTX, R, S, T, G )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Covariant basis g_r, g_s, g_t (columns of G) in element coordinates, ref [1] eqn 6:
 !    x(r,s,t) = sum_i h_i x_i + (t/2) sum_{i=1}^{4} f_i a_i V_n^i
 
       USE PENTIUM_II_KIND, ONLY       :  LONG, DOUBLE
-      USE MODEL_STUF, ONLY            :  XEL
       USE CONSTANTS_1, ONLY           :  ZERO, HALF
-      USE MITC_STUF, ONLY             :  DIRECTOR, DIR_THICKNESS
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       REAL(DOUBLE), INTENT(IN)        :: R, S, T
       REAL(DOUBLE), INTENT(OUT)       :: G(3,3)
@@ -611,11 +611,11 @@
 
       G(:,:) = ZERO
       DO I=1,3
-         G(:,1) = G(:,1) + DH(1,I)*XEL(I,:)
-         G(:,2) = G(:,2) + DH(2,I)*XEL(I,:)
+         G(:,1) = G(:,1) + DH(1,I)*CTX%XEL(I,:)
+         G(:,2) = G(:,2) + DH(2,I)*CTX%XEL(I,:)
       ENDDO
       DO I=1,4
-         AV = DIR_THICKNESS(I)*DIRECTOR(:,I)
+         AV = CTX%DIR_THICKNESS(I)*CTX%DIRECTOR(:,I)
          G(:,1) = G(:,1) + HALF*T*DF(1,I)*AV
          G(:,2) = G(:,2) + HALF*T*DF(2,I)*AV
          G(:,3) = G(:,3) + HALF*F(I)*AV
@@ -627,7 +627,8 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC3_DISP_GRAD ( R, S, T, UM, UB )
+      RECURSIVE SUBROUTINE MITC3_DISP_GRAD ( CTX, R, S, T, UM, UB )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Displacement gradient operators, ref [1] eqn 8:
 !    u(r,s,t) = sum_i h_i u_i + (t/2) sum_{i=1}^{4} f_i a_i (theta_i x V_n^i)
@@ -638,9 +639,9 @@
 
       USE PENTIUM_II_KIND, ONLY       :  LONG, DOUBLE
       USE CONSTANTS_1, ONLY           :  ZERO, HALF
-      USE MITC_STUF, ONLY             :  DIRECTOR, DIR_THICKNESS, BUB_V1, BUB_V2
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       REAL(DOUBLE), INTENT(IN)        :: R, S, T
       REAL(DOUBLE), INTENT(OUT)       :: UM(3,NDOFB,3)
@@ -670,7 +671,7 @@
 
       DO I=1,3
          K  = 6*(I-1)
-         AV = DIR_THICKNESS(I)*DIRECTOR(:,I)
+         AV = CTX%DIR_THICKNESS(I)*CTX%DIRECTOR(:,I)
          CX(1,1) =  ZERO   ;  CX(1,2) =  AV(3)  ;  CX(1,3) = -AV(2)
          CX(2,1) = -AV(3)  ;  CX(2,2) =  ZERO   ;  CX(2,3) =  AV(1)
          CX(3,1) =  AV(2)  ;  CX(3,2) = -AV(1)  ;  CX(3,3) =  ZERO
@@ -680,8 +681,8 @@
          UB(:,K+4:K+6,3) = UB(:,K+4:K+6,3) + HALF*F(I)*CX
       ENDDO
 
-      CB(:,1) = -DIR_THICKNESS(4)*BUB_V2
-      CB(:,2) =  DIR_THICKNESS(4)*BUB_V1
+      CB(:,1) = -CTX%DIR_THICKNESS(4)*CTX%BUB_V2
+      CB(:,2) =  CTX%DIR_THICKNESS(4)*CTX%BUB_V1
       DO J=1,2
          UB(:,19:20,J) = UB(:,19:20,J) + HALF*T*DF(J,4)*CB
       ENDDO
@@ -693,7 +694,8 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC3_COVARIANT_STRAIN_ROW ( R, S, T, I, J, MEMBRANE, BENDING, ROW )
+      RECURSIVE SUBROUTINE MITC3_COVARIANT_STRAIN_ROW ( CTX, R, S, T, I, J, MEMBRANE, BENDING, ROW )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! One covariant strain component e_ij = 1/2 ( g_i . u_,j + g_j . u_,i ) at (R,S,T), directly from the interpolations, as a row of the
 ! strain-displacement matrix (NDOFB columns). I, J = 1 (r), 2 (s), 3 (t).
@@ -707,6 +709,7 @@
       USE CONSTANTS_1, ONLY           :  ZERO, HALF
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       REAL(DOUBLE), INTENT(IN)        :: R, S, T
       INTEGER(LONG), INTENT(IN)       :: I, J
@@ -718,13 +721,13 @@
 
 ! **********************************************************************************************************************************
 
-      CALL MITC3_COVARIANT_BASIS ( R, S, ZERO, G0 )        ! Mid-surface tangents (g_t set to zero below)
-      CALL MITC3_COVARIANT_BASIS ( R, S, T   , G  )
+      CALL MITC3_COVARIANT_BASIS ( CTX, R, S, ZERO, G0 )        ! Mid-surface tangents (g_t set to zero below)
+      CALL MITC3_COVARIANT_BASIS ( CTX, R, S, T   , G  )
       GB(:,1:2) = G(:,1:2) - G0(:,1:2)                     ! T-dependent part of g_r, g_s
       GB(:,3)   = G(:,3)                                   ! g_t is director only
       G0(:,3)   = ZERO
 
-      CALL MITC3_DISP_GRAD ( R, S, T, UM, UB )
+      CALL MITC3_DISP_GRAD ( CTX, R, S, T, UM, UB )
 
       ROW(:) = ZERO
 
@@ -744,7 +747,8 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC3_B ( R, S, T, MEMBRANE, BENDING, SHEAR, B )
+      RECURSIVE SUBROUTINE MITC3_B ( CTX, R, S, T, MEMBRANE, BENDING, SHEAR, B )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Strain-displacement matrix (6 x NDOFB) in the element Cartesian system at one point (R,S,T). Rows: xx, yy, zz, xy, yz, zx with the
 ! shear rows as engineering strains (same row convention as MITC4_B).
@@ -766,6 +770,7 @@
       USE CONSTANTS_1, ONLY           :  ZERO, ONE, TWO, THREE, HALF, THIRD, SIXTH
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       REAL(DOUBLE), INTENT(IN)        :: R, S, T
       LOGICAL, INTENT(IN)             :: MEMBRANE, BENDING, SHEAR
@@ -789,23 +794,23 @@
       BCOV(:,:) = ZERO
 
       IF (MEMBRANE .OR. BENDING) THEN
-         CALL MITC3_COVARIANT_STRAIN_ROW ( R, S, T, 1, 1, MEMBRANE, BENDING, BROW )  ;  BCOV(1,:) = BROW
-         CALL MITC3_COVARIANT_STRAIN_ROW ( R, S, T, 2, 2, MEMBRANE, BENDING, BROW )  ;  BCOV(2,:) = BROW
-         CALL MITC3_COVARIANT_STRAIN_ROW ( R, S, T, 1, 2, MEMBRANE, BENDING, BROW )  ;  BCOV(4,:) = BROW
+         CALL MITC3_COVARIANT_STRAIN_ROW ( CTX, R, S, T, 1, 1, MEMBRANE, BENDING, BROW )  ;  BCOV(1,:) = BROW
+         CALL MITC3_COVARIANT_STRAIN_ROW ( CTX, R, S, T, 2, 2, MEMBRANE, BENDING, BROW )  ;  BCOV(2,:) = BROW
+         CALL MITC3_COVARIANT_STRAIN_ROW ( CTX, R, S, T, 1, 2, MEMBRANE, BENDING, BROW )  ;  BCOV(4,:) = BROW
       ENDIF
 
       IF (SHEAR) THEN
 
-         CALL MITC3_COVARIANT_STRAIN_ROW ( SIXTH         , TWO3          , T, 1, 3, .TRUE., .TRUE., ERT_A )
-         CALL MITC3_COVARIANT_STRAIN_ROW ( SIXTH         , TWO3          , T, 2, 3, .TRUE., .TRUE., EST_A )
-         CALL MITC3_COVARIANT_STRAIN_ROW ( TWO3          , SIXTH         , T, 1, 3, .TRUE., .TRUE., ERT_B )
-         CALL MITC3_COVARIANT_STRAIN_ROW ( TWO3          , SIXTH         , T, 2, 3, .TRUE., .TRUE., EST_B )
-         CALL MITC3_COVARIANT_STRAIN_ROW ( SIXTH         , SIXTH         , T, 1, 3, .TRUE., .TRUE., ERT_C )
-         CALL MITC3_COVARIANT_STRAIN_ROW ( SIXTH         , SIXTH         , T, 2, 3, .TRUE., .TRUE., EST_C )
-         CALL MITC3_COVARIANT_STRAIN_ROW ( THIRD+DTIE    , THIRD-TWO*DTIE, T, 1, 3, .TRUE., .TRUE., ERT_D )
-         CALL MITC3_COVARIANT_STRAIN_ROW ( THIRD-TWO*DTIE, THIRD+DTIE    , T, 2, 3, .TRUE., .TRUE., EST_E )
-         CALL MITC3_COVARIANT_STRAIN_ROW ( THIRD+DTIE    , THIRD+DTIE    , T, 1, 3, .TRUE., .TRUE., ERT_F )
-         CALL MITC3_COVARIANT_STRAIN_ROW ( THIRD+DTIE    , THIRD+DTIE    , T, 2, 3, .TRUE., .TRUE., EST_F )
+         CALL MITC3_COVARIANT_STRAIN_ROW ( CTX, SIXTH         , TWO3          , T, 1, 3, .TRUE., .TRUE., ERT_A )
+         CALL MITC3_COVARIANT_STRAIN_ROW ( CTX, SIXTH         , TWO3          , T, 2, 3, .TRUE., .TRUE., EST_A )
+         CALL MITC3_COVARIANT_STRAIN_ROW ( CTX, TWO3          , SIXTH         , T, 1, 3, .TRUE., .TRUE., ERT_B )
+         CALL MITC3_COVARIANT_STRAIN_ROW ( CTX, TWO3          , SIXTH         , T, 2, 3, .TRUE., .TRUE., EST_B )
+         CALL MITC3_COVARIANT_STRAIN_ROW ( CTX, SIXTH         , SIXTH         , T, 1, 3, .TRUE., .TRUE., ERT_C )
+         CALL MITC3_COVARIANT_STRAIN_ROW ( CTX, SIXTH         , SIXTH         , T, 2, 3, .TRUE., .TRUE., EST_C )
+         CALL MITC3_COVARIANT_STRAIN_ROW ( CTX, THIRD+DTIE    , THIRD-TWO*DTIE, T, 1, 3, .TRUE., .TRUE., ERT_D )
+         CALL MITC3_COVARIANT_STRAIN_ROW ( CTX, THIRD-TWO*DTIE, THIRD+DTIE    , T, 2, 3, .TRUE., .TRUE., EST_E )
+         CALL MITC3_COVARIANT_STRAIN_ROW ( CTX, THIRD+DTIE    , THIRD+DTIE    , T, 1, 3, .TRUE., .TRUE., ERT_F )
+         CALL MITC3_COVARIANT_STRAIN_ROW ( CTX, THIRD+DTIE    , THIRD+DTIE    , T, 2, 3, .TRUE., .TRUE., EST_F )
 
          CHAT = ERT_F - ERT_D - EST_F + EST_E
 
@@ -816,7 +821,7 @@
 
 ! Transform covariant components to the element Cartesian system: eps_kl = e_ij (g^i)_k (g^j)_l
 
-      CALL MITC3_COVARIANT_BASIS ( R, S, T, G )
+      CALL MITC3_COVARIANT_BASIS ( CTX, R, S, T, G )
       CALL MITC_CONTRAVARIANT_BASIS ( G, GCON )
 
       B(:,:) = ZERO
@@ -838,7 +843,8 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC3_BMBS ( R, S, BM, BB, BS )
+      RECURSIVE SUBROUTINE MITC3_BMBS ( CTX, R, S, BM, BB, BS )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Mid-surface membrane (BM: xx, yy, xy), curvature (BB: kxx, kyy, kxy) and transverse shear (BS: zx, yz) strain-displacement
 ! operators in element coordinates, extracted from the 3-D strain-displacement matrix in the same way as MITC4_BMBS: the membrane
@@ -846,10 +852,10 @@
 ! conventions are those of SHELL_A/B/D/T and of ELMDIS_PLY (ply strain = e0 + z*k).
 
       USE PENTIUM_II_KIND, ONLY       :  DOUBLE
-      USE MODEL_STUF, ONLY            :  EPROP
       USE CONSTANTS_1, ONLY           :  ZERO, ONE
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       REAL(DOUBLE), INTENT(IN)        :: R, S
       REAL(DOUBLE), INTENT(OUT)       :: BM(3,NDOFB)
@@ -860,18 +866,18 @@
 
 ! **********************************************************************************************************************************
 
-      CALL MITC3_B ( R, S, ZERO, .TRUE., .FALSE., .FALSE., BMEM )
+      CALL MITC3_B ( CTX, R, S, ZERO, .TRUE., .FALSE., .FALSE., BMEM )
       BM(1,:) = BMEM(1,:)
       BM(2,:) = BMEM(2,:)
       BM(3,:) = BMEM(4,:)
 
-      CALL MITC3_B ( R, S, -ONE, .FALSE., .TRUE., .FALSE., BBOT )
-      CALL MITC3_B ( R, S, +ONE, .FALSE., .TRUE., .FALSE., BTOP )
-      BB(1,:) = (BTOP(1,:) - BBOT(1,:)) / EPROP(1)
-      BB(2,:) = (BTOP(2,:) - BBOT(2,:)) / EPROP(1)
-      BB(3,:) = (BTOP(4,:) - BBOT(4,:)) / EPROP(1)
+      CALL MITC3_B ( CTX, R, S, -ONE, .FALSE., .TRUE., .FALSE., BBOT )
+      CALL MITC3_B ( CTX, R, S, +ONE, .FALSE., .TRUE., .FALSE., BTOP )
+      BB(1,:) = (BTOP(1,:) - BBOT(1,:)) / CTX%EPROP(1)
+      BB(2,:) = (BTOP(2,:) - BBOT(2,:)) / CTX%EPROP(1)
+      BB(3,:) = (BTOP(4,:) - BBOT(4,:)) / CTX%EPROP(1)
 
-      CALL MITC3_B ( R, S, ZERO, .FALSE., .FALSE., .TRUE., BSHR )
+      CALL MITC3_B ( CTX, R, S, ZERO, .FALSE., .FALSE., .TRUE., BSHR )
       BS(1,:) = BSHR(6,:)                                  ! zx
       BS(2,:) = BSHR(5,:)                                  ! yz
 
@@ -881,7 +887,8 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC3_THERM_CURV ( R, S, KAP )
+      RECURSIVE SUBROUTINE MITC3_THERM_CURV ( CTX, R, S, KAP )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Free thermal curvature per unit temperature at one point of the mid-surface, in element coordinates, in the same basis and sign
 ! convention as the curvature operator BB of MITC3_BMBS. This is the MITC3+ counterpart of THERM_CURV_AT_RS in subr MITC4 (see
@@ -894,10 +901,10 @@
 ! directors that are not normal to the facet (faceted curved shells). KAP is also returned zero if [A] is singular.
 
       USE PENTIUM_II_KIND, ONLY       :  LONG, DOUBLE
-      USE MODEL_STUF, ONLY            :  EPROP, SHELL_A, SHELL_AALP
       USE CONSTANTS_1, ONLY           :  ZERO, HALF, ONE, TWO, QUARTER
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       REAL(DOUBLE), INTENT(IN)        :: R, S
       REAL(DOUBLE), INTENT(OUT)       :: KAP(3)
@@ -912,29 +919,29 @@
 
       KAP(:) = ZERO
 
-      CALL MITC3_COVARIANT_BASIS ( R, S, +ONE, GTOP )
-      CALL MITC3_COVARIANT_BASIS ( R, S, -ONE, GBOT )
+      CALL MITC3_COVARIANT_BASIS ( CTX, R, S, +ONE, GTOP )
+      CALL MITC3_COVARIANT_BASIS ( CTX, R, S, -ONE, GBOT )
       DIRW(:,1) = GTOP(:,1) - GBOT(:,1)
       DIRW(:,2) = GTOP(:,2) - GBOT(:,2)
-      IF (MAXVAL(DABS(DIRW)) <= 1.0D-14*EPROP(1)) RETURN   ! Flat element with directors normal to it: no thermal curvature
+      IF (MAXVAL(DABS(DIRW)) <= 1.0D-14*CTX%EPROP(1)) RETURN   ! Flat element with directors normal to it: no thermal curvature
 
-      DETA = SHELL_A(1,1)*(SHELL_A(2,2)*SHELL_A(3,3) - SHELL_A(2,3)*SHELL_A(3,2))                                                  &
-           - SHELL_A(1,2)*(SHELL_A(2,1)*SHELL_A(3,3) - SHELL_A(2,3)*SHELL_A(3,1))                                                  &
-           + SHELL_A(1,3)*(SHELL_A(2,1)*SHELL_A(3,2) - SHELL_A(2,2)*SHELL_A(3,1))
+      DETA = CTX%SHELL_A(1,1)*(CTX%SHELL_A(2,2)*CTX%SHELL_A(3,3) - CTX%SHELL_A(2,3)*CTX%SHELL_A(3,2))                                                  &
+           - CTX%SHELL_A(1,2)*(CTX%SHELL_A(2,1)*CTX%SHELL_A(3,3) - CTX%SHELL_A(2,3)*CTX%SHELL_A(3,1))                                                  &
+           + CTX%SHELL_A(1,3)*(CTX%SHELL_A(2,1)*CTX%SHELL_A(3,2) - CTX%SHELL_A(2,2)*CTX%SHELL_A(3,1))
 
-      IF (DABS(DETA) <= 1.0D-12*DABS(SHELL_A(1,1)*SHELL_A(2,2)*SHELL_A(3,3))) RETURN
+      IF (DABS(DETA) <= 1.0D-12*DABS(CTX%SHELL_A(1,1)*CTX%SHELL_A(2,2)*CTX%SHELL_A(3,3))) RETURN
 
-      ADJA(1,1) = SHELL_A(2,2)*SHELL_A(3,3) - SHELL_A(2,3)*SHELL_A(3,2)
-      ADJA(1,2) = SHELL_A(1,3)*SHELL_A(3,2) - SHELL_A(1,2)*SHELL_A(3,3)
-      ADJA(1,3) = SHELL_A(1,2)*SHELL_A(2,3) - SHELL_A(1,3)*SHELL_A(2,2)
-      ADJA(2,1) = SHELL_A(2,3)*SHELL_A(3,1) - SHELL_A(2,1)*SHELL_A(3,3)
-      ADJA(2,2) = SHELL_A(1,1)*SHELL_A(3,3) - SHELL_A(1,3)*SHELL_A(3,1)
-      ADJA(2,3) = SHELL_A(1,3)*SHELL_A(2,1) - SHELL_A(1,1)*SHELL_A(2,3)
-      ADJA(3,1) = SHELL_A(2,1)*SHELL_A(3,2) - SHELL_A(2,2)*SHELL_A(3,1)
-      ADJA(3,2) = SHELL_A(1,2)*SHELL_A(3,1) - SHELL_A(1,1)*SHELL_A(3,2)
-      ADJA(3,3) = SHELL_A(1,1)*SHELL_A(2,2) - SHELL_A(1,2)*SHELL_A(2,1)
+      ADJA(1,1) = CTX%SHELL_A(2,2)*CTX%SHELL_A(3,3) - CTX%SHELL_A(2,3)*CTX%SHELL_A(3,2)
+      ADJA(1,2) = CTX%SHELL_A(1,3)*CTX%SHELL_A(3,2) - CTX%SHELL_A(1,2)*CTX%SHELL_A(3,3)
+      ADJA(1,3) = CTX%SHELL_A(1,2)*CTX%SHELL_A(2,3) - CTX%SHELL_A(1,3)*CTX%SHELL_A(2,2)
+      ADJA(2,1) = CTX%SHELL_A(2,3)*CTX%SHELL_A(3,1) - CTX%SHELL_A(2,1)*CTX%SHELL_A(3,3)
+      ADJA(2,2) = CTX%SHELL_A(1,1)*CTX%SHELL_A(3,3) - CTX%SHELL_A(1,3)*CTX%SHELL_A(3,1)
+      ADJA(2,3) = CTX%SHELL_A(1,3)*CTX%SHELL_A(2,1) - CTX%SHELL_A(1,1)*CTX%SHELL_A(2,3)
+      ADJA(3,1) = CTX%SHELL_A(2,1)*CTX%SHELL_A(3,2) - CTX%SHELL_A(2,2)*CTX%SHELL_A(3,1)
+      ADJA(3,2) = CTX%SHELL_A(1,2)*CTX%SHELL_A(3,1) - CTX%SHELL_A(1,1)*CTX%SHELL_A(3,2)
+      ADJA(3,3) = CTX%SHELL_A(1,1)*CTX%SHELL_A(2,2) - CTX%SHELL_A(1,2)*CTX%SHELL_A(2,1)
 
-      EPS_TH(1:3) = MATMUL( ADJA, SHELL_AALP ) / DETA
+      EPS_TH(1:3) = MATMUL( ADJA, CTX%SHELL_AALP ) / DETA
 
       EPS_TEN(:,:) = ZERO
       EPS_TEN(1,1) = EPS_TH(1)
@@ -942,7 +949,7 @@
       EPS_TEN(1,2) = HALF*EPS_TH(3)
       EPS_TEN(2,1) = HALF*EPS_TH(3)
 
-      CALL MITC3_COVARIANT_BASIS ( R, S, ZERO, GMID )
+      CALL MITC3_COVARIANT_BASIS ( CTX, R, S, ZERO, GMID )
       DO IA=1,2
          EPSX(:,IA) = MATMUL( EPS_TEN, GMID(:,IA) )
       ENDDO
@@ -957,7 +964,7 @@
       DO ID=1,2
          SIDE = ONE
          IF (ID == 2) SIDE = -ONE
-         CALL MITC3_COVARIANT_BASIS ( R, S, SIDE, GSIDE )
+         CALL MITC3_COVARIANT_BASIS ( CTX, R, S, SIDE, GSIDE )
          CALL MITC_CONTRAVARIANT_BASIS ( GSIDE, GCON )
          DO IA=1,3
             DO IB=1,3
@@ -970,9 +977,9 @@
          ENDDO
       ENDDO
 
-      KAP(1) =     KTEN(1,1)/EPROP(1)
-      KAP(2) =     KTEN(2,2)/EPROP(1)
-      KAP(3) = TWO*KTEN(1,2)/EPROP(1)
+      KAP(1) =     KTEN(1,1)/CTX%EPROP(1)
+      KAP(2) =     KTEN(2,2)/CTX%EPROP(1)
+      KAP(3) = TWO*KTEN(1,2)/CTX%EPROP(1)
 
       RETURN
 

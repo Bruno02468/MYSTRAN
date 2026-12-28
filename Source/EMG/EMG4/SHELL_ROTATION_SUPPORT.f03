@@ -35,7 +35,8 @@
    PUBLIC :: CALC_K6ROT, CALC_PHI_SQ
 
    CONTAINS
-      SUBROUTINE CALC_K6ROT ()
+      RECURSIVE SUBROUTINE CALC_K6ROT ( CTX)
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Adds the K6ROT drilling penalty stiffness to the element stiffness matrix KE (element coordinate system) for TRIA3 and QUAD4.
 
@@ -71,12 +72,13 @@
 !     (CTRIA3), with exactly 6 rigid body modes on free-free curved, warped and offset patches.
 
       USE PENTIUM_II_KIND, ONLY       :  LONG, DOUBLE
-      USE MODEL_STUF, ONLY            :  TYPE, ELGP, HBAR, INTL_MID, XEL, SHELL_A, KE, BGRID, GRID_SNORM, TE
+      USE MODEL_STUF, ONLY            :  GRID_SNORM
       USE PARAMS, ONLY                :  K6ROT, QUAD4TYP
       USE CONSTANTS_1, ONLY           :  ZERO, ONE, TWO, HALF
       USE VECTOR_GEOMETRY, ONLY       :  CROSS
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       INTEGER(LONG)                   :: I,J,M,N
       INTEGER(LONG)                   :: NXT                  ! Next grid going around the element
@@ -87,7 +89,7 @@
       REAL(DOUBLE)                    :: AXB(3)               ! A x B
       REAL(DOUBLE)                    :: AREA2                ! |A x B|
       REAL(DOUBLE)                    :: BMEAN(12,8)          ! Mean plane corner forces to grid point forces (warped QUAD4)
-      REAL(DOUBLE)                    :: BR(6*ELGP)           ! Row matrix: (OMEGA_i - THETA_i) = BR * element displacements
+      REAL(DOUBLE)                    :: BR(6*CTX%ELGP)           ! Row matrix: (OMEGA_i - THETA_i) = BR * element displacements
       REAL(DOUBLE)                    :: BF(12)               ! Same for the flat mean plane QUAD4 with DOFs u, v, theta per grid
       REAL(DOUBLE)                    :: D13(3), D24(3)       ! QUAD4 diagonals
       REAL(DOUBLE)                    :: HB                   ! Half the distance of grid 2 above grid 1 measured along KV
@@ -97,7 +99,7 @@
       REAL(DOUBLE)                    :: PEN                  ! 1.E-6 * K6ROT * G*t
       REAL(DOUBLE)                    :: TM(12,24)            ! Mean plane DOFs (u, v, theta) from the 24 element DOFs
       REAL(DOUBLE)                    :: V12(3)               ! Vector from grid 1 to grid 2
-      REAL(DOUBLE)                    :: XGP(ELGP,3)          ! Grid point coords in element coord system, including warp
+      REAL(DOUBLE)                    :: XGP(CTX%ELGP,3)          ! Grid point coords in element coord system, including warp
       REAL(DOUBLE)                    :: XM(4), YM(4)         ! Mean plane coords of the QUAD4 grids
       REAL(DOUBLE)                    :: L12, L23, L34, L41   ! Mean plane side lengths
       REAL(DOUBLE)                    :: SIN_TH1, COS_TH1, SIN_TH2, COS_TH2, SIN_GAM, COS_GAM, CTN_TH1, CTN_TH2, DELTA1, DELTA2
@@ -106,10 +108,10 @@
 
 ! **********************************************************************************************************************************
                                                               ! No K6ROT for shells that only use MID1.
-      IF (INTL_MID(2) <= 0)  RETURN
+      IF (CTX%INTL_MID(2) <= 0)  RETURN
       IF (K6ROT <= ZERO)     RETURN
 
-      PEN = 1.0D-6*K6ROT*SHELL_A(3,3)
+      PEN = 1.0D-6*K6ROT*CTX%SHELL_A(3,3)
 
 ! Corners whose grid has a grid point normal (SNORM entry or PARAM SNORM) that differs from the normal of the element formula get
 ! the drilling penalty about the grid point normal instead (see GRID_NORMAL_ROW), as in MSC Nastran with grid point normals.
@@ -117,10 +119,10 @@
       CALL GRID_NORMALS_AT_CORNERS ( GN, USEG )
 
 ! **********************************************************************************************************************************
-      IF (TYPE(1:5) == 'TRIA3') THEN
+      IF (CTX%TYPE(1:5) == 'TRIA3') THEN
 
-         A(:) = XEL(2,1:3) - XEL(1,1:3)
-         B(:) = XEL(3,1:3) - XEL(1,1:3)
+         A(:) = CTX%XEL(2,1:3) - CTX%XEL(1,1:3)
+         B(:) = CTX%XEL(3,1:3) - CTX%XEL(1,1:3)
          CALL CROSS ( A, B, AXB )
          AREA2 = DSQRT(AXB(1)*AXB(1) + AXB(2)*AXB(2) + AXB(3)*AXB(3))
          IF (AREA2 <= ZERO)  RETURN
@@ -129,7 +131,7 @@
          DO N=1,3
             BR       = ZERO
             IF (USEG(N)) THEN
-               CALL GRID_NORMAL_ROW ( N, XEL(1:3,1:3), GN(:,N), BR, AREA2 )
+               CALL GRID_NORMAL_ROW ( N, CTX%XEL(1:3,1:3), GN(:,N), BR, AREA2 )
             ELSE
                BR( 1: 3) =  (A(:) - B(:))/(TWO*AREA2)
                BR( 7: 9) =   B(:)/(TWO*AREA2)
@@ -139,23 +141,23 @@
             ENDIF
             DO I=1,18
                DO J=1,18
-                  KE(I,J) = KE(I,J) + PEN*AREA2*BR(I)*BR(J)
+                  CTX%KE(I,J) = CTX%KE(I,J) + PEN*AREA2*BR(I)*BR(J)
                ENDDO
             ENDDO
          ENDDO
 
 ! **********************************************************************************************************************************
-      ELSE IF (TYPE(1:5) == 'QUAD4') THEN
+      ELSE IF (CTX%TYPE(1:5) == 'QUAD4') THEN
 
 ! Actual grid point coordinates. The QUAD4's that are formulated on the mean plane (all but MITC4+) have XEL projected onto
 ! that plane, with the grid points at -HBAR, +HBAR, -HBAR, +HBAR from it (see subr ELMGM2).
 
-         XGP(1:4,1:3) = XEL(1:4,1:3)
-         IF (.NOT.((TYPE == 'QUAD4   ') .AND. (QUAD4TYP == 'MITC4+'))) THEN
-            XGP(1,3) = -HBAR
-            XGP(2,3) =  HBAR
-            XGP(3,3) = -HBAR
-            XGP(4,3) =  HBAR
+         XGP(1:4,1:3) = CTX%XEL(1:4,1:3)
+         IF (.NOT.((CTX%TYPE == 'QUAD4   ') .AND. (QUAD4TYP == 'MITC4+'))) THEN
+            XGP(1,3) = -CTX%HBAR
+            XGP(2,3) =  CTX%HBAR
+            XGP(3,3) = -CTX%HBAR
+            XGP(4,3) =  CTX%HBAR
          ENDIF
 
 ! Mean plane system: KV normal to both diagonals, IV along the projection of side 1-2, origin below/above grid 1.
@@ -281,7 +283,7 @@
             TM(3*N,6*(N-1)+4:6*(N-1)+6) = KV(:)
          ENDDO
 
-         KE(1:24,1:24) = KE(1:24,1:24) + MATMUL(TRANSPOSE(TM),MATMUL(KF,TM))
+         CTX%KE(1:24,1:24) = CTX%KE(1:24,1:24) + MATMUL(TRANSPOSE(TM),MATMUL(KF,TM))
 
          DO N=1,4
             IF (.NOT.USEG(N)) CYCLE
@@ -289,7 +291,7 @@
             CALL GRID_NORMAL_ROW ( N, XGP(1:4,1:3), GN(:,N), BR, AREA2 )
             DO I=1,24
                DO J=1,24
-                  KE(I,J) = KE(I,J) + PEN*AREA2*BR(I)*BR(J)
+                  CTX%KE(I,J) = CTX%KE(I,J) + PEN*AREA2*BR(I)*BR(J)
                ENDDO
             ENDDO
          ENDDO
@@ -303,7 +305,7 @@
 
       CONTAINS
 
-      SUBROUTINE GRID_NORMALS_AT_CORNERS ( GNC, USE_G )
+      RECURSIVE SUBROUTINE GRID_NORMALS_AT_CORNERS ( GNC, USE_G )
 
 ! Grid point normal (SNORM entry or generated, element coordinates) at each corner, where it differs from the element's own corner
 ! normal. Only for the MITC4+ QUAD4 and the TRIA3.
@@ -315,21 +317,21 @@
 
       USE_G = .FALSE.
       GNC   = ZERO
-      IF ((TYPE(1:5) == 'QUAD4') .AND. (.NOT.((TYPE == 'QUAD4   ') .AND. (QUAD4TYP == 'MITC4+')))) RETURN
-      XX(1:ELGP,1:3) = XEL(1:ELGP,1:3)
+      IF ((CTX%TYPE(1:5) == 'QUAD4') .AND. (.NOT.((CTX%TYPE == 'QUAD4   ') .AND. (QUAD4TYP == 'MITC4+')))) RETURN
+      XX(1:CTX%ELGP,1:3) = CTX%XEL(1:CTX%ELGP,1:3)
                                                            ! Normal that the element formula uses: the facet normal (TRIA3) or the
                                                            ! mean plane normal from the diagonals (QUAD4)
-      IF (ELGP == 4) THEN
+      IF (CTX%ELGP == 4) THEN
          CALL CROSS ( XX(3,:) - XX(1,:), XX(4,:) - XX(2,:), NE )
       ELSE
          CALL CROSS ( XX(2,:) - XX(1,:), XX(3,:) - XX(1,:), NE )
       ENDIF
       NE = NE/DSQRT(DOT_PRODUCT(NE,NE))
-      DO K=1,ELGP
-         IF (NINT(GRID_SNORM(BGRID(K),4)) < 1) CYCLE
-         G = MATMUL(TE, GRID_SNORM(BGRID(K),1:3))
-         KN = K + 1  ;  IF (KN > ELGP) KN = 1
-         KP = K - 1  ;  IF (KP < 1   ) KP = ELGP
+      DO K=1,CTX%ELGP
+         IF (NINT(GRID_SNORM(CTX%BGRID(K),4)) < 1) CYCLE
+         G = MATMUL(CTX%TE, GRID_SNORM(CTX%BGRID(K),1:3))
+         KN = K + 1  ;  IF (KN > CTX%ELGP) KN = 1
+         KP = K - 1  ;  IF (KP < 1   ) KP = CTX%ELGP
          AA = XX(KN,:) - XX(K,:)
          BB = XX(KP,:) - XX(K,:)
          CALL CROSS ( AA, BB, NC )
@@ -346,7 +348,7 @@
 
 ! ----------------------------------------------------------------------------------------------------------------------------------
 
-      SUBROUTINE GRID_NORMAL_ROW ( K, XX, G, ROW, A2 )
+      RECURSIVE SUBROUTINE GRID_NORMAL_ROW ( K, XX, G, ROW, A2 )
 
 ! Drilling strain at corner K about the grid point normal G:   e = G . THETA_hat - G . THETA_K
 
@@ -395,7 +397,8 @@
       END SUBROUTINE CALC_K6ROT
 
 
-      SUBROUTINE CALC_PHI_SQ ( IERROR )
+      RECURSIVE SUBROUTINE CALC_PHI_SQ ( CTX, IERROR )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calculates the PHI_SQ shear correction factor used in the MIN3 and MIN4 elements (TRIA3, QUAD4 Mindlin elements) in subrs
 ! TRPLT2, QPLT2. PHI_SQ is used as a multiplier of the shear stiffness and the element stresses
@@ -428,18 +431,17 @@
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, ONE, TWELVE
       USE PARAMS, ONLY                :  CBMIN3, CBMIN4, CBMIN4T, EPSIL, PCMPTSTM, QUAD4TYP
-      USE MODEL_STUF, ONLY            :  BENSUM, EID, EMG_IFE, EMG_RFE, ERR_SUB_NAM, NUM_EMG_FATAL_ERRS, INTL_MID, PHI_SQ,  &
-                                         PCOMP_PROPS, PLY_NUM, PSI_HAT, SHRSUM, TPLY, TYPE
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'CALC_PHI_SQ'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'CALC_PHI_SQ'
 
       INTEGER(LONG), INTENT(OUT)      :: IERROR            ! Local error indicator
 
 
-      REAL(DOUBLE)                    :: CBMIN  = ZERO     ! Either CBMIN3 or CBMIN4
+      REAL(DOUBLE)                    :: CBMIN       ! Either CBMIN3 or CBMIN4
       REAL(DOUBLE)                    :: DEN               ! Denominator term in calculating PHI_SQ
       REAL(DOUBLE)                    :: EPS1              ! A small number to compare to real zero
       REAL(DOUBLE)                    :: PCOMP_TM          ! Membrane thick of PCOMP for equiv PSHELL (see subr SHELL_ABD_MATRICES)
@@ -451,82 +453,83 @@
 
 
 ! **********************************************************************************************************************************
+      CBMIN = ZERO
       IERROR = 0
       EPS1   = EPSIL(1)
 
 ! For composite elements, adjust BENSUM and SHRSUM to be based on the whole composite element properties since they were calculated
 ! based on only 1 ply
 
-      IF (PCOMP_PROPS == 'Y') THEN
-         IF (PLY_NUM /= 0) THEN
-            CALL GET_PCOMP_SECT_PROPS ( PCOMP_TM, PCOMP_IB, PCOMP_TS )
-            PLY_IB = TPLY*TPLY*TPLY/TWELVE
-            PLY_TS = TPLY*PCMPTSTM
-            BENSUM = (PCOMP_IB/PLY_IB)*BENSUM
-            SHRSUM = (PCOMP_TS/PLY_TS)*SHRSUM
+      IF (CTX%PCOMP_PROPS == 'Y') THEN
+         IF (CTX%PLY_NUM /= 0) THEN
+            CALL GET_PCOMP_SECT_PROPS ( CTX, PCOMP_TM, PCOMP_IB, PCOMP_TS )
+            PLY_IB = CTX%TPLY*CTX%TPLY*CTX%TPLY/TWELVE
+            PLY_TS = CTX%TPLY*PCMPTSTM
+            CTX%BENSUM = (PCOMP_IB/PLY_IB)*CTX%BENSUM
+            CTX%SHRSUM = (PCOMP_TS/PLY_TS)*CTX%SHRSUM
          ENDIF
       ENDIF
 
 ! Now calculate PHI_SQ (but only if the element has transverse shear flexibility)
 
-      IF      (TYPE(1:5) == 'QUAD4') THEN                  ! Regardless of who calls this subr, TYPE will det which CBMIN to use
+      IF      (CTX%TYPE(1:5) == 'QUAD4') THEN                  ! Regardless of who calls this subr, TYPE will det which CBMIN to use
          IF (QUAD4TYP == 'MIN4T ') THEN                    ! quad TYPE's will use either CBMIN4 or CBMIN4T
             CBMIN = CBMIN4T
          ELSE
             CBMIN = CBMIN4
          ENDIF
-      ELSE IF (TYPE(1:5) == 'TRIA3') THEN                  ! tria TYPE's will use CBMIN3 (NOTE: MIN4T quads will use CBMIN4T, above)
+      ELSE IF (CTX%TYPE(1:5) == 'TRIA3') THEN                  ! tria TYPE's will use CBMIN3 (NOTE: MIN4T quads will use CBMIN4T, above)
          CBMIN = CBMIN3
       ELSE
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          IERROR  = IERROR + 1
          IF (WRT_ERR > 0) THEN
-            WRITE(ERR,1943) TYPE, EID
-            WRITE(F06,1943) TYPE, EID
+            WRITE(ERR,1943) CTX%TYPE, CTX%EID
+            WRITE(F06,1943) CTX%TYPE, CTX%EID
          ELSE
-            IF (NUM_EMG_FATAL_ERRS <= MEFE) THEN
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1) = 1943
+            IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1) = 1943
             ENDIF
          ENDIF
       ENDIF
 
       IERROR  = 0
-      PSI_HAT = ZERO
-      IF (DABS(SHRSUM) > EPS1) THEN
-         PSI_HAT = BENSUM/SHRSUM
+      CTX%PSI_HAT = ZERO
+      IF (DABS(CTX%SHRSUM) > EPS1) THEN
+         CTX%PSI_HAT = CTX%BENSUM/CTX%SHRSUM
       ELSE
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          IERROR  = IERROR + 1
          IF (WRT_ERR > 0) THEN
-            WRITE(ERR,1923) SHRSUM, TYPE, EID
-            WRITE(F06,1923) SHRSUM, TYPE, EID
+            WRITE(ERR,1923) CTX%SHRSUM, CTX%TYPE, CTX%EID
+            WRITE(F06,1923) CTX%SHRSUM, CTX%TYPE, CTX%EID
          ELSE
-            IF (NUM_EMG_FATAL_ERRS <= MEFE) THEN
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1) = 1923
-               EMG_RFE(NUM_EMG_FATAL_ERRS,1) = SHRSUM
+            IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1) = 1923
+               CTX%EMG_RFE(CTX%NUM_EMG_FATAL_ERRS,1) = CTX%SHRSUM
             ENDIF
          ENDIF
       ENDIF
 
-      DEN = ONE + CBMIN*PSI_HAT
+      DEN = ONE + CBMIN*CTX%PSI_HAT
       IF (DABS(DEN) > EPS1) THEN
-         PHI_SQ = CBMIN*PSI_HAT/DEN
+         CTX%PHI_SQ = CBMIN*CTX%PSI_HAT/DEN
       ELSE
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          IERROR  = IERROR + 1
          IF (WRT_ERR > 0) THEN
-            WRITE(ERR,1942) DEN, TYPE, EID
-            WRITE(F06,1942) DEN, TYPE, EID
+            WRITE(ERR,1942) DEN, CTX%TYPE, CTX%EID
+            WRITE(F06,1942) DEN, CTX%TYPE, CTX%EID
          ELSE
-            IF (NUM_EMG_FATAL_ERRS <= MEFE) THEN
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1) = 1942
-               EMG_RFE(NUM_EMG_FATAL_ERRS,1) = DEN
+            IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1) = 1942
+               CTX%EMG_RFE(CTX%NUM_EMG_FATAL_ERRS,1) = DEN
             ENDIF
          ENDIF
       ENDIF

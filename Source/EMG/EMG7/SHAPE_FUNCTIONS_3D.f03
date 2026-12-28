@@ -34,8 +34,9 @@
 
    CONTAINS
 
-      SUBROUTINE SHP3DH ( IGAUS, JGAUS, KGAUS, NUM_NODES, CALLING_SUBR, IORD_MSG, IORZZZ, SSI, SSJ, SSK, WRT_BUG_THIS_TIME,   &
+      RECURSIVE SUBROUTINE SHP3DH ( CTX, IGAUS, JGAUS, KGAUS, NUM_NODES, CALLING_SUBR, IORD_MSG, IORZZZ, SSI, SSJ, SSK, WRT_BUG_THIS_TIME,   &
                           PSH, DPSHG )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Generates shape functions for 3D HEXA (8 node and 20 node) elements.
 
@@ -96,17 +97,17 @@
 
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  WRT_BUG, WRT_ERR, BUG, ERR, F06
+      USE IOUNT1, ONLY            :  WRT_ERR, BUG, ERR, F06
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, ELDT_BUG_SHPJ_BIT, FATAL_ERR
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, ONE, TWO, FOUR, EIGHT
-      USE MODEL_STUF, ONLY            :  EID, TYPE
 
       USE FILE_LIFECYCLE, ONLY   :  OUTA_HERE
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'SHP3DH'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'SHP3DH'
       CHARACTER(LEN=*)  , INTENT(IN)  :: CALLING_SUBR      ! Subr that called this subr (used for debug output)
       CHARACTER(LEN=*)  , INTENT(IN)  :: IORD_MSG          ! Character name of the integration order (used for debug output)
       CHARACTER( 1*BYTE), INTENT(IN)  :: WRT_BUG_THIS_TIME ! If 'Y' then write to BUG file if WRT_BUG array says to
@@ -119,8 +120,8 @@
       INTEGER(LONG), INTENT(IN)       :: NUM_NODES         ! Number of element nodes
       INTEGER(LONG)                   :: I,J               ! DO loop indices
       INTEGER(LONG)                   :: NODE(4)           ! Node numbers for sets of 4 corner nodes for 20 node HEX element
-      INTEGER(LONG)                   :: NODES_8     = 8   ! Number of nodes for one type of element
-      INTEGER(LONG)                   :: NODES_20    = 20  ! Number of nodes for one type of element
+      INTEGER(LONG), PARAMETER :: NODES_8 = 8   ! Number of nodes for one type of element
+      INTEGER(LONG), PARAMETER :: NODES_20 = 20  ! Number of nodes for one type of element
 
 
       REAL(DOUBLE) , INTENT(IN)       :: SSI               ! Gauss point location component 1
@@ -330,8 +331,8 @@
 
       ELSE
 
-         WRITE(F06,1932) SUBR_NAME, NUM_NODES, EID, TYPE, NODES_8, NODES_20
-         WRITE(ERR,1932) SUBR_NAME, NUM_NODES, EID, TYPE, NODES_8, NODES_20
+         WRITE(F06,1932) SUBR_NAME, NUM_NODES, CTX%EID, CTX%TYPE, NODES_8, NODES_20
+         WRITE(ERR,1932) SUBR_NAME, NUM_NODES, CTX%EID, CTX%TYPE, NODES_8, NODES_20
          FATAL_ERR = FATAL_ERR + 1
          CALL OUTA_HERE ( 'Y' )                            ! Coding error, so quit
 
@@ -340,7 +341,7 @@
 ! **********************************************************************************************************************************
 ! ELDATA output:
 
-      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (WRT_BUG(7) > 0)) THEN
+      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (CTX%WRT_BUG(7) > 0)) THEN
 
          NAME(1) = 'Nodes  1 thru  4:'
          NAME(2) = 'Nodes  5 thru  8:'
@@ -348,7 +349,7 @@
          NAME(4) = 'Nodes 13 thru 16:'
          NAME(5) = 'Nodes 17 thru 20:'
 
-         WRITE(BUG,1101) ELDT_BUG_SHPJ_BIT, TYPE, EID, CALLING_SUBR
+         WRITE(BUG,1101) ELDT_BUG_SHPJ_BIT, CTX%TYPE, CTX%EID, CALLING_SUBR
 
          WRITE(BUG,1102) IGAUS, JGAUS, KGAUS, IORD_MSG, IORZZZ
          WRITE(BUG,1103) SSI,SSJ,SSK
@@ -428,8 +429,9 @@
       END SUBROUTINE SHP3DH
 
 
-      SUBROUTINE SHP3DP ( IGAUS, JGAUS, KGAUS, NUM_NODES, CALLING_SUBR, IORD_MSG, INT_ORD_IJ, INT_ORD_K, SSI, SSJ, SSK,       &
+      RECURSIVE SUBROUTINE SHP3DP ( CTX, IGAUS, JGAUS, KGAUS, NUM_NODES, CALLING_SUBR, IORD_MSG, INT_ORD_IJ, INT_ORD_K, SSI, SSJ, SSK,       &
                           WRT_BUG_THIS_TIME, PSH, DPSHG )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Generates shape functions for 3D PENTA (6 node and 15 node) elements.
 
@@ -477,17 +479,17 @@
 
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  WRT_BUG, WRT_ERR, BUG, ERR, F06
+      USE IOUNT1, ONLY            :  WRT_ERR, BUG, ERR, F06
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, ELDT_BUG_SHPJ_BIT, FATAL_ERR
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, ONE, TWO, HALF
-      USE MODEL_STUF, ONLY            :  EID, TYPE
 
       USE FILE_LIFECYCLE, ONLY   :  OUTA_HERE
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'SHP3DP'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'SHP3DP'
       CHARACTER(LEN=*)  , INTENT(IN)  :: CALLING_SUBR      ! Subr that called this subr (used for debug output)
       CHARACTER(LEN=*)  , INTENT(IN)  :: IORD_MSG          ! Character name of the integration order (used for debug output)
       CHARACTER( 1*BYTE), INTENT(IN)  :: WRT_BUG_THIS_TIME ! If 'Y' then write to BUG file if WRT_BUG array says to
@@ -500,8 +502,8 @@
       INTEGER(LONG), INTENT(IN)       :: INT_ORD_K         ! Integration order along z (used for debug output)
       INTEGER(LONG), INTENT(IN)       :: NUM_NODES         ! Number of element nodes
       INTEGER(LONG)                   :: I,J               ! DO loop indices
-      INTEGER(LONG)                   :: NODES_6     = 6   ! Number of nodes for one type of element
-      INTEGER(LONG)                   :: NODES_15    = 15  ! Number of nodes for one type of element
+      INTEGER(LONG), PARAMETER :: NODES_6 = 6   ! Number of nodes for one type of element
+      INTEGER(LONG), PARAMETER :: NODES_15 = 15  ! Number of nodes for one type of element
 
 
       REAL(DOUBLE) , INTENT(IN)       :: SSI               ! Gauss point location component 1
@@ -606,8 +608,8 @@
 
       ELSE
 
-         WRITE(ERR,1932) SUBR_NAME, NUM_NODES, EID, TYPE, NODES_6, NODES_15
-         WRITE(F06,1932) SUBR_NAME, NUM_NODES, EID, TYPE, NODES_6, NODES_15
+         WRITE(ERR,1932) SUBR_NAME, NUM_NODES, CTX%EID, CTX%TYPE, NODES_6, NODES_15
+         WRITE(F06,1932) SUBR_NAME, NUM_NODES, CTX%EID, CTX%TYPE, NODES_6, NODES_15
          FATAL_ERR = FATAL_ERR + 1
          CALL OUTA_HERE ( 'Y' )                            ! Coding error, so quit
 
@@ -616,7 +618,7 @@
 ! **********************************************************************************************************************************
 ! ELDATA output:
 
-      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (WRT_BUG(7) > 0)) THEN
+      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (CTX%WRT_BUG(7) > 0)) THEN
 
          NAME(1) = 'Nodes  1 thru  3:'
          NAME(2) = 'Nodes  4 thru  6:'
@@ -624,7 +626,7 @@
          NAME(4) = 'Nodes 10 thru 12:'
          NAME(5) = 'Nodes 13 thru 15:'
 
-         WRITE(BUG,1101) ELDT_BUG_SHPJ_BIT, TYPE, EID, CALLING_SUBR
+         WRITE(BUG,1101) ELDT_BUG_SHPJ_BIT, CTX%TYPE, CTX%EID, CALLING_SUBR
 
          WRITE(BUG,1102) IGAUS, JGAUS, KGAUS, IORD_MSG, INT_ORD_IJ, INT_ORD_K
          WRITE(BUG,1103) SSI,SSJ,SSK
@@ -704,8 +706,9 @@
       END SUBROUTINE SHP3DP
 
 
-      SUBROUTINE SHP3DT ( GAUSS_PT, NUM_NODES, CALLING_SUBR, IORD_MSG, IORZZZ, SSI, SSJ, SSK, WRT_BUG_THIS_TIME, PSH,  &
+      RECURSIVE SUBROUTINE SHP3DT ( CTX, GAUSS_PT, NUM_NODES, CALLING_SUBR, IORD_MSG, IORZZZ, SSI, SSJ, SSK, WRT_BUG_THIS_TIME, PSH,  &
                           DPSHG )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Generates shape functions for 3D TETRA (4 node and 10 node) elements.
 
@@ -748,17 +751,17 @@
 
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  WRT_BUG, WRT_ERR, BUG, ERR, F06
+      USE IOUNT1, ONLY            :  WRT_ERR, BUG, ERR, F06
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, ELDT_BUG_SHPJ_BIT, FATAL_ERR
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, ONE, TWO, FOUR
-      USE MODEL_STUF, ONLY            :  EID, TYPE
 
       USE FILE_LIFECYCLE, ONLY   :  OUTA_HERE
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'SHP3DT'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'SHP3DT'
       CHARACTER(LEN=*)  , INTENT(IN)  :: CALLING_SUBR      ! Subr that called this subr (used for debug output)
       CHARACTER(LEN=*)  , INTENT(IN)  :: IORD_MSG          ! Character name of the integration order (used for debug output)
       CHARACTER( 1*BYTE), INTENT(IN)  :: WRT_BUG_THIS_TIME ! If 'Y' then write to BUG file if WRT_BUG array says to
@@ -768,8 +771,8 @@
       INTEGER(LONG), INTENT(IN)       :: IORZZZ            ! Integration order (used for debug output)
       INTEGER(LONG), INTENT(IN)       :: NUM_NODES         ! Number of element nodes
       INTEGER(LONG)                   :: I,J               ! DO loop indices
-      INTEGER(LONG)                   :: NODES_4     = 4   ! Number of nodes for one type of element
-      INTEGER(LONG)                   :: NODES_10    = 10  ! Number of nodes for one type of element
+      INTEGER(LONG), PARAMETER :: NODES_4 = 4   ! Number of nodes for one type of element
+      INTEGER(LONG), PARAMETER :: NODES_10 = 10  ! Number of nodes for one type of element
 
 
       REAL(DOUBLE) , INTENT(IN)       :: SSI               ! Gauss point location component 1
@@ -847,8 +850,8 @@
 
       ELSE
 
-         WRITE(ERR,1932) SUBR_NAME, NUM_NODES, EID, TYPE, NODES_4, NODES_10
-         WRITE(F06,1932) SUBR_NAME, NUM_NODES, EID, TYPE, NODES_4, NODES_10
+         WRITE(ERR,1932) SUBR_NAME, NUM_NODES, CTX%EID, CTX%TYPE, NODES_4, NODES_10
+         WRITE(F06,1932) SUBR_NAME, NUM_NODES, CTX%EID, CTX%TYPE, NODES_4, NODES_10
          FATAL_ERR = FATAL_ERR + 1
          CALL OUTA_HERE ( 'Y' )                            ! Coding error, so quit
 
@@ -857,9 +860,9 @@
 ! **********************************************************************************************************************************
 ! ELDATA output:
 
-      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (WRT_BUG(7) > 0)) THEN
+      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (CTX%WRT_BUG(7) > 0)) THEN
 
-         WRITE(BUG,1101) ELDT_BUG_SHPJ_BIT, TYPE, EID, CALLING_SUBR
+         WRITE(BUG,1101) ELDT_BUG_SHPJ_BIT, CTX%TYPE, CTX%EID, CALLING_SUBR
 
          WRITE(BUG,1102) GAUSS_PT, IORD_MSG, IORZZZ
          WRITE(BUG,1103) SSI,SSJ,SSK

@@ -40,6 +40,7 @@
    CONTAINS
 
       SUBROUTINE ESP
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Element stiffness processor
 
@@ -48,8 +49,7 @@
 ! element loop the rows are copied into sorted CRS; SPARSE_KGG (or SPARSE_KGGD) strips cancelled terms as before.
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  ERR, F06, F23, F23FIL, F23_MSG, F24, F24FIL, F24_MSG, FILE_NAM_MAXLEN, SC1, SCR,     &
-                                         WRT_BUG, WRT_ERR
+      USE IOUNT1, ONLY            :  ERR, F06, F23, F23FIL, F23_MSG, F24, F24FIL, F24_MSG, FILE_NAM_MAXLEN, SC1, SCR, WRT_ERR
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, ELDT_BUG_KE_BIT, ELDT_BUG_SE_BIT, &
                                          ELDT_F23_KE_BIT, ELDT_F24_SE_BIT, ELDT_BUG_BCHK_BIT, ELDT_BUG_BMAT_BIT, ELDT_BUG_SHPJ_BIT, &
                                          FATAL_ERR, IBIT, LINKNO, LTERM_KGG, LTERM_KGGD, MBUG, MELDOF, NDOFG, NELE, NGRID, &
@@ -59,7 +59,7 @@
       USE CONSTANTS_1, ONLY           :  ZERO
       USE DOF_TABLES, ONLY            :  TDOF, TDOF_ROW_START
       USE NONLINEAR_PARAMS, ONLY      :  LOAD_ISTEP
-      USE MODEL_STUF, ONLY            :  AGRID, ELDT, ELDOF, ELGP, GRID_ID, NUM_EMG_FATAL_ERRS, PLY_NUM, OELDT, KE, KED, TYPE
+      USE MODEL_STUF, ONLY            :  ELDT, GRID_ID, OELDT
       USE SPARSE_MATRICES, ONLY       :  I_KGG, J_KGG, KGG, I_KGGD, J_KGGD, KGGD
       USE STF_TEMPLATE_ARRAYS, ONLY   :  CROW, TEMPLATE
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
@@ -110,7 +110,6 @@
 
       LOGICAL                         :: KGGD_MODE         ! .TRUE. if assembling KGGD (BUCKLING step 2)
 
-      REAL(DOUBLE)                    :: DQE(MELDOF,NSUB)  ! Dummy array in call to ELEM_TRANSFORM_LBG
       REAL(DOUBLE)                    :: EPS1              ! A small number to compare real zero
 
       INTRINSIC                       :: DABS
@@ -128,13 +127,6 @@
       OUNT(1) = ERR
       OUNT(2) = F06
 
-! Null dummy array DQE used in call to ELEM_TRANSFORM_LBG
-
-      DO I=1,MELDOF
-         DO J=1,NSUB
-            DQE(I,J) = ZERO
-         ENDDO
-      ENDDO
 
       KGGD_MODE = ((SOL_NAME(1:8) == 'BUCKLING') .AND. (LOAD_ISTEP == 2))
 
@@ -182,47 +174,47 @@
             WRITE(F06,14001)
          ENDIF
 
-         WRT_BUG = 0
+         SERIAL_ELEMENT%WRT_BUG = 0
 
          IF (LINKNO == 1) THEN                             ! Only want element stiff matrix, KE, written to BUG file in LINK 1
 
             I1 = IAND(ELDT(I),IBIT(ELDT_BUG_KE_BIT))       ! WRT_BUG(4): printed output of KE
             IF (I1 > 0) THEN
-               WRT_BUG(4) = 1
+               SERIAL_ELEMENT%WRT_BUG(4) = 1
             ENDIF
 
             I1 = IAND(ELDT(I),IBIT(ELDT_BUG_SE_BIT))       ! WRT_BUG(5): printed output of SEi, STEi
             IF (I1 > 0) THEN
-               WRT_BUG(5) = 1
+               SERIAL_ELEMENT%WRT_BUG(5) = 1
             ENDIF
 
             I1 = IAND(ELDT(I),IBIT(ELDT_BUG_SHPJ_BIT))     ! WRT_BUG(7): printed output of shape fcns and Jacobians for some elems
             IF (I1 > 0) THEN
-               WRT_BUG(7) = 1
+               SERIAL_ELEMENT%WRT_BUG(7) = 1
             ENDIF
 
             I1 = IAND(ELDT(I),IBIT(ELDT_BUG_BMAT_BIT))     ! WRT_BUG(8): printed output of strain-displ matrices for some elements
             IF (I1 > 0) THEN
-               WRT_BUG(8) = 1
+               SERIAL_ELEMENT%WRT_BUG(8) = 1
             ENDIF
 
             I1 = IAND(ELDT(I),IBIT(ELDT_BUG_BCHK_BIT))     ! WRT_BUG(9): printed output of R.B., const strain checks for some elems
             IF (I1 > 0) THEN
-               WRT_BUG(9) = 1
+               SERIAL_ELEMENT%WRT_BUG(9) = 1
             ENDIF
 
          ENDIF
 
          OPT(3) = 'N'                                      ! OPT(3) is for calc of SEi, STEi
-         IF ((WRT_BUG(4) == 1) .OR. (WRT_BUG(5) == 1)) THEN
+         IF ((SERIAL_ELEMENT%WRT_BUG(4) == 1) .OR. (SERIAL_ELEMENT%WRT_BUG(5) == 1)) THEN
             OPT(3) = 'Y'
          ENDIF
 
-         PLY_NUM = 0
-         CALL EMG ( I   , OPT, 'Y', SUBR_NAME, 'Y' )       ! 'N' means do not write to BUG file
+         SERIAL_ELEMENT%PLY_NUM = 0
+         CALL EMG ( SERIAL_ELEMENT, I   , OPT, 'Y', SUBR_NAME, 'Y' )       ! 'N' means do not write to BUG file
 
-         IF (NUM_EMG_FATAL_ERRS /=0) THEN
-            IERROR = IERROR + NUM_EMG_FATAL_ERRS
+         IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS /=0) THEN
+            IERROR = IERROR + SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS
             CYCLE elems
          ENDIF
 
@@ -237,8 +229,8 @@
          ENDIF
 
          EDOF_ROW_NUM = 0                                  ! Generate element DOF'S
-         DO J = 1,ELGP
-            CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, AGRID(J), IGRID )
+         DO J = 1,SERIAL_ELEMENT%ELGP
+            CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, SERIAL_ELEMENT%AGRID(J), IGRID )
             ROW_NUM_START = TDOF_ROW_START(IGRID)
             CALL GET_GRID_NUM_COMPS ( IGRID, NUM_COMPS, SUBR_NAME )
             DO K = 1,NUM_COMPS
@@ -257,11 +249,11 @@
 
 ! Transform KE from local at the elem ends to basic at elem ends to global at elem ends to global at grids.
                                                            ! Transform PTE from local-basic-global
-         IF ((TYPE(1:4) /= 'ELAS') .AND. (TYPE /= 'USERIN  ')) THEN
+         IF ((SERIAL_ELEMENT%TYPE(1:4) /= 'ELAS') .AND. (SERIAL_ELEMENT%TYPE /= 'USERIN  ')) THEN
             IF ((SOL_NAME(1:8) == 'BUCKLING') .AND. (LOAD_ISTEP == 2)) THEN
-               CALL ELEM_TRANSFORM_LBG ( 'KED', KED, DQE )
+               CALL ELEM_TRANSFORM_LBG ( SERIAL_ELEMENT, 'KED' )
             ELSE
-               CALL ELEM_TRANSFORM_LBG ( 'KE' , KE , DQE )
+               CALL ELEM_TRANSFORM_LBG ( SERIAL_ELEMENT, 'KE'  )
             ENDIF
          ENDIF
 
@@ -273,7 +265,7 @@
 
 ! Put the elem stiff matrix, KE, or KED (now in global coords), into STF array. J ranges over rows, K over cols of elem stiff mat
 
-kgg_rows:DO J = 1,ELDOF
+kgg_rows:DO J = 1,SERIAL_ELEMENT%ELDOF
             KGG_ROWJ  = EDOF(J)
             IF ((DEBUG(10) == 12) .OR. (DEBUG(10) == 13) .OR. (DEBUG(10) == 32) .OR. (DEBUG(10) == 33)) THEN
                WRITE(F06,*)
@@ -285,15 +277,15 @@ kgg_rows:DO J = 1,ELDOF
                KSTART = 1                                  ! Process all of ME
             ENDIF
 
-kgg_cols:   DO K = KSTART,ELDOF
+kgg_cols:   DO K = KSTART,SERIAL_ELEMENT%ELDOF
                KGG_ROW  = KGG_ROWJ                         ! Make sure we have correct row num. It may have been flipped w/ col
                KGG_COL  = EDOF(K)
                IF ((SOL_NAME(1:8) == 'BUCKLING') .AND. (LOAD_ISTEP == 2)) THEN
-                  IF (DABS(KED(J,K)) < EPS1) THEN
+                  IF (DABS(SERIAL_ELEMENT%KED(J,K)) < EPS1) THEN
                      CYCLE kgg_cols
                   ENDIF
                ELSE
-                  IF (DABS(KE(J,K)) < EPS1) THEN
+                  IF (DABS(SERIAL_ELEMENT%KE(J,K)) < EPS1) THEN
                      CYCLE kgg_cols
                   ENDIF
                ENDIF
@@ -307,9 +299,9 @@ kgg_cols:   DO K = KSTART,ELDOF
                ENDIF
 
                IF (KGGD_MODE) THEN
-                  CALL ACCUM_ADD ( ACCUM, KGG_ROW, KGG_COL, KED(J,K), POS, TERM_SUM )
+                  CALL ACCUM_ADD ( ACCUM, KGG_ROW, KGG_COL, SERIAL_ELEMENT%KED(J,K), POS, TERM_SUM )
                ELSE
-                  CALL ACCUM_ADD ( ACCUM, KGG_ROW, KGG_COL, KE(J,K), POS, TERM_SUM )
+                  CALL ACCUM_ADD ( ACCUM, KGG_ROW, KGG_COL, SERIAL_ELEMENT%KE(J,K), POS, TERM_SUM )
                ENDIF
 
                IF ((DEBUG(10) == 13) .OR. (DEBUG(10) == 33)) THEN
@@ -472,7 +464,6 @@ kgg_cols:   DO K = KSTART,ELDOF
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
       USE IOUNT1, ONLY                :  F06
-      USE MODEL_STUF, ONLY            :  EID
 
       IMPLICIT NONE
 
@@ -491,7 +482,7 @@ kgg_cols:   DO K = KSTART,ELDOF
       IF      (WHAT == '0') THEN
          WRITE(F06,HDR)
       ELSE IF (WHAT == 'A') THEN
-         WRITE(F06,ROW) EID,J,K,KGG_ROW,KGG_COL,POS,TERM_SUM
+         WRITE(F06,ROW) SERIAL_ELEMENT%EID,J,K,KGG_ROW,KGG_COL,POS,TERM_SUM
       ENDIF
 
       RETURN
@@ -528,7 +519,6 @@ kgg_cols:   DO K = KSTART,ELDOF
       SUBROUTINE WRITE_NEG_DIAG_STIFFNESS ( WHAT )
 
       USE CONSTANTS_1, ONLY           :  ZERO
-      USE MODEL_STUF, ONLY            :  AGRID, BGRID, EID, ELGP, ELDOF, TYPE
 
       IMPLICIT NONE
 
@@ -538,18 +528,18 @@ kgg_cols:   DO K = KSTART,ELDOF
 
       REAL(DOUBLE)                    :: MAX_ABS_DIAG      ! Max absolute diagonal term
       REAL(DOUBLE)                    :: RATIO             ! Ratio of diagonal term to MAX_ABS_DIAG
-      REAL(DOUBLE)                    :: ZE(ELDOF,ELDOF)   ! Either KE or KED (KED for BUCKLING)
+      REAL(DOUBLE)                    :: ZE(SERIAL_ELEMENT%ELDOF,SERIAL_ELEMENT%ELDOF)   ! Either KE or KED (KED for BUCKLING)
 
       IF ((SOL_NAME(1:8) == 'BUCKLING') .AND. (LOAD_ISTEP == 2)) THEN
-         DO II=1,ELDOF
-            DO JJ=1,ELDOF
-               ZE(II,JJ) = KED(II,JJ)
+         DO II=1,SERIAL_ELEMENT%ELDOF
+            DO JJ=1,SERIAL_ELEMENT%ELDOF
+               ZE(II,JJ) = SERIAL_ELEMENT%KED(II,JJ)
             ENDDO
          ENDDO
       ELSE
-         DO II=1,ELDOF
-            DO JJ=1,ELDOF
-               ZE(II,JJ) = KE(II,JJ)
+         DO II=1,SERIAL_ELEMENT%ELDOF
+            DO JJ=1,SERIAL_ELEMENT%ELDOF
+               ZE(II,JJ) = SERIAL_ELEMENT%KE(II,JJ)
             ENDDO
          ENDDO
       ENDIF
@@ -557,7 +547,7 @@ kgg_cols:   DO K = KSTART,ELDOF
 
       MAX_ABS_DIAG = ZERO
       NUM_DIAG_NEGS = 0
-      DO II=1,ELDOF
+      DO II=1,SERIAL_ELEMENT%ELDOF
          IF (DABS(ZE(II,II)) > MAX_ABS_DIAG) THEN
             MAX_ABS_DIAG = ZE(II,II)
          ENDIF
@@ -569,15 +559,15 @@ kgg_cols:   DO K = KSTART,ELDOF
       IF (NUM_DIAG_NEGS > 0) THEN
 
          IF (WHAT == 1) THEN
-            WRITE(F06,97531) TYPE, EID, NUM_DIAG_NEGS
+            WRITE(F06,97531) SERIAL_ELEMENT%TYPE, SERIAL_ELEMENT%EID, NUM_DIAG_NEGS
          ELSE IF (WHAT == 2) THEN
-            WRITE(F06,97532) TYPE, EID, NUM_DIAG_NEGS
+            WRITE(F06,97532) SERIAL_ELEMENT%TYPE, SERIAL_ELEMENT%EID, NUM_DIAG_NEGS
          ENDIF
 
          WRITE(F06,97533)
          KK=0
-         DO LL=1,ELGP
-            CALL GET_GRID_NUM_COMPS ( BGRID(LL), NUM_COMPS, SUBR_NAME )
+         DO LL=1,SERIAL_ELEMENT%ELGP
+            CALL GET_GRID_NUM_COMPS ( SERIAL_ELEMENT%BGRID(LL), NUM_COMPS, SUBR_NAME )
             DO MM=1,NUM_COMPS
                KK = KK + 1
                RATIO = ZERO
@@ -586,13 +576,13 @@ kgg_cols:   DO K = KSTART,ELDOF
                ENDIF
                IF (ZE(KK,KK) >= ZERO) THEN
                   IF (MM == 1) THEN
-                     WRITE(F06,90869) AGRID(LL), MM, ZE(KK,KK), RATIO
+                     WRITE(F06,90869) SERIAL_ELEMENT%AGRID(LL), MM, ZE(KK,KK), RATIO
                   ELSE
                      WRITE(F06,90870) MM, ZE(KK,KK), RATIO
                   ENDIF
                ELSE
                   IF (MM == 1) THEN
-                     WRITE(F06,90871) AGRID(LL), MM, ZE(KK,KK), RATIO
+                     WRITE(F06,90871) SERIAL_ELEMENT%AGRID(LL), MM, ZE(KK,KK), RATIO
                   ELSE
                      WRITE(F06,90872) MM, ZE(KK,KK), RATIO
                   ENDIF

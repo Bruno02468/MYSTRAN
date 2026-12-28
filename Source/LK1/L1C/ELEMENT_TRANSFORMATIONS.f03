@@ -34,11 +34,11 @@
 
    CONTAINS
 
-      SUBROUTINE ELEM_TRANSFORM_LBG ( WHICH, ZE, QE )
+      RECURSIVE SUBROUTINE ELEM_TRANSFORM_LBG ( CTX, WHICH )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Transforms one element stiff, mass, thermal load or pressure load matrix from local to basic to global coords at each
-! grid including the effects of element offsets. The element matrix is input in array ZE or QE in local element
-! coords. The output is array ZE or QE containing the element stiff or mass matrix in global coords at each grid.  Note that plate
+! grid including the effects of element offsets. WHICH selects the matrix in CTX; it is transformed in place.  Note that plate
 ! element offsets were processed in subr EMG since those offsets are in local element coords, while the BAR and BEAM offsets are
 ! handled here after transforming their matrices from local-basic-global, since BAR and BEAM offsets are specified (in the input
 ! data) in global coordinates and the BUSH in a unique system
@@ -48,8 +48,7 @@
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, FATAL_ERR, MELDOF, NCORD, NGRID, NSUB, NTSUB
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, ONE
-      USE MODEL_STUF, ONLY            :  AGRID, CORD, ELDOF, GRID, GRID_ID, KEG, TE_IDENT, TYPE
-      USE MODEL_STUF, ONLY            :  ELGP
+      USE MODEL_STUF, ONLY            :  CORD, GRID, GRID_ID
 
       USE FILE_LIFECYCLE, ONLY   :  OUTA_HERE
       USE ELEMENT_DIAGNOSTICS, ONLY   :  ELMOFF, ELMTLB
@@ -59,6 +58,7 @@
       USE FULL_MATRIX_ALGEBRA, ONLY   :  MATMULT_FFF, MATMULT_FFF_T
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), TARGET, INTENT(INOUT) :: CTX
 
       CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'ELEM_TRANSFORM_LBG'
       CHARACTER( 1*BYTE)              :: OPT(6)            ! Option flags for subr ELMTLB (to tell it what to transform)
@@ -80,8 +80,7 @@
       INTEGER(LONG), PARAMETER        :: NROWA     = 3     ! An input to subr MATMULT_FFF/MATMULT_FFF_T, called herein
 
 
-      REAL(DOUBLE) , INTENT(INOUT)    :: QE(MELDOF,NSUB)   ! PTE or PPE if WHICH = 'PTE' or 'PPE'
-      REAL(DOUBLE) , INTENT(INOUT)    :: ZE(MELDOF,MELDOF) ! Either the mass or stiff matrix of the element
+      REAL(DOUBLE), POINTER :: ZE(:,:), QE(:,:)
       REAL(DOUBLE)                    :: DUM11(3,3)        ! An intermadiate matrix in a matrix multiply operation
       REAL(DOUBLE)                    :: DUM12(3,3)        ! An intermadiate matrix in a matrix multiply operation
       REAL(DOUBLE)                    :: DUM21(3,NSUB)     ! An intermadiate matrix in a matrix multiply operation
@@ -94,7 +93,7 @@
 
 ! **********************************************************************************************************************************
 
-      IF ((TYPE(1:4) == 'ELAS') .OR. (TYPE == 'USERIN  ')) THEN
+      IF ((CTX%TYPE(1:4) == 'ELAS') .OR. (CTX%TYPE == 'USERIN  ')) THEN
          FATAL_ERR = FATAL_ERR + 1
          WRITE(ERR,1407) SUBR_NAME, ' ELASi, USERIN '
          WRITE(F06,1407) SUBR_NAME, ' ELASi, USERIN '
@@ -110,16 +109,22 @@
       OPT(5) = 'N'                                         ! OPT(5) is for calc of PPE
       OPT(6) = 'N'                                         ! OPT(6) is for calc of KE-diff stiff
 
+      NULLIFY(ZE, QE)
       IF (WHICH == 'ME') THEN
          OPT(1) = 'Y'
+         ZE => CTX%ME
       ELSE IF (WHICH == 'PTE') THEN
          OPT(2) = 'Y'
+         QE => CTX%PTE
       ELSE IF (WHICH == 'KE') THEN
          OPT(4) = 'Y'
+         ZE => CTX%KE
       ELSE IF (WHICH == 'PPE') THEN
          OPT(5) = 'Y'
+         QE => CTX%PPE
       ELSE IF (WHICH == 'KED') THEN
          OPT(6) = 'Y'
+         ZE => CTX%KED
       ELSE
          WRITE(ERR,1402) SUBR_NAME, WHICH
          WRITE(F06,1402) SUBR_NAME, WHICH
@@ -130,8 +135,8 @@
 !-----------------------------------------------------------------------------------------------------------------------------------
 ! Transform from local to basic coords (TE_IDENT = 'Y': TE is ident matrix). Note that ELAS elem is already in global coords
 
-      IF (TE_IDENT /= 'Y') THEN
-         CALL ELMTLB ( OPT )
+      IF (CTX%TE_IDENT /= 'Y') THEN
+         CALL ELMTLB ( CTX, OPT )
       ENDIF
 
 !-----------------------------------------------------------------------------------------------------------------------------------
@@ -144,8 +149,8 @@ ke_me:IF ((WHICH == 'KE') .OR. (WHICH == 'KED') .OR. (WHICH == 'ME')) THEN
          NCOL_IN = MELDOF
          NCOL_GET = 3
          NCOLB    = 3
-j_do1:   DO J=1,ELGP
-            CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, AGRID(J), GRID_ID_ROW_NUM_J )
+j_do1:   DO J=1,CTX%ELGP
+            CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, CTX%AGRID(J), GRID_ID_ROW_NUM_J )
             ACIDJ = GRID(GRID_ID_ROW_NUM_J,3)
             IF (ACIDJ /= 0) THEN
 k_cord1:       DO K=1,NCORD
@@ -164,7 +169,7 @@ k_cord1:       DO K=1,NCORD
                ENDDO
             ENDIF
 
-k_do1:      DO K=J,ELGP
+k_do1:      DO K=J,CTX%ELGP
 
                IF (K == J) THEN                            ! TK transf matrix is same as TJ
                   ACIDK = ACIDJ
@@ -174,7 +179,7 @@ k_do1:      DO K=J,ELGP
                      ENDDO
                   ENDDO
                ELSE
-                  CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, AGRID(K), GRID_ID_ROW_NUM_K )
+                  CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, CTX%AGRID(K), GRID_ID_ROW_NUM_K )
                   ACIDK = GRID(GRID_ID_ROW_NUM_K,3)
                   IF (ACIDK /= 0) THEN
 l_cord1:             DO L=1,NCORD
@@ -212,7 +217,7 @@ l_cord1:             DO L=1,NCORD
 
          ENDDO j_do1
 
-         DO I=2,ELDOF                                      ! Set lower triangular partition equal to upper partition
+         DO I=2,CTX%ELDOF                                      ! Set lower triangular partition equal to upper partition
             DO J=1,I-1
                ZE(I,J) = ZE(J,I)
             ENDDO
@@ -234,11 +239,11 @@ pte_1:IF ((WHICH == 'PTE') .OR. (WHICH == 'PPE')) THEN
             NCOLB    = NSUB
          ENDIF
 
-j_do2:   DO J=1,ELGP
+j_do2:   DO J=1,CTX%ELGP
 
             BEG_ROW_GET = 6*(J-1) + 1
             BEG_COL_GET = 1
-            CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, AGRID(J), GRID_ID_ROW_NUM_J )
+            CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, CTX%AGRID(J), GRID_ID_ROW_NUM_J )
             ACIDJ = GRID(GRID_ID_ROW_NUM_J,3)
             IF (ACIDJ /= 0) THEN
 k_cord2:       DO K=1,NCORD
@@ -269,13 +274,13 @@ k_cord2:       DO K=1,NCORD
 
 ! Transform the matrix from global at elem ends to global at grids for BAR, BEAM, BUSH
 
-      IF ((TYPE == 'BAR     ') .OR. (TYPE == 'BEAM    ') .OR. (TYPE == 'BUSH    ')) THEN
-         CALL ELMOFF ( OPT, 'N' )
+      IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR. (CTX%TYPE == 'BUSH    ')) THEN
+         CALL ELMOFF ( CTX, OPT, 'N' )
 
          IF (WHICH == 'KE') THEN                           ! Set the KE which was just calc'd in global coords with offsets to KEG
-            DO I=1,ELDOF
-               DO J=1,ELDOF
-                  KEG(I,J) = ZE(I,J)
+            DO I=1,CTX%ELDOF
+               DO J=1,CTX%ELDOF
+                  CTX%KEG(I,J) = ZE(I,J)
                ENDDO
             ENDDO
          ENDIF
@@ -283,8 +288,12 @@ k_cord2:       DO K=1,NCORD
 
       ENDIF
 
-      IF (TYPE == 'BUSH    ') THEN
-         CALL GET_KE_OFFSET                                ! Now transform the global KE (with offsets) back to local
+      IF (CTX%TYPE == 'BUSH    ') THEN
+         IF (ASSOCIATED(ZE)) THEN
+            CALL GET_KE_OFFSET                             ! Transform the global matrix (with offsets) back to local
+         ELSE
+            CTX%KEO_BUSH = ZERO
+         ENDIF
       ENDIF
 
 
@@ -307,12 +316,11 @@ k_cord2:       DO K=1,NCORD
 
 ! ##################################################################################################################################
 
-      SUBROUTINE GET_KE_OFFSET
+      RECURSIVE SUBROUTINE GET_KE_OFFSET
 
       USE PENTIUM_II_KIND
       USE IOUNT1, ONLY                :  F06
       USE SCONTR, ONLY                :  MELDOF
-      USE MODEL_STUF, ONLY            :  ELGP, KEO_BUSH, TE, TE_GA_GB
 
 
       IMPLICIT NONE
@@ -335,26 +343,26 @@ k_cord2:       DO K=1,NCORD
 ! **********************************************************************************************************************************
       DO II=1,3
          DO JJ = 1,3
-            TET(II,JJ) = TE(II,JJ)
-            TET_GA_GB(II,JJ) = TE_GA_GB(II,JJ)
+            TET(II,JJ) = CTX%TE(II,JJ)
+            TET_GA_GB(II,JJ) = CTX%TE_GA_GB(II,JJ)
          ENDDO
       ENDDO
 
       NCOL  = 3
       NCOLB = 3
-      DO II=1,2*ELGP
+      DO II=1,2*CTX%ELGP
          BEG_ROW = 3*II - 2
-         DO JJ=II,2*ELGP
+         DO JJ=II,2*CTX%ELGP
             BEG_COL = 3*JJ - 2
             CALL MATGET ( ZE, MELDOF, MELDOF, BEG_ROW, BEG_COL, NROW, NCOL, DUM11 )
             CALL MATMULT_FFF   ( DUM11, TET_GA_GB, NROWA, NCOLA, NCOLB, DUM12 )
-            CALL MATMULT_FFF_T ( TE_GA_GB, DUM12, NROWA, NCOLA, NCOLB, DUM11 )
-            CALL MATPUT ( DUM11, SIZE(KEO_BUSH, 2), SIZE(KEO_BUSH, 1), BEG_ROW, BEG_COL, NROW, NCOL, KEO_BUSH )
+            CALL MATMULT_FFF_T ( CTX%TE_GA_GB, DUM12, NROWA, NCOLA, NCOLB, DUM11 )
+            CALL MATPUT ( DUM11, SIZE(CTX%KEO_BUSH, 2), SIZE(CTX%KEO_BUSH, 1), BEG_ROW, BEG_COL, NROW, NCOL, CTX%KEO_BUSH )
          ENDDO
       ENDDO
-      DO II=1,ELDOF                                        ! Set lower portion of KE using symmetry.
+      DO II=1,CTX%ELDOF                                        ! Set lower portion of KE using symmetry.
          DO JJ=1,II-1
-            KEO_BUSH(II,JJ) = KEO_BUSH(JJ,II)
+            CTX%KEO_BUSH(II,JJ) = CTX%KEO_BUSH(JJ,II)
          ENDDO
       ENDDO
 

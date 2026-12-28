@@ -34,7 +34,8 @@
 
    CONTAINS
 
-      SUBROUTINE QMEM1 ( OPT, INT_ELEM_ID, IORD, RED_INT_SHEAR, AREA, XSD, YSD, BIG_BM )
+      RECURSIVE SUBROUTINE QMEM1 ( CTX, OPT, INT_ELEM_ID, IORD, RED_INT_SHEAR, AREA, XSD, YSD, BIG_BM )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Isoparametric membrane quadrilateral. Default iorq1s = 1 gives reduced integration for shear terms. User can override
 ! this with Bulk Data PARAM iorq1s 2. Element can be nonplanar. HBAR is the dist that the nodes are away from the mean
@@ -57,10 +58,7 @@
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, FOUR
       USE NONLINEAR_PARAMS, ONLY      :  LOAD_ISTEP
-      USE MODEL_STUF, ONLY            :  ALPVEC, BE1, BMEANT, DT, EID, ELDOF, ELGP, EM, ERR_SUB_NAM, HBAR, KE, KED, MXWARP,        &
-                                         NUM_EMG_FATAL_ERRS, PCOMP_LAM, PCOMP_PROPS, RPCOMP, PPE, PRESS, PTE,                      &
-                                         SE1, STE1, SHELL_AALP, SHELL_A, TREF, TYPE, FCONV, STRESS, NUM_PLIES, INTL_PID, TPLY,     &
-                                         EPROP, PLY_NUM
+      USE MODEL_STUF, ONLY            :  RPCOMP
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
       USE ELEMENT_RECOVERY_SUPPORT, ONLY: ELEM_STRE_STRN_ARRAYS
 
@@ -75,8 +73,9 @@
       USE RESULT_COORDINATES, ONLY    :  ELMDIS, ELMDIS_PLY
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'QMEM1'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'QMEM1'
       CHARACTER(1*BYTE) , INTENT(IN)  :: OPT(6)            ! 'Y'/'N' flags for whether to calc certain elem matrices
       CHARACTER( 1*BYTE), INTENT(IN)  :: RED_INT_SHEAR     ! If 'Y', use Gaussian weighted average of B matrices for shear terms
       CHARACTER(46*BYTE)              :: IORD_MSG          ! Character name of the integration order (used for debug output)
@@ -122,16 +121,16 @@
       REAL(DOUBLE) , INTENT(IN)       :: AREA              ! Element area
       REAL(DOUBLE) , INTENT(IN)       :: XSD(4)            ! Diffs in x coords of quad sides in local coords
       REAL(DOUBLE) , INTENT(IN)       :: YSD(4)            ! Diffs in y coords of quad sides in local coords
-      REAL(DOUBLE) , INTENT(OUT)      :: BIG_BM(3,ELDOF,IORD*IORD)
+      REAL(DOUBLE) , INTENT(OUT)      :: BIG_BM(3,CTX%ELDOF,IORD*IORD)
                                                            ! Strain-displ matrix for this elem for all Gauss points (for all DOF's)
 
       REAL(DOUBLE)                    :: ALP(3)            ! Col of ALPVEC
-      REAL(DOUBLE)                    :: BI(3,2*ELGP)      ! Strain-displ matrix for this element for one Gauss point
-      REAL(DOUBLE)                    :: BIT(3,3*ELGP)     ! BI*BMEANT for one Gauss point
-      REAL(DOUBLE)                    :: KS(ELGP,ELGP)     ! KED matrix for one DOF
+      REAL(DOUBLE)                    :: BI(3,2*CTX%ELGP)      ! Strain-displ matrix for this element for one Gauss point
+      REAL(DOUBLE)                    :: BIT(3,3*CTX%ELGP)     ! BI*BMEANT for one Gauss point
+      REAL(DOUBLE)                    :: KS(CTX%ELGP,CTX%ELGP)     ! KED matrix for one DOF
 
                                                            ! Strain-displ matrix for this element for all Gauss points
-      REAL(DOUBLE)                    :: BM(3,2*ELGP,IORD*IORD)
+      REAL(DOUBLE)                    :: BM(3,2*CTX%ELGP,IORD*IORD)
 
       REAL(DOUBLE)                    :: DETJ(IORD*IORD)   ! Determinant of JAC for all Gauss points
       REAL(DOUBLE)                    :: DPSHG(2,4)        ! Output from subr SHP2DQ. Derivatives of PSH wrt elem isopar coords.
@@ -147,8 +146,8 @@
       REAL(DOUBLE)                    :: DUM9(3,8)         ! Intermediate matrix used in solving for SEi stress recovery matrices
       REAL(DOUBLE)                    :: DUM10(2,8)        ! Intermediate matrix used in solving for PPE matrices
       REAL(DOUBLE)                    :: DUM11(2,2)        ! Intermediate matrix used in solving for KED matrices
-      REAL(DOUBLE)                    :: DUM12(ELGP,2)     ! Intermediate matrix used in solving for KED matrices
-      REAL(DOUBLE)                    :: DUM13(ELGP,ELGP)  ! Intermediate matrix used in solving for KED matrices
+      REAL(DOUBLE)                    :: DUM12(CTX%ELGP,2)     ! Intermediate matrix used in solving for KED matrices
+      REAL(DOUBLE)                    :: DUM13(CTX%ELGP,CTX%ELGP)  ! Intermediate matrix used in solving for KED matrices
       REAL(DOUBLE)                    :: EALP(3)           ! Intermed var used in calc PTE therm loads & STEi therm stress coeffs
 
                                                            ! An output from subr ORDER, called herein.  Gauss weights.
@@ -176,10 +175,10 @@
 ! **********************************************************************************************************************************
 ! Generate BM matrices. Dimensions 1 and 2 of BM store a element BM matrix for 1 Gauss point. The 3rd dimension has BM for all other
 ! Gauss points (denoted by GAUSS_PT index)
-      CALL ORDER_GAUSS ( IORD, SSS, HHH )
+      CALL ORDER_GAUSS ( CTX, IORD, SSS, HHH )
 
       DO I=1,3
-         DO J=1,2*ELGP
+         DO J=1,2*CTX%ELGP
             DO K=1,IORD*IORD
                BM(I,J,K) = ZERO
             ENDDO
@@ -191,12 +190,12 @@
       DO I=1,IORD
          DO J=1,IORD
             GAUSS_PT = GAUSS_PT + 1
-            CALL SHP2DQ ( I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORD, SSS(I), SSS(J), 'Y', PSH, DPSHG )
-            CALL JAC2D ( SSS(I), SSS(J), XSD, YSD, 'Y', JAC, JACI, DETJ(GAUSS_PT) )
+            CALL SHP2DQ ( CTX, I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORD, SSS(I), SSS(J), 'Y', PSH, DPSHG )
+            CALL JAC2D ( CTX, SSS(I), SSS(J), XSD, YSD, 'Y', JAC, JACI, DETJ(GAUSS_PT) )
             CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 4, DPSHX )
-            CALL BMQMEM ( DPSHX, I, J, 'direct strains', 'Y', BI )
+            CALL BMQMEM ( CTX, DPSHX, I, J, 'direct strains', 'Y', BI )
             DO L=1,3
-               DO M=1,2*ELGP
+               DO M=1,2*CTX%ELGP
                   BM(L,M,GAUSS_PT) = BI(L,M)
                ENDDO
             ENDDO
@@ -204,7 +203,7 @@
       ENDDO
 
       IF (RED_INT_SHEAR == 'Y') THEN
-         DO J=1,2*ELGP
+         DO J=1,2*CTX%ELGP
             SUMB = ZERO
             SUMD = ZERO
             DO K=1,IORD*IORD
@@ -221,7 +220,7 @@
 ! Calculate element thermal loads.
 
       IF (OPT(2) == 'Y') THEN
-         CALL ORDER_GAUSS ( IORD, SSS, HHH )
+         CALL ORDER_GAUSS ( CTX, IORD, SSS, HHH )
 
          DO K=1,8
             DUM3(K) = ZERO
@@ -233,11 +232,11 @@
             DO J=1,IORD
                GAUSS_PT = GAUSS_PT + 1
                DO L=1,3
-                  DO M=1,2*ELGP
+                  DO M=1,2*CTX%ELGP
                      BI(L,M) = BM(L,M,GAUSS_PT)
                   ENDDO
                ENDDO
-               CALL MATMULT_FFF_T ( BI, SHELL_AALP, 3, 8, 1, DUM4 )
+               CALL MATMULT_FFF_T ( BI, CTX%SHELL_AALP, 3, 8, 1, DUM4 )
                INTFAC = DETJ(GAUSS_PT)*HHH(I)*HHH(J)
                DO K=1,8
                   DUM3(K) = DUM3(K) + DUM4(K)*INTFAC
@@ -245,19 +244,19 @@
             ENDDO
          ENDDO
 
-         IF ((DABS(HBAR) > MXWARP) .AND. (DEBUG(4) ==  0)) THEN
-            CALL MATMULT_FFF_T ( BMEANT, DUM3, 8, 12, 1, DUM8 )
+         IF ((DABS(CTX%HBAR) > CTX%MXWARP) .AND. (DEBUG(4) ==  0)) THEN
+            CALL MATMULT_FFF_T ( CTX%BMEANT, DUM3, 8, 12, 1, DUM8 )
             DO J=1,NTSUB
-               TBAR = (DT(1,J) + DT(2,J) + DT(3,J) + DT(4,J))/FOUR
+               TBAR = (CTX%DT(1,J) + CTX%DT(2,J) + CTX%DT(3,J) + CTX%DT(4,J))/FOUR
                DO K=1,12
-                  PTE(ID2(K),J) = DUM8(K)*(TBAR - TREF(1))
+                  CTX%PTE(ID2(K),J) = DUM8(K)*(TBAR - CTX%TREF(1))
                ENDDO
             ENDDO
          ELSE
             DO J=1,NTSUB
-               TBAR = (DT(1,J) + DT(2,J) + DT(3,J) + DT(4,J))/FOUR
+               TBAR = (CTX%DT(1,J) + CTX%DT(2,J) + CTX%DT(3,J) + CTX%DT(4,J))/FOUR
                DO K=1,8
-                  PTE(ID1(K),J) = DUM3(K)*(TBAR - TREF(1))
+                  CTX%PTE(ID1(K),J) = DUM3(K)*(TBAR - CTX%TREF(1))
                ENDDO
             ENDDO
          ENDIF
@@ -273,35 +272,35 @@
 
          IORD_MSG = 'for in-plane direct strains                 = '
          GAUSS_PT = 1
-         CALL SHP2DQ ( 1, 1, NUM_NODES, SUBR_NAME, IORD_MSG, 1, ZERO, ZERO, 'N', PSH, DPSHG )
-         CALL JAC2D ( ZERO, ZERO, XSD, YSD, 'N', JAC, JACI, DETJ(GAUSS_PT) )
+         CALL SHP2DQ ( CTX, 1, 1, NUM_NODES, SUBR_NAME, IORD_MSG, 1, ZERO, ZERO, 'N', PSH, DPSHG )
+         CALL JAC2D ( CTX, ZERO, ZERO, XSD, YSD, 'N', JAC, JACI, DETJ(GAUSS_PT) )
          CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 4, DPSHX )
-         CALL BMQMEM ( DPSHX, 1, 1, 'all strains', 'N', BI )
+         CALL BMQMEM ( CTX, DPSHX, 1, 1, 'all strains', 'N', BI )
 
          DO I=1,3                                          ! Strain-displ matrix
             DO J=1,8
-               BE1(I,ID1(J),1) = BI(I,J)
+               CTX%BE1(I,ID1(J),1) = BI(I,J)
             ENDDO
          ENDDO
 
 ! SE1, STE1 generated in elem coords. Then, in LINK9 the stresses, calc'd in elem coords, will be transformed to ply coords
 
-         CALL MATMULT_FFF ( EM, BI, 3, 3, 8, DUM9 )        ! Generate SE1 in element coords (at this point EM is elem coords)
+         CALL MATMULT_FFF ( CTX%EM, BI, 3, 3, 8, DUM9 )        ! Generate SE1 in element coords (at this point EM is elem coords)
          DO I=1,3
             DO J=1,8
-               SE1(I,ID1(J),1) = DUM9(I,J)
+               CTX%SE1(I,ID1(J),1) = DUM9(I,J)
             ENDDO
          ENDDO
 
-         ALP(1) = ALPVEC(1,1)
-         ALP(2) = ALPVEC(2,1)
-         ALP(3) = ALPVEC(4,1)
+         ALP(1) = CTX%ALPVEC(1,1)
+         ALP(2) = CTX%ALPVEC(2,1)
+         ALP(3) = CTX%ALPVEC(4,1)
 
-         CALL MATMULT_FFF ( EM, ALP, 3, 3, 1, EALP )
+         CALL MATMULT_FFF ( CTX%EM, ALP, 3, 3, 1, EALP )
          DO J=1,NTSUB
-            TBAR = (DT(1,J) + DT(2,J) + DT(3,J) + DT(4,J))/FOUR
+            TBAR = (CTX%DT(1,J) + CTX%DT(2,J) + CTX%DT(3,J) + CTX%DT(4,J))/FOUR
             DO I=1,3
-               STE1(I,J,1) = EALP(I)*(TBAR - TREF(1))
+               CTX%STE1(I,J,1) = EALP(I)*(TBAR - CTX%TREF(1))
             ENDDO
          ENDDO
 
@@ -315,13 +314,13 @@
 
       IF (IORD_STRESS_Q4*IORD_STRESS_Q4+1 > MAX_STRESS_POINTS) THEN
          FATAL_ERR          = FATAL_ERR + 1
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
-         WRITE(ERR,1956) SUBR_NAME, TYPE, EID, MAX_STRESS_POINTS, IORD_STRESS_Q4+IORD_STRESS_Q4+1
-         WRITE(F06,1956) SUBR_NAME, TYPE, EID, MAX_STRESS_POINTS, IORD_STRESS_Q4+IORD_STRESS_Q4+1
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         WRITE(ERR,1956) SUBR_NAME, CTX%TYPE, CTX%EID, MAX_STRESS_POINTS, IORD_STRESS_Q4+IORD_STRESS_Q4+1
+         WRITE(F06,1956) SUBR_NAME, CTX%TYPE, CTX%EID, MAX_STRESS_POINTS, IORD_STRESS_Q4+IORD_STRESS_Q4+1
          CALL OUTA_HERE ( 'Y' )
       ENDIF
 
-      CALL ORDER_GAUSS ( IORD_STRESS_Q4, SSS, HHH )
+      CALL ORDER_GAUSS ( CTX, IORD_STRESS_Q4, SSS, HHH )
 
       GAUSS_PT = 0
       DO I=1,IORD_STRESS_Q4
@@ -330,21 +329,21 @@
 
             GAUSS_PT = GAUSS_PT + 1
             IORD_MSG = 'for in-plane direct strains, IORD_STRESS_Q4 = '
-            CALL SHP2DQ ( I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORD_STRESS_Q4, SSS(I), SSS(J), 'N', PSH, DPSHG )
-            CALL JAC2D ( SSS(I), SSS(J), XSD, YSD, 'N', JAC, JACI, DETJ(GAUSS_PT) )
+            CALL SHP2DQ ( CTX, I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORD_STRESS_Q4, SSS(I), SSS(J), 'N', PSH, DPSHG )
+            CALL JAC2D ( CTX, SSS(I), SSS(J), XSD, YSD, 'N', JAC, JACI, DETJ(GAUSS_PT) )
             CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 4, DPSHX )
-            CALL BMQMEM ( DPSHX, I, J, 'direct strains', 'N', BI )
+            CALL BMQMEM ( CTX, DPSHX, I, J, 'direct strains', 'N', BI )
 
             DO L=1,3
-               DO M=1,2*ELGP
-                  BE1(L,ID1(M),GAUSS_PT+1) = BI(L,M)
+               DO M=1,2*CTX%ELGP
+                  CTX%BE1(L,ID1(M),GAUSS_PT+1) = BI(L,M)
                ENDDO
             ENDDO
 
-            CALL MATMULT_FFF ( EM, BI, 3, 3, 8, DUM9 )        ! Generate SE1 in element coords (at this point EM is elem coords)
+            CALL MATMULT_FFF ( CTX%EM, BI, 3, 3, 8, DUM9 )        ! Generate SE1 in element coords (at this point EM is elem coords)
             DO L=1,3
-               DO M=1,2*ELGP
-                  SE1(L,ID1(M),GAUSS_PT+1) = DUM9(L,M)
+               DO M=1,2*CTX%ELGP
+                  CTX%SE1(L,ID1(M),GAUSS_PT+1) = DUM9(L,M)
                ENDDO
             ENDDO
 
@@ -362,7 +361,7 @@
             ENDDO
          ENDDO
 
-         CALL ORDER_GAUSS ( IORD, SSS, HHH )
+         CALL ORDER_GAUSS ( CTX, IORD, SSS, HHH )
 
          GAUSS_PT = 0
          IORD_MSG = 'for in-plane direct strains        = '
@@ -370,13 +369,13 @@
             DO J=1,IORD
                GAUSS_PT = GAUSS_PT + 1
                DO L=1,3
-                  DO M=1,2*ELGP
+                  DO M=1,2*CTX%ELGP
                      BI(L,M) = BM(L,M,GAUSS_PT)
                   ENDDO
                ENDDO
-               CALL MATMULT_FFF ( SHELL_A, BI, 3, 3, 8, DUM1 )
+               CALL MATMULT_FFF ( CTX%SHELL_A, BI, 3, 3, 8, DUM1 )
                CALL MATMULT_FFF_T ( BI, DUM1, 3, 8, 8, DUM2 )
-               CALL JAC2D ( SSS(I), SSS(J), XSD, YSD, 'N', JAC, JACI, DETJ(GAUSS_PT) )
+               CALL JAC2D ( CTX, SSS(I), SSS(J), XSD, YSD, 'N', JAC, JACI, DETJ(GAUSS_PT) )
                INTFAC = DETJ(GAUSS_PT)*HHH(I)*HHH(J)
                DO K=1,8
                   DO L=1,8
@@ -386,18 +385,18 @@
             ENDDO
          ENDDO
 
-         IF ((DABS(HBAR) > MXWARP) .AND. (DEBUG(4) == 0)) THEN
-            CALL MATMULT_FFF_T ( BMEANT, DUM5, 8, 12, 8, DUM6 )
-            CALL MATMULT_FFF ( DUM6, BMEANT, 12, 8, 12, DUM7 )
+         IF ((DABS(CTX%HBAR) > CTX%MXWARP) .AND. (DEBUG(4) == 0)) THEN
+            CALL MATMULT_FFF_T ( CTX%BMEANT, DUM5, 8, 12, 8, DUM6 )
+            CALL MATMULT_FFF ( DUM6, CTX%BMEANT, 12, 8, 12, DUM7 )
             DO I=1,12
                DO J=1,12
-                  KE(ID2(I),ID2(J)) = KE(ID2(I),ID2(J)) + DUM7(I,J)
+                  CTX%KE(ID2(I),ID2(J)) = CTX%KE(ID2(I),ID2(J)) + DUM7(I,J)
                ENDDO
             ENDDO
          ELSE
             DO I=1,8
                DO J=1,8
-                  KE(ID1(I),ID1(J)) = DUM5(I,J)
+                  CTX%KE(ID1(I),ID1(J)) = DUM5(I,J)
                ENDDO
             ENDDO
          ENDIF
@@ -410,7 +409,7 @@
 
          DO I=2,24
             DO J=1,I-1
-               KE(I,J) = KE(J,I)
+               CTX%KE(I,J) = CTX%KE(J,I)
             ENDDO
          ENDDO
 
@@ -420,14 +419,14 @@
 ! If element is a composite and if it is a nonsym layup we need to calc BIG_BM for later use
 
       DO I=1,3
-         DO J=1,ELDOF
+         DO J=1,CTX%ELDOF
             DO K=1,IORD*IORD
                BIG_BM(I,J,K) = ZERO
             ENDDO
          ENDDO
       ENDDO
 
-      IF ((PCOMP_PROPS == 'Y') .AND. (PCOMP_LAM == 'NON')) THEN
+      IF ((CTX%PCOMP_PROPS == 'Y') .AND. (CTX%PCOMP_LAM == 'NON')) THEN
 
          GAUSS_PT = 0
          IORD_MSG = 'for in-plane direct strains        = '
@@ -437,13 +436,13 @@
 
                GAUSS_PT = GAUSS_PT + 1
                DO L=1,3
-                  DO M=1,2*ELGP
+                  DO M=1,2*CTX%ELGP
                      BI(L,M) = BM(L,M,GAUSS_PT)
                   ENDDO
                ENDDO
 
-               IF ((DABS(HBAR) > MXWARP) .AND. (DEBUG(4) == 0)) THEN
-                  CALL MATMULT_FFF ( BI, BMEANT, 3, 8, 12, BIT )
+               IF ((DABS(CTX%HBAR) > CTX%MXWARP) .AND. (DEBUG(4) == 0)) THEN
+                  CALL MATMULT_FFF ( BI, CTX%BMEANT, 3, 8, 12, BIT )
                   DO L=1,3
                      DO M=1,12
                         BIG_BM(L,ID2(M),GAUSS_PT) = BIT(L,M)
@@ -477,11 +476,11 @@
             ENDDO
 
             DO J=1,NSUB
-               QLOAD(1,J) = PRESS(1,J)
-               QLOAD(2,J) = PRESS(2,J)
+               QLOAD(1,J) = CTX%PRESS(1,J)
+               QLOAD(2,J) = CTX%PRESS(2,J)
             ENDDO
 
-            CALL ORDER_GAUSS ( IORD, SSS, HHH )
+            CALL ORDER_GAUSS ( CTX, IORD, SSS, HHH )
 
             DO I=1,2
                DO J=1,8
@@ -494,8 +493,8 @@
             DO I=1,IORD
                DO J=1,IORD
                   GAUSS_PT = GAUSS_PT + 1
-                  CALL SHP2DQ ( I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORD, SSS(I), SSS(J), 'N', PSH, DPSHG )
-                  CALL JAC2D ( SSS(I), SSS(J), XSD, YSD, 'N', JAC,  JACI, DETJ(GAUSS_PT) )
+                  CALL SHP2DQ ( CTX, I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORD, SSS(I), SSS(J), 'N', PSH, DPSHG )
+                  CALL JAC2D ( CTX, SSS(I), SSS(J), XSD, YSD, 'N', JAC,  JACI, DETJ(GAUSS_PT) )
                   INTFAC     =  DETJ(GAUSS_PT)*HHH(I)*HHH(J)
                   NBAR(1,1) = PSH(1)
                   NBAR(1,3) = PSH(2)
@@ -517,21 +516,21 @@
 
             DO I=1,8
                DO J=1,NSUB
-                  PPE(ID1(I),J) = PQ(I,J)
+                  CTX%PPE(ID1(I),J) = PQ(I,J)
                ENDDO
             ENDDO
 
          ELSE                                              ! Generate PPE as static equilavent loads
 
             DO J=1,NSUB
-               PPE( 1,J) = AREA*PRESS(1,J)/FOUR
-               PPE( 2,J) = AREA*PRESS(2,J)/FOUR
-               PPE( 7,J) = AREA*PRESS(1,J)/FOUR
-               PPE( 8,J) = AREA*PRESS(2,J)/FOUR
-               PPE(13,J) = AREA*PRESS(1,J)/FOUR
-               PPE(14,J) = AREA*PRESS(2,J)/FOUR
-               PPE(19,J) = AREA*PRESS(1,J)/FOUR
-               PPE(20,J) = AREA*PRESS(2,J)/FOUR
+               CTX%PPE( 1,J) = AREA*CTX%PRESS(1,J)/FOUR
+               CTX%PPE( 2,J) = AREA*CTX%PRESS(2,J)/FOUR
+               CTX%PPE( 7,J) = AREA*CTX%PRESS(1,J)/FOUR
+               CTX%PPE( 8,J) = AREA*CTX%PRESS(2,J)/FOUR
+               CTX%PPE(13,J) = AREA*CTX%PRESS(1,J)/FOUR
+               CTX%PPE(14,J) = AREA*CTX%PRESS(2,J)/FOUR
+               CTX%PPE(19,J) = AREA*CTX%PRESS(1,J)/FOUR
+               CTX%PPE(20,J) = AREA*CTX%PRESS(2,J)/FOUR
             ENDDO
 
          ENDIF
@@ -558,31 +557,31 @@
           FORCExy(GAUSS_PT) = 0
         ENDDO
 
-        CALL GET_ELEM_NUM_PLIES ( INT_ELEM_ID )            ! Get NUM_PLIES
+        CALL GET_ELEM_NUM_PLIES ( CTX, INT_ELEM_ID )            ! Get NUM_PLIES
 
-        DO JPLY=1,NUM_PLIES
+        DO JPLY=1,CTX%NUM_PLIES
                                                            ! Get UEL, EM, TPLY for this ply.
-          IF (PCOMP_PROPS == 'N') THEN
+          IF (CTX%PCOMP_PROPS == 'N') THEN
                                                            ! EM is already set above.
 
-            TPLY = EPROP(1)                                ! Element thickness
-            CALL ELMDIS
+            CTX%TPLY = CTX%EPROP(1)                                ! Element thickness
+            CALL ELMDIS ( CTX )
 
           ELSE
 
 
-            IF (PCOMP_LAM == 'NON') THEN                   ! Delete this IF block to allow the LAM field set to nonsymmetric.
+            IF (CTX%PCOMP_LAM == 'NON') THEN                   ! Delete this IF block to allow the LAM field set to nonsymmetric.
               FATAL_ERR          = FATAL_ERR + 1
-              NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+              CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
               WRITE(ERR,*) ' *ERROR: Code not written for non-symmetric composite buckling or differential stiffness.'
               WRITE(F06,*) ' *ERROR: Code not written for non-symmetric composite buckling or differential stiffness.'
               CALL OUTA_HERE ( 'Y' )
             ENDIF
 
-            PLY_NUM = JPLY                                 ! Used by SHELL_ABD_MATRICES
-            CALL SHELL_ABD_MATRICES ( INT_ELEM_ID, 'N' )   ! Get EM, ZPLY, TPLY, ALPVEC for this ply
-            CALL ELMDIS
-            CALL ELMDIS_PLY                                ! Adjust UEL using ZPLY
+            CTX%PLY_NUM = JPLY                                 ! Used by SHELL_ABD_MATRICES
+            CALL SHELL_ABD_MATRICES ( CTX, INT_ELEM_ID, 'N' )   ! Get EM, ZPLY, TPLY, ALPVEC for this ply
+            CALL ELMDIS ( CTX )
+            CALL ELMDIS_PLY ( CTX )                                ! Adjust UEL using ZPLY
 
           ENDIF
 
@@ -591,11 +590,11 @@
             DO J=1,IORD_STRESS_Q4
               GAUSS_PT = GAUSS_PT + 1
 
-              CALL ELEM_STRE_STRN_ARRAYS ( GAUSS_PT+1 )    ! Stress at this Gauss point using UEL, BE1, EM, ALPVEC, DT
+              CALL ELEM_STRE_STRN_ARRAYS ( CTX, GAUSS_PT+1 )    ! Stress at this Gauss point using UEL, BE1, EM, ALPVEC, DT
 
-              FORCEx(GAUSS_PT)  = FORCEx(GAUSS_PT)  + TPLY*STRESS(1)
-              FORCEy(GAUSS_PT)  = FORCEy(GAUSS_PT)  + TPLY*STRESS(2)
-              FORCExy(GAUSS_PT) = FORCExy(GAUSS_PT) + TPLY*STRESS(3)
+              FORCEx(GAUSS_PT)  = FORCEx(GAUSS_PT)  + CTX%TPLY*CTX%STRESS(1)
+              FORCEy(GAUSS_PT)  = FORCEy(GAUSS_PT)  + CTX%TPLY*CTX%STRESS(2)
+              FORCExy(GAUSS_PT) = FORCExy(GAUSS_PT) + CTX%TPLY*CTX%STRESS(3)
             ENDDO
           ENDDO
 
@@ -624,13 +623,13 @@
 ! [ σ] = ⌡   ⌡   DPSHX  [ Nxy Ny  ]  DPSHX  |J|  dξ dη
 !        -1  -1
 
-        DO K=1,ELGP
-          DO L=1,ELGP
+        DO K=1,CTX%ELGP
+          DO L=1,CTX%ELGP
             KS(K,L) = ZERO
           ENDDO
         ENDDO
 
-        CALL ORDER_GAUSS ( IORD_STRESS_Q4, SSS, HHH )
+        CALL ORDER_GAUSS ( CTX, IORD_STRESS_Q4, SSS, HHH )
 
         GAUSS_PT = 0
         DO I=1,IORD_STRESS_Q4
@@ -640,19 +639,19 @@
             DUM11(1,1) = FORCEx(GAUSS_PT)  ; DUM11(1,2) = FORCExy(GAUSS_PT)
             DUM11(2,1) = FORCExy(GAUSS_PT) ; DUM11(2,2) = FORCEy(GAUSS_PT)
 
-            DO L=1,ELGP                                    ! Shape function derivatives at this Gauss point.
-              DPSHX(1,L) = BE1(1,ID1(2*(L-1)+1),GAUSS_PT+1)
-              DPSHX(2,L) = BE1(2,ID1(2*(L-1)+2),GAUSS_PT+1)
+            DO L=1,CTX%ELGP                                    ! Shape function derivatives at this Gauss point.
+              DPSHX(1,L) = CTX%BE1(1,ID1(2*(L-1)+1),GAUSS_PT+1)
+              DPSHX(2,L) = CTX%BE1(2,ID1(2*(L-1)+2),GAUSS_PT+1)
             ENDDO
 
-            CALL MATMULT_FFF_T ( DPSHX, DUM11, 2, ELGP, 2, DUM12 )
-            CALL MATMULT_FFF ( DUM12, DPSHX, ELGP, 2, ELGP, DUM13 )
+            CALL MATMULT_FFF_T ( DPSHX, DUM11, 2, CTX%ELGP, 2, DUM12 )
+            CALL MATMULT_FFF ( DUM12, DPSHX, CTX%ELGP, 2, CTX%ELGP, DUM13 )
 
             INTFAC = DETJ(GAUSS_PT)*HHH(I)*HHH(J)
 
                                                            ! Accumulate integrand into the result
-            DO K=1,ELGP
-              DO L=1,ELGP
+            DO K=1,CTX%ELGP
+              DO L=1,CTX%ELGP
                 KS(K,L) = KS(K,L) + DUM13(K,L) * INTFAC
               ENDDO
             ENDDO
@@ -661,16 +660,16 @@
         ENDDO
 
                                                            ! Copy KS into KED for each translational DOF.
-        DO I=1,6*ELGP
-          DO J=1,6*ELGP
-            KED(I,J) = 0
+        DO I=1,6*CTX%ELGP
+          DO J=1,6*CTX%ELGP
+            CTX%KED(I,J) = 0
           ENDDO
         ENDDO
-        DO I=1,ELGP
-          DO J=1,ELGP
-            KED(ID2(3*(I-1) + 1),ID2(3*(J-1) + 1)) = KS(I,J)
-            KED(ID2(3*(I-1) + 2),ID2(3*(J-1) + 2)) = KS(I,J)
-            KED(ID2(3*(I-1) + 3),ID2(3*(J-1) + 3)) = KS(I,J)
+        DO I=1,CTX%ELGP
+          DO J=1,CTX%ELGP
+            CTX%KED(ID2(3*(I-1) + 1),ID2(3*(J-1) + 1)) = KS(I,J)
+            CTX%KED(ID2(3*(I-1) + 2),ID2(3*(J-1) + 2)) = KS(I,J)
+            CTX%KED(ID2(3*(I-1) + 3),ID2(3*(J-1) + 3)) = KS(I,J)
           ENDDO
         ENDDO
 
@@ -695,11 +694,10 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE QMEM1_RB_STRAIN_ENERGY
+      RECURSIVE SUBROUTINE QMEM1_RB_STRAIN_ENERGY
 
       USE IOUNT1, ONLY                :  BUG
       USE CONSTANTS_1, ONLY           :  ONE
-      USE MODEL_STUF, ONLY            :  XEL
 
       CHARACTER(14*BYTE)              :: NAME(12)             ! Used for output purposes
 
@@ -718,7 +716,7 @@
       REAL(DOUBLE)                    :: Y4                   ! Distance from node 1 to node 4 in xy direction
 
 ! **********************************************************************************************************************************
-      WRITE(BUG,1000) TYPE, EID
+      WRITE(BUG,1000) CTX%TYPE, CTX%EID
 
       WRITE(BUG,1001)
       DO I=1,8
@@ -732,11 +730,11 @@
          ENDDO
       ENDDO
 
-      L12 = XEL(2,1)
-      X3  = XEL(3,1)
-      X4  = XEL(4,1)
-      Y3  = XEL(3,2)
-      Y4  = XEL(4,2)
+      L12 = CTX%XEL(2,1)
+      X3  = CTX%XEL(3,1)
+      X4  = CTX%XEL(4,1)
+      Y3  = CTX%XEL(3,2)
+      Y4  = CTX%XEL(4,2)
 
       D( 1,1) = ONE
       D( 2,2) = D(1,1)
@@ -752,7 +750,7 @@
       D(12,3) = D(1,1)
 
 !     D( 1,5) =  DABS(HBAR)
-      d( 1,5) = -hbar
+      d( 1,5) = -CTX%hbar
       D( 2,4) = -D( 1,5)
       D( 4,5) = -D( 1,5)
       D( 5,4) =  D( 1,5)
@@ -774,7 +772,7 @@
       D(12,4) = -D(10,6)
       D(12,5) = -D(11,6)
 
-      CALL MATMULT_FFF   ( BMEANT, D    ,  8, 12, 6, C )
+      CALL MATMULT_FFF   ( CTX%BMEANT, D    ,  8, 12, 6, C )
       CALL MATMULT_FFF   ( DUM5  , C    ,  8,  8, 6, DUMZZ )
       CALL MATMULT_FFF_T ( C     , DUMZZ,  8,  6, 6, RB_STRAIN_ENERGY )
 
@@ -881,7 +879,8 @@
       END SUBROUTINE QMEM1
 
 
-      SUBROUTINE QSHEAR ( OPT, IORD, RED_INT_SHEAR, XSD, YSD )
+      RECURSIVE SUBROUTINE QSHEAR ( CTX, OPT, IORD, RED_INT_SHEAR, XSD, YSD )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Isoparametric membrane quadrilateral shear element. Element can be nonplanar. HBAR is the dist that the nodes are away from the
 ! mean plane (+/-). If HBAR is small, the virgin element has 8 DOF (2 displ DOF's/node) and is expanded to MYSTRAN 24 DOF
@@ -900,9 +899,6 @@
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, FATAL_ERR, MAX_ORDER_GAUSS, MAX_STRESS_POINTS, MEFE, NSUB, NTSUB
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, FOUR
-      USE MODEL_STUF, ONLY            :  ALPVEC, BE1, BMEANT, DT, EID, ELDOF, ELGP, EM, ERR_SUB_NAM, HBAR, KE, MXWARP,             &
-                                         NUM_EMG_FATAL_ERRS, PCOMP_LAM, PCOMP_PROPS, PPE, PRESS, PTE,                              &
-                                         SE1, STE1, SHELL_AALP, SHELL_A, TREF, TYPE
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
@@ -913,8 +909,9 @@
       USE QUADRILATERAL_B_MATRICES, ONLY:  BMQMEM
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'QSHEAR'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'QSHEAR'
       CHARACTER(1*BYTE) , INTENT(IN)  :: OPT(6)            ! 'Y'/'N' flags for whether to calc certain elem matrices
       CHARACTER( 1*BYTE), INTENT(IN)  :: RED_INT_SHEAR     ! If 'Y', use Gaussian weighted average of B matrices for shear terms
       CHARACTER(46*BYTE)              :: IORD_MSG          ! Character name of the integration order (used for debug output)
@@ -950,10 +947,10 @@
 
       REAL(DOUBLE) , INTENT(IN)       :: XSD(4)            ! Diffs in x coords of quad sides in local coords
       REAL(DOUBLE) , INTENT(IN)       :: YSD(4)            ! Diffs in y coords of quad sides in local coords
-      REAL(DOUBLE)                    :: BI(3,2*ELGP)      ! Strain-displ matrix for this element for one Gauss point
+      REAL(DOUBLE)                    :: BI(3,2*CTX%ELGP)      ! Strain-displ matrix for this element for one Gauss point
 
                                                            ! Strain-displ matrix for this element for all Gauss points
-      REAL(DOUBLE)                    :: BM(3,2*ELGP,IORD*IORD)
+      REAL(DOUBLE)                    :: BM(3,2*CTX%ELGP,IORD*IORD)
 
       REAL(DOUBLE)                    :: DETJ(IORD*IORD)   ! Determinant of JAC for all Gauss points
       REAL(DOUBLE)                    :: DPSHG(2,4)        ! Output from subr SHP2DQ. Derivatives of PSH wrt elem isopar coords.
@@ -987,10 +984,10 @@
 ! Generate BM matrices. Dimensions 1 and 2 of BM store a element BM matrix for 1 Gauss point. The 3rd dimension has BM for all other
 ! Gauss points (denoted by GAUSS_PT index)
 
-      CALL ORDER_GAUSS ( IORD, SSS, HHH )
+      CALL ORDER_GAUSS ( CTX, IORD, SSS, HHH )
 
       DO I=1,3
-         DO J=1,2*ELGP
+         DO J=1,2*CTX%ELGP
             DO K=1,IORD*IORD
                BM(I,J,K) = ZERO
             ENDDO
@@ -1002,12 +999,12 @@
       DO I=1,IORD
          DO J=1,IORD
             GAUSS_PT = GAUSS_PT + 1
-            CALL SHP2DQ ( I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORD, SSS(I), SSS(J), 'Y', PSH, DPSHG )
-            CALL JAC2D ( SSS(I), SSS(J), XSD, YSD, 'N', JAC, JACI, DETJ(GAUSS_PT) )
+            CALL SHP2DQ ( CTX, I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORD, SSS(I), SSS(J), 'Y', PSH, DPSHG )
+            CALL JAC2D ( CTX, SSS(I), SSS(J), XSD, YSD, 'N', JAC, JACI, DETJ(GAUSS_PT) )
             CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 4, DPSHX )
-            CALL BMQMEM ( DPSHX, I, J, 'direct strains', 'Y', BI )
+            CALL BMQMEM ( CTX, DPSHX, I, J, 'direct strains', 'Y', BI )
             DO L=1,3
-               DO M=1,2*ELGP
+               DO M=1,2*CTX%ELGP
                   BM(L,M,GAUSS_PT) = BI(L,M)
                ENDDO
             ENDDO
@@ -1015,7 +1012,7 @@
       ENDDO
 
       IF (RED_INT_SHEAR == 'Y') THEN
-         DO J=1,2*ELGP
+         DO J=1,2*CTX%ELGP
             SUMB = ZERO
             SUMD = ZERO
             DO K=1,IORD*IORD
@@ -1044,18 +1041,18 @@
 
          GAUSS_PT = 1
          IORD_MSG = 'for in-plane direct strains,                = '
-         CALL SHP2DQ ( 1, 1, NUM_NODES, SUBR_NAME, 'UNITY ', 1, ZERO, ZERO, 'N', PSH, DPSHG )
-         CALL JAC2D ( ZERO, ZERO, XSD, YSD, 'N', JAC, JACI, DETJ(GAUSS_PT) )
+         CALL SHP2DQ ( CTX, 1, 1, NUM_NODES, SUBR_NAME, 'UNITY ', 1, ZERO, ZERO, 'N', PSH, DPSHG )
+         CALL JAC2D ( CTX, ZERO, ZERO, XSD, YSD, 'N', JAC, JACI, DETJ(GAUSS_PT) )
          CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 4, DPSHX )
-         CALL BMQMEM ( DPSHX, 1, 1, 'all strains', 'N', BI )
+         CALL BMQMEM ( CTX, DPSHX, 1, 1, 'all strains', 'N', BI )
 
          DO I=1,3                                          ! Strain-displ matrix (only 3rd row, for in-plane shear strains, is /= 0
             DO J=1,8
-               BE1(I,ID1(J),1) = ZERO
+               CTX%BE1(I,ID1(J),1) = ZERO
             ENDDO
          ENDDO
          DO J=1,8
-            BE1(3,ID1(J),1) = BI(3,J)
+            CTX%BE1(3,ID1(J),1) = BI(3,J)
          ENDDO
 
 
@@ -1066,12 +1063,12 @@
                EMS(I,J) = ZERO
             ENDDO
          ENDDO
-         EMS(3,3) = EM(3,3)
+         EMS(3,3) = CTX%EM(3,3)
 
          CALL MATMULT_FFF ( EMS, BI, 3, 3, 8, DUM9 )       ! Generate SE1 in element coords (at this point EM is elem coords)
          DO I=1,3
             DO J=1,8
-               SE1(I,ID1(J),1) = DUM9(I,J)
+               CTX%SE1(I,ID1(J),1) = DUM9(I,J)
             ENDDO
          ENDDO
 
@@ -1088,7 +1085,7 @@
             ENDDO
          ENDDO
 
-         CALL ORDER_GAUSS ( IORD, SSS, HHH )
+         CALL ORDER_GAUSS ( CTX, IORD, SSS, HHH )
 
          GAUSS_PT = 0
          IORD_MSG = 'for in-plane direct strains,  IORD = '
@@ -1096,13 +1093,13 @@
             DO J=1,IORD
                GAUSS_PT = GAUSS_PT + 1
                DO L=1,3
-                  DO M=1,2*ELGP
+                  DO M=1,2*CTX%ELGP
                      BI(L,M) = BM(L,M,GAUSS_PT)
                   ENDDO
                ENDDO
-               CALL MATMULT_FFF ( SHELL_A, BI, 3, 3, 8, DUM1 )
+               CALL MATMULT_FFF ( CTX%SHELL_A, BI, 3, 3, 8, DUM1 )
                CALL MATMULT_FFF_T ( BI, DUM1, 3, 8, 8, DUM2 )
-               CALL JAC2D ( SSS(I), SSS(J), XSD, YSD, 'Y', JAC, JACI, DETJ(GAUSS_PT) )
+               CALL JAC2D ( CTX, SSS(I), SSS(J), XSD, YSD, 'Y', JAC, JACI, DETJ(GAUSS_PT) )
                INTFAC = DETJ(GAUSS_PT)*HHH(I)*HHH(J)
                DO K=1,8
                   DO L=1,8
@@ -1112,18 +1109,18 @@
             ENDDO
          ENDDO
 
-         IF ((DABS(HBAR) > MXWARP) .AND. (DEBUG(4) == 0)) THEN
-            CALL MATMULT_FFF_T ( BMEANT, DUM5, 8, 12, 8, DUM6 )
-            CALL MATMULT_FFF ( DUM6, BMEANT, 12, 8, 12, DUM7 )
+         IF ((DABS(CTX%HBAR) > CTX%MXWARP) .AND. (DEBUG(4) == 0)) THEN
+            CALL MATMULT_FFF_T ( CTX%BMEANT, DUM5, 8, 12, 8, DUM6 )
+            CALL MATMULT_FFF ( DUM6, CTX%BMEANT, 12, 8, 12, DUM7 )
             DO I=1,12
                DO J=1,12
-                  KE(ID2(I),ID2(J)) = KE(ID2(I),ID2(J)) + DUM7(I,J)
+                  CTX%KE(ID2(I),ID2(J)) = CTX%KE(ID2(I),ID2(J)) + DUM7(I,J)
                ENDDO
             ENDDO
          ELSE
             DO I=1,8
                DO J=1,8
-                  KE(ID1(I),ID1(J)) = DUM5(I,J)
+                  CTX%KE(ID1(I),ID1(J)) = DUM5(I,J)
                ENDDO
             ENDDO
          ENDIF
@@ -1132,7 +1129,7 @@
 
          DO I=2,24
             DO J=1,I-1
-               KE(I,J) = KE(J,I)
+               CTX%KE(I,J) = CTX%KE(J,I)
             ENDDO
          ENDDO
 

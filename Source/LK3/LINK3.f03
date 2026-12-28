@@ -35,6 +35,7 @@
    CONTAINS
 
       SUBROUTINE LINK3
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! LINK 3 solves the equation KLL*UL = PL where KLL, UL, PL are the L-set stiffness matrix, displs and loads. It solves the equation
 ! using one of three methods. For each method the solution is obtained in a 2 step process: (1) the KLL matrix is decomposed into
@@ -45,7 +46,7 @@
 !      memory than sparse storage for large stiffness matrices.
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  WRT_BUG, ERR, F06, L3A, SC1, LINK3A, L3A_MSG
+      USE IOUNT1, ONLY            :  ERR, F06, L3A, SC1, LINK3A, L3A_MSG
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, COMM, FATAL_ERR, KLL_SDIA, LINKNO, MBUG, NDOFL, NSUB,                       &
                                          NTERM_KLL, NTERM_PL, RESTART,  SOL_NAME, WARN_ERR
       USE CONSTANTS_1, ONLY           :  ZERO, ONE, TWO, TEN
@@ -132,7 +133,7 @@
 ! Initialize WRT_BUG
 
       DO I=0,MBUG-1
-         WRT_BUG(I) = 0
+         SERIAL_ELEMENT%WRT_BUG(I) = 0
       ENDDO
 
 ! Get date and time, write to screen

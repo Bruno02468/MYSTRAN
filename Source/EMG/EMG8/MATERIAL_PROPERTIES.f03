@@ -34,7 +34,8 @@
 
    CONTAINS
 
-      SUBROUTINE MATERIAL_PROPS_2D ( WRITE_WARN )
+      RECURSIVE SUBROUTINE MATERIAL_PROPS_2D ( CTX, WRITE_WARN )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calculates stress/strain material matrices for isotropic and orthotropic plane stress shell elements with 3 different material
 ! properties (membrane, bending, transverse shear, bending/membrane coupling)
@@ -45,21 +46,20 @@
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, ONE
       USE PARAMS, ONLY                :  EPSIL, QUAD4TYP
-      USE MODEL_STUF, ONLY            :  ALPVEC, EID, EMG_IFE, EMG_RFE, ERR_SUB_NAM, EB, EBM, EM, ET, NUM_EMG_FATAL_ERRS, EMAT,    &
-                                         MTRL_TYPE, QUAD_DELTA, RHO, ULT_STRE, ULT_STRN, THETAM, TREF, TYPE
       use debug_parameters
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
       USE FILE_LIFECYCLE, ONLY   :  OUTA_HERE
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'MATERIAL_PROPS_2D'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'MATERIAL_PROPS_2D'
       CHARACTER(LEN=*), INTENT(IN)    :: WRITE_WARN        ! If 'Y" write warning messages, otherwise do not
       CHARACTER(16*BYTE)              :: MESSAG            ! Part of message printed if material type is invalid
 
-      INTEGER(LONG)                   :: IERROR        = 0 ! Local error indicator meaning some calcs cannot be done
-      INTEGER(LONG)                   :: PROG_ERR      = 0 ! Coding error indicator for invalid material type
+      INTEGER(LONG)                   :: IERROR         ! Local error indicator meaning some calcs cannot be done
+      INTEGER(LONG)                   :: PROG_ERR       ! Coding error indicator for invalid material type
       INTEGER(LONG)                   :: I,j               ! DO loop index
 
 
@@ -85,216 +85,218 @@
 
 
 ! **********************************************************************************************************************************
+      IERROR = 0
+      PROG_ERR = 0
       EPS1   = EPSIL(1)
 
 ! **********************************************************************************************************************************
 ! Initialize arrays
       ! Material membrane and bending matrices
-      EM = ZERO
-      EB = ZERO
+      CTX%EM = ZERO
+      CTX%EB = ZERO
       ! Material membrane-bending coupling matrix. Must be reset here: it is only set when the element has a
       ! coupling material, and subr SHELL_ABD_MATRICES builds SHELL_B from it for every PSHELL element.
-      EBM = ZERO
+      CTX%EBM = ZERO
       ! Material transverse shear matrix
-      ET = ZERO
+      CTX%ET = ZERO
       ! Vector of CTE's
-      ALPVEC = ZERO
+      CTX%ALPVEC = ZERO
 
 ! **********************************************************************************************************************************
 ! In-plane stress material props.
 
-mem:  IF (MTRL_TYPE(1) /= 0) THEN
+mem:  IF (CTX%MTRL_TYPE(1) /= 0) THEN
 
-         IF (MTRL_TYPE(1) == 1) THEN                       ! Isotropic properties
+         IF (CTX%MTRL_TYPE(1) == 1) THEN                       ! Isotropic properties
 !                                                            --------------------
-            E             = EMAT( 1,1)
-            G             = EMAT( 2,1)
-            NU            = EMAT( 3,1)
-            RHO(1)        = EMAT( 4,1)
-            ALPHA         = EMAT( 5,1)
-            TREF(1)       = EMAT( 6,1)
+            E             = CTX%EMAT( 1,1)
+            G             = CTX%EMAT( 2,1)
+            NU            = CTX%EMAT( 3,1)
+            CTX%RHO(1)        = CTX%EMAT( 4,1)
+            ALPHA         = CTX%EMAT( 5,1)
+            CTX%TREF(1)       = CTX%EMAT( 6,1)
 
-            ULT_STRE(1,1) = EMAT( 8,1)                     ! Dir 1 tension  allowable
-            ULT_STRE(2,1) = EMAT( 9,1)                     ! Dir 1 compr    allowable
-            ULT_STRE(3,1) = ULT_STRE(1,1)                  ! Dir 2 tension  allowable
-            ULT_STRE(4,1) = ULT_STRE(2,1)                  ! Dir 2 compr    allowable
-            ULT_STRE(7,1) = EMAT(10,1)                     ! In-plane shear allowable
+            CTX%ULT_STRE(1,1) = CTX%EMAT( 8,1)                     ! Dir 1 tension  allowable
+            CTX%ULT_STRE(2,1) = CTX%EMAT( 9,1)                     ! Dir 1 compr    allowable
+            CTX%ULT_STRE(3,1) = CTX%ULT_STRE(1,1)                  ! Dir 2 tension  allowable
+            CTX%ULT_STRE(4,1) = CTX%ULT_STRE(2,1)                  ! Dir 2 compr    allowable
+            CTX%ULT_STRE(7,1) = CTX%EMAT(10,1)                     ! In-plane shear allowable
 
-            ULT_STRN(1,1) = ZERO
-            ULT_STRN(2,1) = ZERO
-            ULT_STRN(3,1) = ZERO
-            ULT_STRN(4,1) = ZERO
-            ULT_STRN(7,1) = ZERO
+            CTX%ULT_STRN(1,1) = ZERO
+            CTX%ULT_STRN(2,1) = ZERO
+            CTX%ULT_STRN(3,1) = ZERO
+            CTX%ULT_STRN(4,1) = ZERO
+            CTX%ULT_STRN(7,1) = ZERO
 
             IF (DABS(E) > EPS1) THEN
-               ULT_STRN(1,1) = ULT_STRE(1,1)/E
-               ULT_STRN(2,1) = ULT_STRE(2,1)/E
-               ULT_STRN(3,1) = ULT_STRE(3,1)/E
-               ULT_STRN(4,1) = ULT_STRE(4,1)/E
+               CTX%ULT_STRN(1,1) = CTX%ULT_STRE(1,1)/E
+               CTX%ULT_STRN(2,1) = CTX%ULT_STRE(2,1)/E
+               CTX%ULT_STRN(3,1) = CTX%ULT_STRE(3,1)/E
+               CTX%ULT_STRN(4,1) = CTX%ULT_STRE(4,1)/E
             ENDIF
 
             IF (DABS(G) > EPS1) THEN
-               ULT_STRN(7,1) = ULT_STRE(7,1)/G
+               CTX%ULT_STRN(7,1) = CTX%ULT_STRE(7,1)/G
             ENDIF
 
             DEN1 = ONE - NU*NU
             IF (DABS(DEN1) > EPS1) THEN                    ! If 1-NU^2 = 0, error
 
                E0 = E/DEN1
-               EM(1,1) = E0
-               EM(2,2) = EM(1,1)
-               EM(3,3) = G
-               EM(1,2) = E0*NU
-               EM(2,1) = EM(1,2)
+               CTX%EM(1,1) = E0
+               CTX%EM(2,2) = CTX%EM(1,1)
+               CTX%EM(3,3) = G
+               CTX%EM(1,2) = E0*NU
+               CTX%EM(2,1) = CTX%EM(1,2)
 
-               ALPVEC(1,1) = ALPHA
-               ALPVEC(2,1) = ALPHA
+               CTX%ALPVEC(1,1) = ALPHA
+               CTX%ALPVEC(2,1) = ALPHA
 
             ELSE
 
-               NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+               CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                IERROR = IERROR + 1
                IF (WRT_ERR > 0) THEN
-                  WRITE(ERR,1924) DEN1, EID, TYPE
-                  WRITE(F06,1924) DEN1, EID, TYPE
+                  WRITE(ERR,1924) DEN1, CTX%EID, CTX%TYPE
+                  WRITE(F06,1924) DEN1, CTX%EID, CTX%TYPE
                ELSE
-                  ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-                  EMG_IFE(NUM_EMG_FATAL_ERRS,1)   = 1924
-                  EMG_RFE(NUM_EMG_FATAL_ERRS,1)   = DEN1
+                  CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+                  CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1)   = 1924
+                  CTX%EMG_RFE(CTX%NUM_EMG_FATAL_ERRS,1)   = DEN1
                ENDIF
 
             ENDIF
 
-         ELSE IF (MTRL_TYPE(1) == 2) THEN                  ! Anisotropic properties
+         ELSE IF (CTX%MTRL_TYPE(1) == 2) THEN                  ! Anisotropic properties
 !                                                            ----------------------
-            EM(1,1)       = EMAT( 1,1)
-            EM(1,2)       = EMAT( 2,1)
-            EM(1,3)       = EMAT( 3,1)
+            CTX%EM(1,1)       = CTX%EMAT( 1,1)
+            CTX%EM(1,2)       = CTX%EMAT( 2,1)
+            CTX%EM(1,3)       = CTX%EMAT( 3,1)
 
-            EM(2,1)       = EM(1,2)
-            EM(2,2)       = EMAT( 4,1)
-            EM(2,3)       = EMAT( 5,1)
+            CTX%EM(2,1)       = CTX%EM(1,2)
+            CTX%EM(2,2)       = CTX%EMAT( 4,1)
+            CTX%EM(2,3)       = CTX%EMAT( 5,1)
 
-            EM(3,1)       = EM(1,3)
-            EM(3,2)       = EM(2,3)
-            EM(3,3)       = EMAT( 6,1)
+            CTX%EM(3,1)       = CTX%EM(1,3)
+            CTX%EM(3,2)       = CTX%EM(2,3)
+            CTX%EM(3,3)       = CTX%EMAT( 6,1)
 
-            RHO(1)        = EMAT( 7,1)
-            ALPHA1        = EMAT( 8,1)
-            ALPHA2        = EMAT( 9,1)
-            ALPHA3        = EMAT(10,1)
-            TREF(1)       = EMAT(11,1)
+            CTX%RHO(1)        = CTX%EMAT( 7,1)
+            ALPHA1        = CTX%EMAT( 8,1)
+            ALPHA2        = CTX%EMAT( 9,1)
+            ALPHA3        = CTX%EMAT(10,1)
+            CTX%TREF(1)       = CTX%EMAT(11,1)
 
-            ULT_STRE(1,1) = EMAT(13,1)                     ! Dir 1 tension  allowable
-            ULT_STRE(2,1) = EMAT(14,1)                     ! Dir 1 compr    allowable
-            ULT_STRE(3,1) = ULT_STRE(1,1)                  ! Dir 2 tension  allowable
-            ULT_STRE(4,1) = ULT_STRE(2,1)                  ! Dir 2 compr    allowable
-            ULT_STRE(7,1) = EMAT(15,1)                     ! In-plane shear allowable
+            CTX%ULT_STRE(1,1) = CTX%EMAT(13,1)                     ! Dir 1 tension  allowable
+            CTX%ULT_STRE(2,1) = CTX%EMAT(14,1)                     ! Dir 1 compr    allowable
+            CTX%ULT_STRE(3,1) = CTX%ULT_STRE(1,1)                  ! Dir 2 tension  allowable
+            CTX%ULT_STRE(4,1) = CTX%ULT_STRE(2,1)                  ! Dir 2 compr    allowable
+            CTX%ULT_STRE(7,1) = CTX%EMAT(15,1)                     ! In-plane shear allowable
 
-            ULT_STRN(1,1) = ZERO
-            ULT_STRN(2,1) = ZERO
-            ULT_STRN(3,1) = ZERO
-            ULT_STRN(4,1) = ZERO
-            ULT_STRN(7,1) = ZERO
+            CTX%ULT_STRN(1,1) = ZERO
+            CTX%ULT_STRN(2,1) = ZERO
+            CTX%ULT_STRN(3,1) = ZERO
+            CTX%ULT_STRN(4,1) = ZERO
+            CTX%ULT_STRN(7,1) = ZERO
 
-            IF (DABS(EM(1,1)) > EPS1) THEN
-               ULT_STRN(1,1) = ULT_STRE(1,1)/EM(1,1)
-               ULT_STRN(2,1) = ULT_STRE(2,1)/EM(1,1)
+            IF (DABS(CTX%EM(1,1)) > EPS1) THEN
+               CTX%ULT_STRN(1,1) = CTX%ULT_STRE(1,1)/CTX%EM(1,1)
+               CTX%ULT_STRN(2,1) = CTX%ULT_STRE(2,1)/CTX%EM(1,1)
             ENDIF
 
-            IF (DABS(EM(2,2)) > EPS1) THEN
-               ULT_STRN(3,1) = ULT_STRE(3,1)/EM(2,2)
-               ULT_STRN(4,1) = ULT_STRE(4,1)/EM(2,2)
+            IF (DABS(CTX%EM(2,2)) > EPS1) THEN
+               CTX%ULT_STRN(3,1) = CTX%ULT_STRE(3,1)/CTX%EM(2,2)
+               CTX%ULT_STRN(4,1) = CTX%ULT_STRE(4,1)/CTX%EM(2,2)
             ENDIF
 
-            IF (DABS(EM(3,3)) > EPS1) THEN
-               ULT_STRN(7,1) = ULT_STRE(7,1)/EM(3,3)
+            IF (DABS(CTX%EM(3,3)) > EPS1) THEN
+               CTX%ULT_STRN(7,1) = CTX%ULT_STRE(7,1)/CTX%EM(3,3)
             ENDIF
 
-            ALPVEC(1,1)   = ALPHA1
-            ALPVEC(2,1)   = ALPHA2
-            ALPVEC(4,1)   = ALPHA3                      ! alpha_12 goes in the xy row (4) of ALPVEC: rows are xx, yy, zz, xy, yz, zx
+            CTX%ALPVEC(1,1)   = ALPHA1
+            CTX%ALPVEC(2,1)   = ALPHA2
+            CTX%ALPVEC(4,1)   = ALPHA3                      ! alpha_12 goes in the xy row (4) of ALPVEC: rows are xx, yy, zz, xy, yz, zx
 
-         ELSE IF (MTRL_TYPE(1) == 8) THEN                  ! Orthotropic properties
+         ELSE IF (CTX%MTRL_TYPE(1) == 8) THEN                  ! Orthotropic properties
 !                                                            ----------------------                                                           ! Remove the following l.c. code when MIN4T prob w/ ortho mat'l is fixed
-            E1            = EMAT( 1,1)
-            E2            = EMAT( 2,1)
-            NU12          = EMAT( 3,1)
+            E1            = CTX%EMAT( 1,1)
+            E2            = CTX%EMAT( 2,1)
+            NU12          = CTX%EMAT( 3,1)
             NU21          = NU12*(E2/E1)                   ! E1, E2 /= 0 checked in BD_MAT8 subr
-            G12           = EMAT( 4,1)
-            G1Z           = EMAT( 5,1)
-            G2Z           = EMAT( 6,1)
-            RHO(1)        = EMAT( 7,1)
-            ALPHA1        = EMAT( 8,1)
-            ALPHA2        = EMAT( 9,1)
-            TREF(1)       = EMAT(10,1)
+            G12           = CTX%EMAT( 4,1)
+            G1Z           = CTX%EMAT( 5,1)
+            G2Z           = CTX%EMAT( 6,1)
+            CTX%RHO(1)        = CTX%EMAT( 7,1)
+            ALPHA1        = CTX%EMAT( 8,1)
+            ALPHA2        = CTX%EMAT( 9,1)
+            CTX%TREF(1)       = CTX%EMAT(10,1)
 
-            IF (EMAT(18,1) == 0) THEN                         ! This indicates allowables on the MAT8 entry were stress allowables
+            IF (CTX%EMAT(18,1) == 0) THEN                         ! This indicates allowables on the MAT8 entry were stress allowables
 
-               ULT_STRE(1,1) = EMAT(11,1)                     ! Dir 1 tension  allowable
-               ULT_STRE(2,1) = EMAT(12,1)                     ! Dir 1 compr    allowable
-               ULT_STRE(3,1) = EMAT(13,1)                     ! Dir 2 tension  allowable
-               ULT_STRE(4,1) = EMAT(14,1)                     ! Dir 2 compr    allowable
-               ULT_STRE(7,1) = EMAT(15,1)                     ! In-plane shear allowable
+               CTX%ULT_STRE(1,1) = CTX%EMAT(11,1)                     ! Dir 1 tension  allowable
+               CTX%ULT_STRE(2,1) = CTX%EMAT(12,1)                     ! Dir 1 compr    allowable
+               CTX%ULT_STRE(3,1) = CTX%EMAT(13,1)                     ! Dir 2 tension  allowable
+               CTX%ULT_STRE(4,1) = CTX%EMAT(14,1)                     ! Dir 2 compr    allowable
+               CTX%ULT_STRE(7,1) = CTX%EMAT(15,1)                     ! In-plane shear allowable
 
-               ULT_STRN(1,1) = ZERO
-               ULT_STRN(2,1) = ZERO
-               ULT_STRN(3,1) = ZERO
-               ULT_STRN(4,1) = ZERO
-               ULT_STRN(7,1) = ZERO
+               CTX%ULT_STRN(1,1) = ZERO
+               CTX%ULT_STRN(2,1) = ZERO
+               CTX%ULT_STRN(3,1) = ZERO
+               CTX%ULT_STRN(4,1) = ZERO
+               CTX%ULT_STRN(7,1) = ZERO
 
                IF (DABS(E1) > EPS1) THEN
-                  ULT_STRN(1,1) = ULT_STRE(1,1)/E1
+                  CTX%ULT_STRN(1,1) = CTX%ULT_STRE(1,1)/E1
                ENDIF
 
                IF (DABS(E2) > EPS1) THEN
-                  ULT_STRN(2,1) = ULT_STRE(2,1)/E2
+                  CTX%ULT_STRN(2,1) = CTX%ULT_STRE(2,1)/E2
                ENDIF
 
                IF (DABS(G12) > EPS1) THEN
-                  ULT_STRN(3,1) = ULT_STRE(3,1)/G12
+                  CTX%ULT_STRN(3,1) = CTX%ULT_STRE(3,1)/G12
                ENDIF
 
                IF (DABS(G1Z) > EPS1) THEN
-                  ULT_STRN(4,1) = ULT_STRE(3,1)/G1Z
+                  CTX%ULT_STRN(4,1) = CTX%ULT_STRE(3,1)/G1Z
                ENDIF
 
                IF (DABS(G2Z) > EPS1) THEN
-                  ULT_STRN(7,1) = ULT_STRE(7,1)/G2Z
+                  CTX%ULT_STRN(7,1) = CTX%ULT_STRE(7,1)/G2Z
                ENDIF
 
             ELSE                                           ! Allowables on MAT8 entry were strain allowables
 
-               ULT_STRN(1,1) = EMAT(11,1)                     ! Dir 1 tension  allowable
-               ULT_STRN(2,1) = EMAT(12,1)                     ! Dir 1 compr    allowable
-               ULT_STRN(3,1) = EMAT(13,1)                     ! Dir 2 tension  allowable
-               ULT_STRN(4,1) = EMAT(14,1)                     ! Dir 2 compr    allowable
-               ULT_STRN(7,1) = EMAT(15,1)                     ! In-plane shear allowable
+               CTX%ULT_STRN(1,1) = CTX%EMAT(11,1)                     ! Dir 1 tension  allowable
+               CTX%ULT_STRN(2,1) = CTX%EMAT(12,1)                     ! Dir 1 compr    allowable
+               CTX%ULT_STRN(3,1) = CTX%EMAT(13,1)                     ! Dir 2 tension  allowable
+               CTX%ULT_STRN(4,1) = CTX%EMAT(14,1)                     ! Dir 2 compr    allowable
+               CTX%ULT_STRN(7,1) = CTX%EMAT(15,1)                     ! In-plane shear allowable
 
-               ULT_STRE(1,1) = ZERO
-               ULT_STRE(2,1) = ZERO
-               ULT_STRE(3,1) = ZERO
-               ULT_STRE(4,1) = ZERO
-               ULT_STRE(7,1) = ZERO
+               CTX%ULT_STRE(1,1) = ZERO
+               CTX%ULT_STRE(2,1) = ZERO
+               CTX%ULT_STRE(3,1) = ZERO
+               CTX%ULT_STRE(4,1) = ZERO
+               CTX%ULT_STRE(7,1) = ZERO
 
                IF (DABS(E1) > EPS1) THEN
-                  ULT_STRE(1,1) = ULT_STRN(1,1)*E1
+                  CTX%ULT_STRE(1,1) = CTX%ULT_STRN(1,1)*E1
                ENDIF
 
                IF (DABS(E2) > EPS1) THEN
-                  ULT_STRE(2,1) = ULT_STRN(2,1)*E2
+                  CTX%ULT_STRE(2,1) = CTX%ULT_STRN(2,1)*E2
                ENDIF
 
                IF (DABS(G12) > EPS1) THEN
-                  ULT_STRE(3,1) = ULT_STRN(3,1)*G12
+                  CTX%ULT_STRE(3,1) = CTX%ULT_STRN(3,1)*G12
                ENDIF
 
                IF (DABS(G1Z) > EPS1) THEN
-                  ULT_STRE(4,1) = ULT_STRN(4,1)*G1Z
+                  CTX%ULT_STRE(4,1) = CTX%ULT_STRN(4,1)*G1Z
                ENDIF
 
                IF (DABS(G2Z) > EPS1) THEN
-                  ULT_STRE(7,1) = ULT_STRN(7,1)*G2Z
+                  CTX%ULT_STRE(7,1) = CTX%ULT_STRN(7,1)*G2Z
                ENDIF
 
             ENDIF
@@ -302,28 +304,28 @@ mem:  IF (MTRL_TYPE(1) /= 0) THEN
             DEN1 = ONE - NU12*NU21
             IF (DABS(DEN1) > EPS1) THEN                    ! If 1-NU12*NU21 = 0, error
 
-               EM(1,1) = E1/DEN1
-               EM(2,2) = E2/DEN1
-               EM(3,3) = G12
-               EM(1,2) = NU21*E1/DEN1
-               EM(2,1) = EM(1,2)
+               CTX%EM(1,1) = E1/DEN1
+               CTX%EM(2,2) = E2/DEN1
+               CTX%EM(3,3) = G12
+               CTX%EM(1,2) = NU21*E1/DEN1
+               CTX%EM(2,1) = CTX%EM(1,2)
 
 
-               ALPVEC(1,1) = ALPHA1
-               ALPVEC(2,1) = ALPHA2
+               CTX%ALPVEC(1,1) = ALPHA1
+               CTX%ALPVEC(2,1) = ALPHA2
 
 
             ELSE
 
-               NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+               CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                IERROR = IERROR + 1
                IF (WRT_ERR > 0) THEN
-                  WRITE(ERR,1930) DEN1, EID, TYPE
-                  WRITE(F06,1930) DEN1, EID, TYPE
+                  WRITE(ERR,1930) DEN1, CTX%EID, CTX%TYPE
+                  WRITE(F06,1930) DEN1, CTX%EID, CTX%TYPE
                ELSE
-                  ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-                  EMG_IFE(NUM_EMG_FATAL_ERRS,1)   = 1930
-                  EMG_RFE(NUM_EMG_FATAL_ERRS,1)   = DEN1
+                  CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+                  CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1)   = 1930
+                  CTX%EMG_RFE(CTX%NUM_EMG_FATAL_ERRS,1)   = DEN1
                ENDIF
 
             ENDIF
@@ -331,17 +333,17 @@ mem:  IF (MTRL_TYPE(1) /= 0) THEN
          ELSE
 
             PROG_ERR = PROG_ERR + 1
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             MESSAG = 'MEMBRANE'
             IERROR = IERROR + 1
             IF (WRT_ERR > 0) THEN
-               WRITE(ERR,1903) SUBR_NAME, MESSAG, MTRL_TYPE(1)
-               WRITE(F06,1903) SUBR_NAME, MESSAG, MTRL_TYPE(1)
+               WRITE(ERR,1903) SUBR_NAME, MESSAG, CTX%MTRL_TYPE(1)
+               WRITE(F06,1903) SUBR_NAME, MESSAG, CTX%MTRL_TYPE(1)
             ELSE
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1)   = 1903
-               EMG_IFE(NUM_EMG_FATAL_ERRS,2)   = 1
-               EMG_IFE(NUM_EMG_FATAL_ERRS,3)   = MTRL_TYPE(1)
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1)   = 1903
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,2)   = 1
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,3)   = CTX%MTRL_TYPE(1)
             ENDIF
 
          ENDIF
@@ -351,198 +353,198 @@ mem:  IF (MTRL_TYPE(1) /= 0) THEN
 ! **********************************************************************************************************************************
 ! Bending stress material props.
 
-bend: IF (MTRL_TYPE(2) /= 0) THEN
+bend: IF (CTX%MTRL_TYPE(2) /= 0) THEN
 
-         IF (MTRL_TYPE(2) == 1) THEN                       ! Isotropic properties
+         IF (CTX%MTRL_TYPE(2) == 1) THEN                       ! Isotropic properties
 !                                                            --------------------
-            E             = EMAT( 1,2)
-            G             = EMAT( 2,2)
-            NU            = EMAT( 3,2)
-            RHO(2)        = EMAT( 4,2)
-            ALPHA         = EMAT( 5,2)
-            TREF(2)       = EMAT( 6,2)
+            E             = CTX%EMAT( 1,2)
+            G             = CTX%EMAT( 2,2)
+            NU            = CTX%EMAT( 3,2)
+            CTX%RHO(2)        = CTX%EMAT( 4,2)
+            ALPHA         = CTX%EMAT( 5,2)
+            CTX%TREF(2)       = CTX%EMAT( 6,2)
 
-            ULT_STRE(1,2) = EMAT( 8,2)                     ! Dir 1 tension  allowable
-            ULT_STRE(2,2) = EMAT( 9,2)                     ! Dir 1 compr    allowable
-            ULT_STRE(3,2) = ULT_STRE(1,2)                  ! Dir 2 tension  allowable
-            ULT_STRE(4,2) = ULT_STRE(2,2)                  ! Dir 2 compr    allowable
-            ULT_STRE(7,2) = EMAT(10,2)                     ! In-plane shear allowable
+            CTX%ULT_STRE(1,2) = CTX%EMAT( 8,2)                     ! Dir 1 tension  allowable
+            CTX%ULT_STRE(2,2) = CTX%EMAT( 9,2)                     ! Dir 1 compr    allowable
+            CTX%ULT_STRE(3,2) = CTX%ULT_STRE(1,2)                  ! Dir 2 tension  allowable
+            CTX%ULT_STRE(4,2) = CTX%ULT_STRE(2,2)                  ! Dir 2 compr    allowable
+            CTX%ULT_STRE(7,2) = CTX%EMAT(10,2)                     ! In-plane shear allowable
 
-            ULT_STRN(1,2) = ZERO
-            ULT_STRN(2,2) = ZERO
-            ULT_STRN(3,2) = ZERO
-            ULT_STRN(4,2) = ZERO
-            ULT_STRN(7,2) = ZERO
+            CTX%ULT_STRN(1,2) = ZERO
+            CTX%ULT_STRN(2,2) = ZERO
+            CTX%ULT_STRN(3,2) = ZERO
+            CTX%ULT_STRN(4,2) = ZERO
+            CTX%ULT_STRN(7,2) = ZERO
 
             IF (DABS(E) > EPS1) THEN
-               ULT_STRN(1,2) = ULT_STRE(1,2)/E
-               ULT_STRN(2,2) = ULT_STRE(2,2)/E
-               ULT_STRN(3,2) = ULT_STRE(3,2)/E
-               ULT_STRN(4,2) = ULT_STRE(4,2)/E
+               CTX%ULT_STRN(1,2) = CTX%ULT_STRE(1,2)/E
+               CTX%ULT_STRN(2,2) = CTX%ULT_STRE(2,2)/E
+               CTX%ULT_STRN(3,2) = CTX%ULT_STRE(3,2)/E
+               CTX%ULT_STRN(4,2) = CTX%ULT_STRE(4,2)/E
             ENDIF
 
             IF (DABS(G) > EPS1) THEN
-               ULT_STRN(7,2) = ULT_STRE(7,2)/G
+               CTX%ULT_STRN(7,2) = CTX%ULT_STRE(7,2)/G
             ENDIF
 
             DEN1 = ONE - NU*NU
             IF (DABS(DEN1) > EPS1) THEN                    ! If 1-NU^2 = 0, error and stop.
 
                E0 = E/DEN1
-               EB(1,1) = E0
-               EB(2,2) = EB(1,1)
-               EB(3,3) = G
-               EB(1,2) = E0*NU
-               EB(2,1) = EB(1,2)
+               CTX%EB(1,1) = E0
+               CTX%EB(2,2) = CTX%EB(1,1)
+               CTX%EB(3,3) = G
+               CTX%EB(1,2) = E0*NU
+               CTX%EB(2,1) = CTX%EB(1,2)
 
-               ALPVEC(1,2) = ALPHA
-               ALPVEC(2,2) = ALPHA
+               CTX%ALPVEC(1,2) = ALPHA
+               CTX%ALPVEC(2,2) = ALPHA
 
             ELSE
 
-               NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+               CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                IERROR = IERROR + 1
                IF (WRT_ERR > 0) THEN
-                  WRITE(ERR,1924) DEN1, EID, TYPE
-                  WRITE(F06,1924) DEN1, EID, TYPE
+                  WRITE(ERR,1924) DEN1, CTX%EID, CTX%TYPE
+                  WRITE(F06,1924) DEN1, CTX%EID, CTX%TYPE
                ELSE
-                  ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-                  EMG_IFE(NUM_EMG_FATAL_ERRS,1)   = 1924
-                  EMG_RFE(NUM_EMG_FATAL_ERRS,1)   = DEN1
+                  CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+                  CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1)   = 1924
+                  CTX%EMG_RFE(CTX%NUM_EMG_FATAL_ERRS,1)   = DEN1
                ENDIF
 
             ENDIF
 
-         ELSE IF (MTRL_TYPE(2) == 2) THEN                  ! Anisotropic properties
+         ELSE IF (CTX%MTRL_TYPE(2) == 2) THEN                  ! Anisotropic properties
 !                                                            ----------------------
-            EB(1,1) = EMAT( 1,2)
-            EB(1,2) = EMAT( 2,2)
-            EB(1,3) = EMAT( 3,2)
+            CTX%EB(1,1) = CTX%EMAT( 1,2)
+            CTX%EB(1,2) = CTX%EMAT( 2,2)
+            CTX%EB(1,3) = CTX%EMAT( 3,2)
 
-            EB(2,1) = EB(1,2)
-            EB(2,2) = EMAT( 4,2)
-            EB(2,3) = EMAT( 5,2)
+            CTX%EB(2,1) = CTX%EB(1,2)
+            CTX%EB(2,2) = CTX%EMAT( 4,2)
+            CTX%EB(2,3) = CTX%EMAT( 5,2)
 
-            EB(3,1) = EB(1,3)
-            EB(3,2) = EB(2,3)
-            EB(3,3) = EMAT( 6,2)
+            CTX%EB(3,1) = CTX%EB(1,3)
+            CTX%EB(3,2) = CTX%EB(2,3)
+            CTX%EB(3,3) = CTX%EMAT( 6,2)
 
-            RHO(2)        = EMAT( 7,2)
-            ALPHA1        = EMAT( 8,2)
-            ALPHA2        = EMAT( 9,2)
-            ALPHA3        = EMAT(10,2)
-            TREF(2)       = EMAT(11,2)
+            CTX%RHO(2)        = CTX%EMAT( 7,2)
+            ALPHA1        = CTX%EMAT( 8,2)
+            ALPHA2        = CTX%EMAT( 9,2)
+            ALPHA3        = CTX%EMAT(10,2)
+            CTX%TREF(2)       = CTX%EMAT(11,2)
 
-            ULT_STRE(1,2) = EMAT(13,2)                     ! Dir 1 tension  allowable
-            ULT_STRE(2,2) = EMAT(14,2)                     ! Dir 1 compr    allowable
-            ULT_STRE(3,2) = ULT_STRE(1,2)                  ! Dir 2 tension  allowable
-            ULT_STRE(4,2) = ULT_STRE(2,2)                  ! Dir 2 compr    allowable
-            ULT_STRE(7,2) = EMAT(15,2)                     ! In-plane shear allowable
+            CTX%ULT_STRE(1,2) = CTX%EMAT(13,2)                     ! Dir 1 tension  allowable
+            CTX%ULT_STRE(2,2) = CTX%EMAT(14,2)                     ! Dir 1 compr    allowable
+            CTX%ULT_STRE(3,2) = CTX%ULT_STRE(1,2)                  ! Dir 2 tension  allowable
+            CTX%ULT_STRE(4,2) = CTX%ULT_STRE(2,2)                  ! Dir 2 compr    allowable
+            CTX%ULT_STRE(7,2) = CTX%EMAT(15,2)                     ! In-plane shear allowable
 
-            ULT_STRN(1,2) = ZERO
-            ULT_STRN(2,2) = ZERO
-            ULT_STRN(3,2) = ZERO
-            ULT_STRN(4,2) = ZERO
-            ULT_STRN(7,2) = ZERO
+            CTX%ULT_STRN(1,2) = ZERO
+            CTX%ULT_STRN(2,2) = ZERO
+            CTX%ULT_STRN(3,2) = ZERO
+            CTX%ULT_STRN(4,2) = ZERO
+            CTX%ULT_STRN(7,2) = ZERO
 
-            IF (DABS(EM(1,1)) > EPS1) THEN
-               ULT_STRN(1,2) = ULT_STRE(1,2)/EM(1,1)
-               ULT_STRN(2,2) = ULT_STRE(2,2)/EM(1,1)
+            IF (DABS(CTX%EM(1,1)) > EPS1) THEN
+               CTX%ULT_STRN(1,2) = CTX%ULT_STRE(1,2)/CTX%EM(1,1)
+               CTX%ULT_STRN(2,2) = CTX%ULT_STRE(2,2)/CTX%EM(1,1)
             ENDIF
 
-            IF (DABS(EM(2,2)) > EPS1) THEN
-               ULT_STRN(3,2) = ULT_STRE(3,2)/EM(2,2)
-               ULT_STRN(4,2) = ULT_STRE(4,2)/EM(2,2)
+            IF (DABS(CTX%EM(2,2)) > EPS1) THEN
+               CTX%ULT_STRN(3,2) = CTX%ULT_STRE(3,2)/CTX%EM(2,2)
+               CTX%ULT_STRN(4,2) = CTX%ULT_STRE(4,2)/CTX%EM(2,2)
             ENDIF
 
-            IF (DABS(EM(3,3)) > EPS1) THEN
-               ULT_STRN(7,2) = ULT_STRE(7,2)/EM(3,3)
+            IF (DABS(CTX%EM(3,3)) > EPS1) THEN
+               CTX%ULT_STRN(7,2) = CTX%ULT_STRE(7,2)/CTX%EM(3,3)
             ENDIF
 
-            ALPVEC(1,2)   = ALPHA1
-            ALPVEC(2,2)   = ALPHA2
-            ALPVEC(4,2)   = ALPHA3                      ! alpha_12 goes in the xy row (4) of ALPVEC: rows are xx, yy, zz, xy, yz, zx
+            CTX%ALPVEC(1,2)   = ALPHA1
+            CTX%ALPVEC(2,2)   = ALPHA2
+            CTX%ALPVEC(4,2)   = ALPHA3                      ! alpha_12 goes in the xy row (4) of ALPVEC: rows are xx, yy, zz, xy, yz, zx
 
-         ELSE IF (MTRL_TYPE(2) == 8) THEN                  ! Orthotropic properties
+         ELSE IF (CTX%MTRL_TYPE(2) == 8) THEN                  ! Orthotropic properties
 !                                                            ----------------------
-            E1            = EMAT( 1,2)
-            E2            = EMAT( 2,2)
-            NU12          = EMAT( 3,2)
+            E1            = CTX%EMAT( 1,2)
+            E2            = CTX%EMAT( 2,2)
+            NU12          = CTX%EMAT( 3,2)
             NU21          = NU12*(E2/E1)                   ! E1, E2 /= 0 checked in BD_MAT8 subr
-            G12           = EMAT( 4,2)
-            G1Z           = EMAT( 5,2)
-            G2Z           = EMAT( 6,2)
-            RHO(2)        = EMAT( 7,2)
-            ALPHA1        = EMAT( 8,2)
-            ALPHA2        = EMAT( 9,2)
-            TREF(2)       = EMAT(10,2)
+            G12           = CTX%EMAT( 4,2)
+            G1Z           = CTX%EMAT( 5,2)
+            G2Z           = CTX%EMAT( 6,2)
+            CTX%RHO(2)        = CTX%EMAT( 7,2)
+            ALPHA1        = CTX%EMAT( 8,2)
+            ALPHA2        = CTX%EMAT( 9,2)
+            CTX%TREF(2)       = CTX%EMAT(10,2)
 
-            IF (EMAT(18,2) == 0) THEN                         ! This indicates allowables on the MAT8 entry were stress allowables
+            IF (CTX%EMAT(18,2) == 0) THEN                         ! This indicates allowables on the MAT8 entry were stress allowables
 
-               ULT_STRE(1,2) = EMAT(11,2)                     ! Dir 1 tension  allowable
-               ULT_STRE(2,2) = EMAT(12,2)                     ! Dir 1 compr    allowable
-               ULT_STRE(3,2) = EMAT(13,2)                     ! Dir 2 tension  allowable
-               ULT_STRE(4,2) = EMAT(14,2)                     ! Dir 2 compr    allowable
-               ULT_STRE(7,2) = EMAT(15,2)                     ! In-plane shear allowable
+               CTX%ULT_STRE(1,2) = CTX%EMAT(11,2)                     ! Dir 1 tension  allowable
+               CTX%ULT_STRE(2,2) = CTX%EMAT(12,2)                     ! Dir 1 compr    allowable
+               CTX%ULT_STRE(3,2) = CTX%EMAT(13,2)                     ! Dir 2 tension  allowable
+               CTX%ULT_STRE(4,2) = CTX%EMAT(14,2)                     ! Dir 2 compr    allowable
+               CTX%ULT_STRE(7,2) = CTX%EMAT(15,2)                     ! In-plane shear allowable
 
-               ULT_STRN(1,2) = ZERO
-               ULT_STRN(2,2) = ZERO
-               ULT_STRN(3,2) = ZERO
-               ULT_STRN(4,2) = ZERO
-               ULT_STRN(7,2) = ZERO
+               CTX%ULT_STRN(1,2) = ZERO
+               CTX%ULT_STRN(2,2) = ZERO
+               CTX%ULT_STRN(3,2) = ZERO
+               CTX%ULT_STRN(4,2) = ZERO
+               CTX%ULT_STRN(7,2) = ZERO
 
                IF (DABS(E1) > EPS1) THEN
-                  ULT_STRN(1,2) = ULT_STRE(1,2)/E1
+                  CTX%ULT_STRN(1,2) = CTX%ULT_STRE(1,2)/E1
                ENDIF
 
                IF (DABS(E2) > EPS1) THEN
-                  ULT_STRN(2,2) = ULT_STRE(2,2)/E2
+                  CTX%ULT_STRN(2,2) = CTX%ULT_STRE(2,2)/E2
                ENDIF
 
                IF (DABS(G12) > EPS1) THEN
-                  ULT_STRN(3,2) = ULT_STRE(3,2)/G12
+                  CTX%ULT_STRN(3,2) = CTX%ULT_STRE(3,2)/G12
                ENDIF
 
                IF (DABS(G1Z) > EPS1) THEN
-                  ULT_STRN(4,2) = ULT_STRE(3,2)/G1Z
+                  CTX%ULT_STRN(4,2) = CTX%ULT_STRE(3,2)/G1Z
                ENDIF
 
                IF (DABS(G2Z) > EPS1) THEN
-                  ULT_STRN(7,2) = ULT_STRE(7,2)/G2Z
+                  CTX%ULT_STRN(7,2) = CTX%ULT_STRE(7,2)/G2Z
                ENDIF
 
             ELSE                                           ! Allowables on MAT8 entry were strain allowables
 
-               ULT_STRN(1,2) = EMAT(11,2)                     ! Dir 1 tension  allowable
-               ULT_STRN(2,2) = EMAT(12,2)                     ! Dir 1 compr    allowable
-               ULT_STRN(3,2) = EMAT(13,2)                     ! Dir 2 tension  allowable
-               ULT_STRN(4,2) = EMAT(14,2)                     ! Dir 2 compr    allowable
-               ULT_STRN(7,2) = EMAT(15,2)                     ! In-plane shear allowable
+               CTX%ULT_STRN(1,2) = CTX%EMAT(11,2)                     ! Dir 1 tension  allowable
+               CTX%ULT_STRN(2,2) = CTX%EMAT(12,2)                     ! Dir 1 compr    allowable
+               CTX%ULT_STRN(3,2) = CTX%EMAT(13,2)                     ! Dir 2 tension  allowable
+               CTX%ULT_STRN(4,2) = CTX%EMAT(14,2)                     ! Dir 2 compr    allowable
+               CTX%ULT_STRN(7,2) = CTX%EMAT(15,2)                     ! In-plane shear allowable
 
-               ULT_STRE(1,2) = ZERO
-               ULT_STRE(2,2) = ZERO
-               ULT_STRE(3,2) = ZERO
-               ULT_STRE(4,2) = ZERO
-               ULT_STRE(7,2) = ZERO
+               CTX%ULT_STRE(1,2) = ZERO
+               CTX%ULT_STRE(2,2) = ZERO
+               CTX%ULT_STRE(3,2) = ZERO
+               CTX%ULT_STRE(4,2) = ZERO
+               CTX%ULT_STRE(7,2) = ZERO
 
                IF (DABS(E1) > EPS1) THEN
-                  ULT_STRE(1,2) = ULT_STRN(1,2)*E1
+                  CTX%ULT_STRE(1,2) = CTX%ULT_STRN(1,2)*E1
                ENDIF
 
                IF (DABS(E2) > EPS1) THEN
-                  ULT_STRE(2,2) = ULT_STRN(2,2)*E2
+                  CTX%ULT_STRE(2,2) = CTX%ULT_STRN(2,2)*E2
                ENDIF
 
                IF (DABS(G12) > EPS1) THEN
-                  ULT_STRE(3,2) = ULT_STRN(3,2)*G12
+                  CTX%ULT_STRE(3,2) = CTX%ULT_STRN(3,2)*G12
                ENDIF
 
                IF (DABS(G1Z) > EPS1) THEN
-                  ULT_STRE(4,2) = ULT_STRN(4,2)*G1Z
+                  CTX%ULT_STRE(4,2) = CTX%ULT_STRN(4,2)*G1Z
                ENDIF
 
                IF (DABS(G2Z) > EPS1) THEN
-                  ULT_STRE(7,2) = ULT_STRN(7,2)*G2Z
+                  CTX%ULT_STRE(7,2) = CTX%ULT_STRN(7,2)*G2Z
                ENDIF
 
             ENDIF
@@ -550,26 +552,26 @@ bend: IF (MTRL_TYPE(2) /= 0) THEN
             DEN1 = ONE - NU12*NU21
             IF (DABS(DEN1) > EPS1) THEN                    ! If 1-NU12*NU21 = 0, error
 
-               EB(1,1) = E1/DEN1
-               EB(2,2) = E2/DEN1
-               EB(3,3) = G12
-               EB(1,2) = NU12*E2/DEN1
-               EB(2,1) = EB(1,2)
+               CTX%EB(1,1) = E1/DEN1
+               CTX%EB(2,2) = E2/DEN1
+               CTX%EB(3,3) = G12
+               CTX%EB(1,2) = NU12*E2/DEN1
+               CTX%EB(2,1) = CTX%EB(1,2)
 
-               ALPVEC(1,2) = ALPHA1
-               ALPVEC(2,2) = ALPHA2
+               CTX%ALPVEC(1,2) = ALPHA1
+               CTX%ALPVEC(2,2) = ALPHA2
 
             ELSE
 
-               NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+               CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                IERROR = IERROR + 1
                IF (WRT_ERR > 0) THEN
-                  WRITE(ERR,1930) DEN1, EID, TYPE
-                  WRITE(F06,1930) DEN1, EID, TYPE
+                  WRITE(ERR,1930) DEN1, CTX%EID, CTX%TYPE
+                  WRITE(F06,1930) DEN1, CTX%EID, CTX%TYPE
                ELSE
-                  ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-                  EMG_IFE(NUM_EMG_FATAL_ERRS,1)   = 1930
-                  EMG_RFE(NUM_EMG_FATAL_ERRS,1)   = DEN1
+                  CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+                  CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1)   = 1930
+                  CTX%EMG_RFE(CTX%NUM_EMG_FATAL_ERRS,1)   = DEN1
                ENDIF
 
             ENDIF
@@ -577,17 +579,17 @@ bend: IF (MTRL_TYPE(2) /= 0) THEN
          ELSE
 
             PROG_ERR = PROG_ERR + 1
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             MESSAG = 'BENDING'
             IERROR = IERROR + 1
             IF (WRT_ERR > 0) THEN
-               WRITE(ERR,1903) SUBR_NAME, MESSAG, MTRL_TYPE(2)
-               WRITE(F06,1903) SUBR_NAME, MESSAG, MTRL_TYPE(2)
+               WRITE(ERR,1903) SUBR_NAME, MESSAG, CTX%MTRL_TYPE(2)
+               WRITE(F06,1903) SUBR_NAME, MESSAG, CTX%MTRL_TYPE(2)
             ELSE
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1)   = 1903
-               EMG_IFE(NUM_EMG_FATAL_ERRS,2)   = 2
-               EMG_IFE(NUM_EMG_FATAL_ERRS,3)   = MTRL_TYPE(2)
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1)   = 1903
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,2)   = 2
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,3)   = CTX%MTRL_TYPE(2)
             ENDIF
 
          ENDIF
@@ -597,68 +599,68 @@ bend: IF (MTRL_TYPE(2) /= 0) THEN
 ! **********************************************************************************************************************************
 ! Transverse shear stress material properties
 
-tshr: IF (MTRL_TYPE(3) /= 0) THEN
+tshr: IF (CTX%MTRL_TYPE(3) /= 0) THEN
 
-         IF (MTRL_TYPE(3) == 1) THEN                       ! Isotropic properties
+         IF (CTX%MTRL_TYPE(3) == 1) THEN                       ! Isotropic properties
 !                                                            --------------------
-            G       = EMAT(2,3)
-            RHO(3)  = EMAT(4,3)
-            ALPHA   = EMAT(5,3)
-            TREF(3) = EMAT(6,3)
+            G       = CTX%EMAT(2,3)
+            CTX%RHO(3)  = CTX%EMAT(4,3)
+            ALPHA   = CTX%EMAT(5,3)
+            CTX%TREF(3) = CTX%EMAT(6,3)
 
-            ET(1,1) = G
-            ET(2,2) = ET(1,1)
+            CTX%ET(1,1) = G
+            CTX%ET(2,2) = CTX%ET(1,1)
 
-            ALPVEC(1,3) = ALPHA
-            ALPVEC(2,3) = ALPHA
+            CTX%ALPVEC(1,3) = ALPHA
+            CTX%ALPVEC(2,3) = ALPHA
 
-            ULT_STRE(8,3) = EMAT(19,3)                     ! EMAT(19,3) is either same as EMAT(10,3) or SB (if PCOMP)
-            ULT_STRE(9,3) = ULT_STRE(8,3)
+            CTX%ULT_STRE(8,3) = CTX%EMAT(19,3)                     ! EMAT(19,3) is either same as EMAT(10,3) or SB (if PCOMP)
+            CTX%ULT_STRE(9,3) = CTX%ULT_STRE(8,3)
 
             IF (DABS(G) > EPS1) THEN
-               ULT_STRN(8,3) = ULT_STRE(8,3)/G
-               ULT_STRN(9,3) = ULT_STRE(9,3)/G
+               CTX%ULT_STRN(8,3) = CTX%ULT_STRE(8,3)/G
+               CTX%ULT_STRN(9,3) = CTX%ULT_STRE(9,3)/G
             ENDIF
 
-         ELSE IF (MTRL_TYPE(3) == 2) THEN                  ! Anisotropic properties
+         ELSE IF (CTX%MTRL_TYPE(3) == 2) THEN                  ! Anisotropic properties
 
-            ET(1,1) = EMAT( 1,3)                           ! Use same values as EM - see "Linear Static Analysis" guide, p 137
-            ET(1,2) = EMAT( 2,3)
-            ET(2,2) = EMAT( 4,3)
-            ET(2,1) = ET(1,2)
+            CTX%ET(1,1) = CTX%EMAT( 1,3)                           ! Use same values as EM - see "Linear Static Analysis" guide, p 137
+            CTX%ET(1,2) = CTX%EMAT( 2,3)
+            CTX%ET(2,2) = CTX%EMAT( 4,3)
+            CTX%ET(2,1) = CTX%ET(1,2)
 
-            ULT_STRE(8,3) = EMAT(19,3)                     ! EMAT(19,3) is either same as EMAT(10,3) or SB (if PCOMP)
-            ULT_STRE(9,3) = ULT_STRE(8,3)
+            CTX%ULT_STRE(8,3) = CTX%EMAT(19,3)                     ! EMAT(19,3) is either same as EMAT(10,3) or SB (if PCOMP)
+            CTX%ULT_STRE(9,3) = CTX%ULT_STRE(8,3)
 
-            IF (DABS(ET(1,1)) > EPS1) THEN
-               ULT_STRN(8,3) = ULT_STRE(8,3)/ET(1,1)
+            IF (DABS(CTX%ET(1,1)) > EPS1) THEN
+               CTX%ULT_STRN(8,3) = CTX%ULT_STRE(8,3)/CTX%ET(1,1)
             ENDIF
-            IF (DABS(ET(2,2)) > EPS1) THEN
-               ULT_STRN(9,3) = ULT_STRE(9,3)/ET(2,2)
+            IF (DABS(CTX%ET(2,2)) > EPS1) THEN
+               CTX%ULT_STRN(9,3) = CTX%ULT_STRE(9,3)/CTX%ET(2,2)
             ENDIF
 
-         ELSE IF (MTRL_TYPE(3) == 8) THEN                  ! Orthotropic properties
+         ELSE IF (CTX%MTRL_TYPE(3) == 8) THEN                  ! Orthotropic properties
 !                                                            ----------------------
-            G1Z = EMAT(5,3)
-            G2Z = EMAT(6,3)
+            G1Z = CTX%EMAT(5,3)
+            G2Z = CTX%EMAT(6,3)
 
-            ET(1,1) = G1Z
-            ET(2,2) = G2Z
+            CTX%ET(1,1) = G1Z
+            CTX%ET(2,2) = G2Z
 
-            IF (EMAT(18,3) == 0) THEN
+            IF (CTX%EMAT(18,3) == 0) THEN
 
-               ULT_STRE(8,3) = EMAT(19,3)                  ! EMAT(19,3) is either same as EMAT(10,3) or SB (if PCOMP)
-               ULT_STRE(9,3) = ULT_STRE(8,3)
+               CTX%ULT_STRE(8,3) = CTX%EMAT(19,3)                  ! EMAT(19,3) is either same as EMAT(10,3) or SB (if PCOMP)
+               CTX%ULT_STRE(9,3) = CTX%ULT_STRE(8,3)
 
-               ULT_STRN(8,3) = ZERO
-               ULT_STRN(9,3) = ZERO
+               CTX%ULT_STRN(8,3) = ZERO
+               CTX%ULT_STRN(9,3) = ZERO
 
                IF (DABS(G1Z) > EPS1) THEN
-                  ULT_STRN(8,3) = ULT_STRE(8,3)/G1Z
+                  CTX%ULT_STRN(8,3) = CTX%ULT_STRE(8,3)/G1Z
                ENDIF
 
                IF (DABS(G2Z) > EPS1) THEN
-                  ULT_STRN(9,3) = ULT_STRE(9,3)/G2Z
+                  CTX%ULT_STRN(9,3) = CTX%ULT_STRE(9,3)/G2Z
                ENDIF
 
             ELSE
@@ -668,17 +670,17 @@ tshr: IF (MTRL_TYPE(3) /= 0) THEN
          ELSE
 
             PROG_ERR = PROG_ERR + 1
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             MESSAG = 'TRANSVERSE SHEAR'
             IERROR = IERROR + 1
             IF (WRT_ERR > 0) THEN
-               WRITE(ERR,1903) SUBR_NAME, MESSAG, MTRL_TYPE(3)
-               WRITE(F06,1903) SUBR_NAME, MESSAG, MTRL_TYPE(3)
+               WRITE(ERR,1903) SUBR_NAME, MESSAG, CTX%MTRL_TYPE(3)
+               WRITE(F06,1903) SUBR_NAME, MESSAG, CTX%MTRL_TYPE(3)
             ELSE
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1)   = 1903
-               EMG_IFE(NUM_EMG_FATAL_ERRS,2)   = 3
-               EMG_IFE(NUM_EMG_FATAL_ERRS,3)   = MTRL_TYPE(3)
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1)   = 1903
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,2)   = 3
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,3)   = CTX%MTRL_TYPE(3)
             ENDIF
 
          ENDIF
@@ -688,198 +690,198 @@ tshr: IF (MTRL_TYPE(3) /= 0) THEN
 ! **********************************************************************************************************************************
 ! Bending/membrane coupling stress material props.
 
-coup: IF (MTRL_TYPE(4) /= 0) THEN
+coup: IF (CTX%MTRL_TYPE(4) /= 0) THEN
 
-         IF (MTRL_TYPE(4) == 1) THEN                       ! Isotropic properties
+         IF (CTX%MTRL_TYPE(4) == 1) THEN                       ! Isotropic properties
 !                                                            --------------------
-            E             = EMAT( 1,4)
-            G             = EMAT( 2,4)
-            NU            = EMAT( 3,4)
-            RHO(4)        = EMAT( 4,4)
-            ALPHA         = EMAT( 5,4)
-            TREF(4)       = EMAT( 6,4)
+            E             = CTX%EMAT( 1,4)
+            G             = CTX%EMAT( 2,4)
+            NU            = CTX%EMAT( 3,4)
+            CTX%RHO(4)        = CTX%EMAT( 4,4)
+            ALPHA         = CTX%EMAT( 5,4)
+            CTX%TREF(4)       = CTX%EMAT( 6,4)
 
-            ULT_STRE(1,4) = EMAT( 8,4)                     ! Dir 1 tension  allowable
-            ULT_STRE(2,4) = EMAT( 9,4)                     ! Dir 1 compr    allowable
-            ULT_STRE(3,4) = ULT_STRE(1,2)                  ! Dir 2 tension  allowable
-            ULT_STRE(4,4) = ULT_STRE(2,4)                  ! Dir 2 compr    allowable
-            ULT_STRE(7,4) = EMAT(10,4)                     ! In-plane shear allowable
+            CTX%ULT_STRE(1,4) = CTX%EMAT( 8,4)                     ! Dir 1 tension  allowable
+            CTX%ULT_STRE(2,4) = CTX%EMAT( 9,4)                     ! Dir 1 compr    allowable
+            CTX%ULT_STRE(3,4) = CTX%ULT_STRE(1,2)                  ! Dir 2 tension  allowable
+            CTX%ULT_STRE(4,4) = CTX%ULT_STRE(2,4)                  ! Dir 2 compr    allowable
+            CTX%ULT_STRE(7,4) = CTX%EMAT(10,4)                     ! In-plane shear allowable
 
-            ULT_STRN(1,2) = ZERO
-            ULT_STRN(2,2) = ZERO
-            ULT_STRN(3,2) = ZERO
-            ULT_STRN(4,2) = ZERO
-            ULT_STRN(7,2) = ZERO
+            CTX%ULT_STRN(1,2) = ZERO
+            CTX%ULT_STRN(2,2) = ZERO
+            CTX%ULT_STRN(3,2) = ZERO
+            CTX%ULT_STRN(4,2) = ZERO
+            CTX%ULT_STRN(7,2) = ZERO
 
             IF (DABS(E) > EPS1) THEN
-               ULT_STRN(1,4) = ULT_STRE(1,4)/E
-               ULT_STRN(2,4) = ULT_STRE(2,4)/E
-               ULT_STRN(3,4) = ULT_STRE(3,4)/E
-               ULT_STRN(4,4) = ULT_STRE(4,4)/E
+               CTX%ULT_STRN(1,4) = CTX%ULT_STRE(1,4)/E
+               CTX%ULT_STRN(2,4) = CTX%ULT_STRE(2,4)/E
+               CTX%ULT_STRN(3,4) = CTX%ULT_STRE(3,4)/E
+               CTX%ULT_STRN(4,4) = CTX%ULT_STRE(4,4)/E
             ENDIF
 
             IF (DABS(G) > EPS1) THEN
-               ULT_STRN(7,4) = ULT_STRE(7,4)/G
+               CTX%ULT_STRN(7,4) = CTX%ULT_STRE(7,4)/G
             ENDIF
 
             DEN1 = ONE - NU*NU
             IF (DABS(DEN1) > EPS1) THEN                    ! If 1-NU^2 = 0, error and stop.
 
                E0 = E/DEN1
-               EBM(1,1) = E0
-               EBM(2,2) = EBM(1,1)
-               EBM(3,3) = G
-               EBM(1,2) = E0*NU
-               EBM(2,1) = EBM(1,2)
+               CTX%EBM(1,1) = E0
+               CTX%EBM(2,2) = CTX%EBM(1,1)
+               CTX%EBM(3,3) = G
+               CTX%EBM(1,2) = E0*NU
+               CTX%EBM(2,1) = CTX%EBM(1,2)
 
-               ALPVEC(1,4) = ALPHA
-               ALPVEC(2,4) = ALPHA
+               CTX%ALPVEC(1,4) = ALPHA
+               CTX%ALPVEC(2,4) = ALPHA
 
             ELSE
 
-               NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+               CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                IERROR = IERROR + 1
                IF (WRT_ERR > 0) THEN
-                  WRITE(ERR,1924) DEN1, EID, TYPE
-                  WRITE(F06,1924) DEN1, EID, TYPE
+                  WRITE(ERR,1924) DEN1, CTX%EID, CTX%TYPE
+                  WRITE(F06,1924) DEN1, CTX%EID, CTX%TYPE
                ELSE
-                  ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-                  EMG_IFE(NUM_EMG_FATAL_ERRS,1)   = 1924
-                  EMG_RFE(NUM_EMG_FATAL_ERRS,1)   = DEN1
+                  CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+                  CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1)   = 1924
+                  CTX%EMG_RFE(CTX%NUM_EMG_FATAL_ERRS,1)   = DEN1
                ENDIF
 
             ENDIF
 
-         ELSE IF (MTRL_TYPE(4) == 2) THEN                  ! Anisotropic properties
+         ELSE IF (CTX%MTRL_TYPE(4) == 2) THEN                  ! Anisotropic properties
 !                                                            ----------------------
-            EBM(1,1) = EMAT( 1,4)
-            EBM(1,2) = EMAT( 2,4)
-            EBM(1,3) = EMAT( 3,4)
+            CTX%EBM(1,1) = CTX%EMAT( 1,4)
+            CTX%EBM(1,2) = CTX%EMAT( 2,4)
+            CTX%EBM(1,3) = CTX%EMAT( 3,4)
 
-            EBM(2,1) = EBM(1,2)
-            EBM(2,2) = EMAT( 4,4)
-            EBM(2,3) = EMAT( 5,4)
+            CTX%EBM(2,1) = CTX%EBM(1,2)
+            CTX%EBM(2,2) = CTX%EMAT( 4,4)
+            CTX%EBM(2,3) = CTX%EMAT( 5,4)
 
-            EBM(3,1) = EBM(1,3)
-            EBM(3,2) = EBM(2,3)
-            EBM(3,3) = EMAT( 6,4)
+            CTX%EBM(3,1) = CTX%EBM(1,3)
+            CTX%EBM(3,2) = CTX%EBM(2,3)
+            CTX%EBM(3,3) = CTX%EMAT( 6,4)
 
-            RHO(4)        = EMAT( 8,4)
-            ALPHA1        = EMAT( 8,4)
-            ALPHA2        = EMAT( 9,4)
-            ALPHA3        = EMAT(10,4)
-            TREF(4)       = EMAT(11,4)
+            CTX%RHO(4)        = CTX%EMAT( 8,4)
+            ALPHA1        = CTX%EMAT( 8,4)
+            ALPHA2        = CTX%EMAT( 9,4)
+            ALPHA3        = CTX%EMAT(10,4)
+            CTX%TREF(4)       = CTX%EMAT(11,4)
 
-            ULT_STRE(1,4) = EMAT(13,4)                     ! Dir 1 tension  allowable
-            ULT_STRE(2,4) = EMAT(14,4)                     ! Dir 1 compr    allowable
-            ULT_STRE(3,4) = ULT_STRE(1,4)                  ! Dir 2 tension  allowable
-            ULT_STRE(4,4) = ULT_STRE(2,4)                  ! Dir 2 compr    allowable
-            ULT_STRE(7,4) = EMAT(15,4)                     ! In-plane shear allowable
+            CTX%ULT_STRE(1,4) = CTX%EMAT(13,4)                     ! Dir 1 tension  allowable
+            CTX%ULT_STRE(2,4) = CTX%EMAT(14,4)                     ! Dir 1 compr    allowable
+            CTX%ULT_STRE(3,4) = CTX%ULT_STRE(1,4)                  ! Dir 2 tension  allowable
+            CTX%ULT_STRE(4,4) = CTX%ULT_STRE(2,4)                  ! Dir 2 compr    allowable
+            CTX%ULT_STRE(7,4) = CTX%EMAT(15,4)                     ! In-plane shear allowable
 
-            ULT_STRN(1,4) = ZERO
-            ULT_STRN(2,4) = ZERO
-            ULT_STRN(3,4) = ZERO
-            ULT_STRN(4,4) = ZERO
-            ULT_STRN(7,4) = ZERO
+            CTX%ULT_STRN(1,4) = ZERO
+            CTX%ULT_STRN(2,4) = ZERO
+            CTX%ULT_STRN(3,4) = ZERO
+            CTX%ULT_STRN(4,4) = ZERO
+            CTX%ULT_STRN(7,4) = ZERO
 
-            IF (DABS(EM(1,1)) > EPS1) THEN
-               ULT_STRN(1,4) = ULT_STRE(1,4)/EM(1,1)
-               ULT_STRN(2,4) = ULT_STRE(2,4)/EM(1,1)
+            IF (DABS(CTX%EM(1,1)) > EPS1) THEN
+               CTX%ULT_STRN(1,4) = CTX%ULT_STRE(1,4)/CTX%EM(1,1)
+               CTX%ULT_STRN(2,4) = CTX%ULT_STRE(2,4)/CTX%EM(1,1)
             ENDIF
 
-            IF (DABS(EM(2,2)) > EPS1) THEN
-               ULT_STRN(3,4) = ULT_STRE(3,4)/EM(2,2)
-               ULT_STRN(4,4) = ULT_STRE(4,4)/EM(2,2)
+            IF (DABS(CTX%EM(2,2)) > EPS1) THEN
+               CTX%ULT_STRN(3,4) = CTX%ULT_STRE(3,4)/CTX%EM(2,2)
+               CTX%ULT_STRN(4,4) = CTX%ULT_STRE(4,4)/CTX%EM(2,2)
             ENDIF
 
-            IF (DABS(EM(3,3)) > EPS1) THEN
-               ULT_STRN(7,4) = ULT_STRE(7,4)/EM(3,3)
+            IF (DABS(CTX%EM(3,3)) > EPS1) THEN
+               CTX%ULT_STRN(7,4) = CTX%ULT_STRE(7,4)/CTX%EM(3,3)
             ENDIF
 
-            ALPVEC(1,4) = ALPHA1
-            ALPVEC(2,4) = ALPHA2
-            ALPVEC(4,4) = ALPHA3                      ! alpha_12 goes in the xy row (4) of ALPVEC: rows are xx, yy, zz, xy, yz, zx
+            CTX%ALPVEC(1,4) = ALPHA1
+            CTX%ALPVEC(2,4) = ALPHA2
+            CTX%ALPVEC(4,4) = ALPHA3                      ! alpha_12 goes in the xy row (4) of ALPVEC: rows are xx, yy, zz, xy, yz, zx
 
-         ELSE IF (MTRL_TYPE(4) == 8) THEN                  ! Orthotropic properties
+         ELSE IF (CTX%MTRL_TYPE(4) == 8) THEN                  ! Orthotropic properties
 !                                                            ----------------------
-            E1            = EMAT( 1,4)
-            E2            = EMAT( 2,4)
-            NU12          = EMAT( 3,4)
+            E1            = CTX%EMAT( 1,4)
+            E2            = CTX%EMAT( 2,4)
+            NU12          = CTX%EMAT( 3,4)
             NU21          = NU12*(E2/E1)                   ! E1, E2 /= 0 checked in BD_MAT8 subr
-            G12           = EMAT( 4,4)
-            G1Z           = EMAT( 5,4)
-            G2Z           = EMAT( 6,4)
-            RHO(4)        = EMAT( 7,4)
-            ALPHA1        = EMAT( 8,4)
-            ALPHA2        = EMAT( 9,4)
-            TREF(4)       = EMAT(10,4)
+            G12           = CTX%EMAT( 4,4)
+            G1Z           = CTX%EMAT( 5,4)
+            G2Z           = CTX%EMAT( 6,4)
+            CTX%RHO(4)        = CTX%EMAT( 7,4)
+            ALPHA1        = CTX%EMAT( 8,4)
+            ALPHA2        = CTX%EMAT( 9,4)
+            CTX%TREF(4)       = CTX%EMAT(10,4)
 
-            IF (EMAT(18,4) == 0) THEN                         ! This indicates allowables on the MAT8 entry were stress allowables
+            IF (CTX%EMAT(18,4) == 0) THEN                         ! This indicates allowables on the MAT8 entry were stress allowables
 
-               ULT_STRE(1,4) = EMAT(11,4)                     ! Dir 1 tension  allowable
-               ULT_STRE(2,4) = EMAT(12,4)                     ! Dir 1 compr    allowable
-               ULT_STRE(3,4) = EMAT(13,4)                     ! Dir 2 tension  allowable
-               ULT_STRE(4,4) = EMAT(14,4)                     ! Dir 2 compr    allowable
-               ULT_STRE(7,4) = EMAT(15,4)                     ! In-plane shear allowable
+               CTX%ULT_STRE(1,4) = CTX%EMAT(11,4)                     ! Dir 1 tension  allowable
+               CTX%ULT_STRE(2,4) = CTX%EMAT(12,4)                     ! Dir 1 compr    allowable
+               CTX%ULT_STRE(3,4) = CTX%EMAT(13,4)                     ! Dir 2 tension  allowable
+               CTX%ULT_STRE(4,4) = CTX%EMAT(14,4)                     ! Dir 2 compr    allowable
+               CTX%ULT_STRE(7,4) = CTX%EMAT(15,4)                     ! In-plane shear allowable
 
-               ULT_STRN(1,4) = ZERO
-               ULT_STRN(2,4) = ZERO
-               ULT_STRN(3,4) = ZERO
-               ULT_STRN(4,4) = ZERO
-               ULT_STRN(7,4) = ZERO
+               CTX%ULT_STRN(1,4) = ZERO
+               CTX%ULT_STRN(2,4) = ZERO
+               CTX%ULT_STRN(3,4) = ZERO
+               CTX%ULT_STRN(4,4) = ZERO
+               CTX%ULT_STRN(7,4) = ZERO
 
                IF (DABS(E1) > EPS1) THEN
-                  ULT_STRN(1,4) = ULT_STRE(1,4)/E1
+                  CTX%ULT_STRN(1,4) = CTX%ULT_STRE(1,4)/E1
                ENDIF
 
                IF (DABS(E2) > EPS1) THEN
-                  ULT_STRN(2,4) = ULT_STRE(2,4)/E2
+                  CTX%ULT_STRN(2,4) = CTX%ULT_STRE(2,4)/E2
                ENDIF
 
                IF (DABS(G12) > EPS1) THEN
-                  ULT_STRN(3,4) = ULT_STRE(3,4)/G12
+                  CTX%ULT_STRN(3,4) = CTX%ULT_STRE(3,4)/G12
                ENDIF
 
                IF (DABS(G1Z) > EPS1) THEN
-                  ULT_STRN(4,4) = ULT_STRE(4,4)/G1Z
+                  CTX%ULT_STRN(4,4) = CTX%ULT_STRE(4,4)/G1Z
                ENDIF
 
                IF (DABS(G2Z) > EPS1) THEN
-                  ULT_STRN(7,4) = ULT_STRE(7,4)/G2Z
+                  CTX%ULT_STRN(7,4) = CTX%ULT_STRE(7,4)/G2Z
                ENDIF
 
             ELSE                                           ! Allowables on MAT8 entry were strain allowables
 
-               ULT_STRN(1,4) = EMAT(11,4)                     ! Dir 1 tension  allowable
-               ULT_STRN(2,4) = EMAT(12,4)                     ! Dir 1 compr    allowable
-               ULT_STRN(3,4) = EMAT(13,4)                     ! Dir 2 tension  allowable
-               ULT_STRN(4,4) = EMAT(14,4)                     ! Dir 2 compr    allowable
-               ULT_STRN(7,4) = EMAT(15,4)                     ! In-plane shear allowable
+               CTX%ULT_STRN(1,4) = CTX%EMAT(11,4)                     ! Dir 1 tension  allowable
+               CTX%ULT_STRN(2,4) = CTX%EMAT(12,4)                     ! Dir 1 compr    allowable
+               CTX%ULT_STRN(3,4) = CTX%EMAT(13,4)                     ! Dir 2 tension  allowable
+               CTX%ULT_STRN(4,4) = CTX%EMAT(14,4)                     ! Dir 2 compr    allowable
+               CTX%ULT_STRN(7,4) = CTX%EMAT(15,4)                     ! In-plane shear allowable
 
-               ULT_STRE(1,4) = ZERO
-               ULT_STRE(2,4) = ZERO
-               ULT_STRE(3,4) = ZERO
-               ULT_STRE(4,4) = ZERO
-               ULT_STRE(7,4) = ZERO
+               CTX%ULT_STRE(1,4) = ZERO
+               CTX%ULT_STRE(2,4) = ZERO
+               CTX%ULT_STRE(3,4) = ZERO
+               CTX%ULT_STRE(4,4) = ZERO
+               CTX%ULT_STRE(7,4) = ZERO
 
                IF (DABS(E1) > EPS1) THEN
-                  ULT_STRE(1,4) = ULT_STRN(1,4)*E1
+                  CTX%ULT_STRE(1,4) = CTX%ULT_STRN(1,4)*E1
                ENDIF
 
                IF (DABS(E2) > EPS1) THEN
-                  ULT_STRE(2,4) = ULT_STRN(2,4)*E2
+                  CTX%ULT_STRE(2,4) = CTX%ULT_STRN(2,4)*E2
                ENDIF
 
                IF (DABS(G12) > EPS1) THEN
-                  ULT_STRE(3,4) = ULT_STRN(3,4)*G12
+                  CTX%ULT_STRE(3,4) = CTX%ULT_STRN(3,4)*G12
                ENDIF
 
                IF (DABS(G1Z) > EPS1) THEN
-                  ULT_STRE(4,4) = ULT_STRN(3,4)*G1Z
+                  CTX%ULT_STRE(4,4) = CTX%ULT_STRN(3,4)*G1Z
                ENDIF
 
                IF (DABS(G2Z) > EPS1) THEN
-                  ULT_STRE(7,4) = ULT_STRN(7,4)*G2Z
+                  CTX%ULT_STRE(7,4) = CTX%ULT_STRN(7,4)*G2Z
                ENDIF
 
             ENDIF
@@ -887,26 +889,26 @@ coup: IF (MTRL_TYPE(4) /= 0) THEN
             DEN1 = ONE - NU12*NU21
             IF (DABS(DEN1) > EPS1) THEN                    ! If 1-NU12*NU21 = 0, error
 
-               EBM(1,1) = E1/DEN1
-               EBM(2,2) = E2/DEN1
-               EBM(3,3) = G12
-               EBM(1,2) = NU12*E2/DEN1
-               EBM(2,1) = EBM(1,2)
+               CTX%EBM(1,1) = E1/DEN1
+               CTX%EBM(2,2) = E2/DEN1
+               CTX%EBM(3,3) = G12
+               CTX%EBM(1,2) = NU12*E2/DEN1
+               CTX%EBM(2,1) = CTX%EBM(1,2)
 
-               ALPVEC(1,4) = ALPHA1
-               ALPVEC(2,4) = ALPHA2
+               CTX%ALPVEC(1,4) = ALPHA1
+               CTX%ALPVEC(2,4) = ALPHA2
 
             ELSE
 
-               NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+               CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                IERROR = IERROR + 1
                IF (WRT_ERR > 0) THEN
-                  WRITE(ERR,1930) DEN1, EID, TYPE
-                  WRITE(F06,1930) DEN1, EID, TYPE
+                  WRITE(ERR,1930) DEN1, CTX%EID, CTX%TYPE
+                  WRITE(F06,1930) DEN1, CTX%EID, CTX%TYPE
                ELSE
-                  ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-                  EMG_IFE(NUM_EMG_FATAL_ERRS,1)   = 1930
-                  EMG_RFE(NUM_EMG_FATAL_ERRS,1)   = DEN1
+                  CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+                  CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1)   = 1930
+                  CTX%EMG_RFE(CTX%NUM_EMG_FATAL_ERRS,1)   = DEN1
                ENDIF
 
             ENDIF
@@ -914,17 +916,17 @@ coup: IF (MTRL_TYPE(4) /= 0) THEN
          ELSE
 
             PROG_ERR = PROG_ERR + 1
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             MESSAG = 'BENDING'
             IERROR = IERROR + 1
             IF (WRT_ERR > 0) THEN
-               WRITE(ERR,1903) SUBR_NAME, MESSAG, MTRL_TYPE(4)
-               WRITE(F06,1903) SUBR_NAME, MESSAG, MTRL_TYPE(4)
+               WRITE(ERR,1903) SUBR_NAME, MESSAG, CTX%MTRL_TYPE(4)
+               WRITE(F06,1903) SUBR_NAME, MESSAG, CTX%MTRL_TYPE(4)
             ELSE
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1)   = 1903
-               EMG_IFE(NUM_EMG_FATAL_ERRS,2)   = 4
-               EMG_IFE(NUM_EMG_FATAL_ERRS,3)   = MTRL_TYPE(4)
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1)   = 1903
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,2)   = 4
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,3)   = CTX%MTRL_TYPE(4)
             ENDIF
 
          ENDIF
@@ -967,7 +969,8 @@ coup: IF (MTRL_TYPE(4) /= 0) THEN
       END SUBROUTINE MATERIAL_PROPS_2D
 
 
-      SUBROUTINE MATERIAL_PROPS_3D ( WRITE_WARN )
+      RECURSIVE SUBROUTINE MATERIAL_PROPS_3D ( CTX, WRITE_WARN )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calculates material stress/strain matrices for isotropic or anisotropic 3-D solid elements
 
@@ -977,17 +980,17 @@ coup: IF (MTRL_TYPE(4) /= 0) THEN
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, ONE, TWO
       USE PARAMS, ONLY                :  EPSIL
-      USE MODEL_STUF, ONLY            :  ALPVEC, EID, ES, EMAT, NUM_EMG_FATAL_ERRS, MTRL_TYPE, RHO, ULT_STRE, ULT_STRN, TREF, TYPE
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
       USE FILE_LIFECYCLE, ONLY   :  OUTA_HERE
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'MATERIAL_PROPS_3D'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'MATERIAL_PROPS_3D'
       CHARACTER(LEN=*), INTENT(IN)    :: WRITE_WARN        ! If 'Y" write warning messages, otherwise do not
 
-      INTEGER(LONG)                   :: IERROR       = 0  ! Local error indicator
+      INTEGER(LONG)                   :: IERROR         ! Local error indicator
       INTEGER(LONG)                   :: I,J               ! DO loop indices
       INTEGER(LONG)                   :: K                 ! Counter
 
@@ -1007,69 +1010,70 @@ coup: IF (MTRL_TYPE(4) /= 0) THEN
 
 
 ! **********************************************************************************************************************************
+      IERROR = 0
       EPS1   = EPSIL(1)
 
       ! 3D material matrix
-      ES = ZERO
+      CTX%ES = ZERO
 
-      IF (MTRL_TYPE(1) == 1) THEN                          ! Isotropic properties
+      IF (CTX%MTRL_TYPE(1) == 1) THEN                          ! Isotropic properties
 
-         E         = EMAT( 1,1)
-         G         = EMAT( 2,1)
-         NU        = EMAT( 3,1)
-         RHO(1)    = EMAT( 4,1)
-         ALPHA     = EMAT( 5,1)
-         TREF(1)   = EMAT( 6,1)
+         E         = CTX%EMAT( 1,1)
+         G         = CTX%EMAT( 2,1)
+         NU        = CTX%EMAT( 3,1)
+         CTX%RHO(1)    = CTX%EMAT( 4,1)
+         ALPHA     = CTX%EMAT( 5,1)
+         CTX%TREF(1)   = CTX%EMAT( 6,1)
 
-         ULT_STRE(1,1) = EMAT( 8,1)                        ! Dir 1 tension  allowable
-         ULT_STRE(2,1) = EMAT( 9,1)                        ! Dir 1 compr    allowable
-         ULT_STRE(3,1) = ULT_STRE(1,1)                     ! Dir 2 tension  allowable
-         ULT_STRE(4,1) = ULT_STRE(2,1)                     ! Dir 2 compr    allowable
-         ULT_STRE(5,1) = ULT_STRE(1,1)                     ! Dir 3 tension  allowable
-         ULT_STRE(6,1) = ULT_STRE(2,1)                     ! Dir 3 compr    allowable
-         ULT_STRE(7,1) = EMAT(10,1)                        ! Plane 12 shear allowable
-         ULT_STRE(8,1) = EMAT(10,1)                        ! Plane 23 shear allowable
-         ULT_STRE(9,1) = EMAT(10,1)                        ! Plane 31 shear allowable
+         CTX%ULT_STRE(1,1) = CTX%EMAT( 8,1)                        ! Dir 1 tension  allowable
+         CTX%ULT_STRE(2,1) = CTX%EMAT( 9,1)                        ! Dir 1 compr    allowable
+         CTX%ULT_STRE(3,1) = CTX%ULT_STRE(1,1)                     ! Dir 2 tension  allowable
+         CTX%ULT_STRE(4,1) = CTX%ULT_STRE(2,1)                     ! Dir 2 compr    allowable
+         CTX%ULT_STRE(5,1) = CTX%ULT_STRE(1,1)                     ! Dir 3 tension  allowable
+         CTX%ULT_STRE(6,1) = CTX%ULT_STRE(2,1)                     ! Dir 3 compr    allowable
+         CTX%ULT_STRE(7,1) = CTX%EMAT(10,1)                        ! Plane 12 shear allowable
+         CTX%ULT_STRE(8,1) = CTX%EMAT(10,1)                        ! Plane 23 shear allowable
+         CTX%ULT_STRE(9,1) = CTX%EMAT(10,1)                        ! Plane 31 shear allowable
 
-         ULT_STRN(1,1) = ZERO
-         ULT_STRN(2,1) = ZERO
-         ULT_STRN(3,1) = ZERO
-         ULT_STRN(4,1) = ZERO
-         ULT_STRN(5,1) = ZERO
-         ULT_STRN(6,1) = ZERO
-         ULT_STRN(7,1) = ZERO
-         ULT_STRN(8,1) = ZERO
-         ULT_STRN(9,1) = ZERO
+         CTX%ULT_STRN(1,1) = ZERO
+         CTX%ULT_STRN(2,1) = ZERO
+         CTX%ULT_STRN(3,1) = ZERO
+         CTX%ULT_STRN(4,1) = ZERO
+         CTX%ULT_STRN(5,1) = ZERO
+         CTX%ULT_STRN(6,1) = ZERO
+         CTX%ULT_STRN(7,1) = ZERO
+         CTX%ULT_STRN(8,1) = ZERO
+         CTX%ULT_STRN(9,1) = ZERO
 
          IF (DABS(E) > EPS1) THEN
-            ULT_STRN(1,1) = ULT_STRE(1,1)/E
-            ULT_STRN(2,1) = ULT_STRE(2,1)/E
-            ULT_STRN(3,1) = ULT_STRE(3,1)/E
-            ULT_STRN(4,1) = ULT_STRE(4,1)/E
-            ULT_STRN(5,1) = ULT_STRE(5,1)/E
-            ULT_STRN(6,1) = ULT_STRE(6,1)/E
+            CTX%ULT_STRN(1,1) = CTX%ULT_STRE(1,1)/E
+            CTX%ULT_STRN(2,1) = CTX%ULT_STRE(2,1)/E
+            CTX%ULT_STRN(3,1) = CTX%ULT_STRE(3,1)/E
+            CTX%ULT_STRN(4,1) = CTX%ULT_STRE(4,1)/E
+            CTX%ULT_STRN(5,1) = CTX%ULT_STRE(5,1)/E
+            CTX%ULT_STRN(6,1) = CTX%ULT_STRE(6,1)/E
          ENDIF
 
          IF (DABS(G) > EPS1) THEN
-            ULT_STRN(7,1) = ULT_STRE(7,1)/G
-            ULT_STRN(8,1) = ULT_STRE(8,1)/G
-            ULT_STRN(9,1) = ULT_STRE(9,1)/G
+            CTX%ULT_STRN(7,1) = CTX%ULT_STRE(7,1)/G
+            CTX%ULT_STRN(8,1) = CTX%ULT_STRE(8,1)/G
+            CTX%ULT_STRN(9,1) = CTX%ULT_STRE(9,1)/G
          ENDIF
 
          DEN1 = ONE + NU
          IF (DABS(DEN1) <= EPS1) THEN
-            WRITE(ERR,1919) EID,TYPE
-            WRITE(F06,1919) EID,TYPE
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+            WRITE(ERR,1919) CTX%EID,CTX%TYPE
+            WRITE(F06,1919) CTX%EID,CTX%TYPE
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             FATAL_ERR = FATAL_ERR + 1
             IERROR = IERROR + 1
          ENDIF
 
          DEN2 = ONE - TWO*NU
          IF (DABS(DEN2) <= EPS1) THEN
-            WRITE(ERR,1936) EID,TYPE
-            WRITE(F06,1936) EID,TYPE
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+            WRITE(ERR,1936) CTX%EID,CTX%TYPE
+            WRITE(F06,1936) CTX%EID,CTX%TYPE
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             FATAL_ERR = FATAL_ERR + 1
             IERROR = IERROR + 1
          ENDIF
@@ -1077,60 +1081,60 @@ coup: IF (MTRL_TYPE(4) /= 0) THEN
          E0  = E/DEN1
          NU0 = (ONE - NU)/DEN2
 
-         ES(1,1) = E0*NU0
-         ES(1,2) = E0*NU/DEN2
-         ES(1,3) = ES(1,2)
+         CTX%ES(1,1) = E0*NU0
+         CTX%ES(1,2) = E0*NU/DEN2
+         CTX%ES(1,3) = CTX%ES(1,2)
 
-         ES(2,1) = ES(1,2)
-         ES(2,2) = ES(1,1)
-         ES(2,3) = ES(1,2)
+         CTX%ES(2,1) = CTX%ES(1,2)
+         CTX%ES(2,2) = CTX%ES(1,1)
+         CTX%ES(2,3) = CTX%ES(1,2)
 
-         ES(3,1) = ES(1,2)
-         ES(3,2) = ES(1,2)
-         ES(3,3) = ES(1,1)
+         CTX%ES(3,1) = CTX%ES(1,2)
+         CTX%ES(3,2) = CTX%ES(1,2)
+         CTX%ES(3,3) = CTX%ES(1,1)
 
-         ES(4,4) = G
-         ES(5,5) = ES(4,4)
-         ES(6,6) = ES(4,4)
+         CTX%ES(4,4) = G
+         CTX%ES(5,5) = CTX%ES(4,4)
+         CTX%ES(6,6) = CTX%ES(4,4)
 
-         ALPVEC(1,1) = ALPHA
-         ALPVEC(2,1) = ALPVEC(1,1)
-         ALPVEC(3,1) = ALPVEC(1,1)
-         ALPVEC(4,1) = ZERO
-         ALPVEC(5,1) = ZERO
-         ALPVEC(6,1) = ZERO
+         CTX%ALPVEC(1,1) = ALPHA
+         CTX%ALPVEC(2,1) = CTX%ALPVEC(1,1)
+         CTX%ALPVEC(3,1) = CTX%ALPVEC(1,1)
+         CTX%ALPVEC(4,1) = ZERO
+         CTX%ALPVEC(5,1) = ZERO
+         CTX%ALPVEC(6,1) = ZERO
 
-      ELSE IF (MTRL_TYPE(1) == 9) THEN                          ! Anisotropic properties
+      ELSE IF (CTX%MTRL_TYPE(1) == 9) THEN                          ! Anisotropic properties
 
          K = 0
          DO I=1,6
             DO J=I,6
                K = K + 1
-               ES(I,J) = EMAT(K,1)
-               ES(J,I) = ES(I,J)
+               CTX%ES(I,J) = CTX%EMAT(K,1)
+               CTX%ES(J,I) = CTX%ES(I,J)
             ENDDO
          ENDDO
 
-         RHO(1)      = EMAT(22,1)
+         CTX%RHO(1)      = CTX%EMAT(22,1)
 
-         ALPVEC(1,1) = EMAT(23,1)
-         ALPVEC(2,1) = EMAT(24,1)
-         ALPVEC(3,1) = EMAT(25,1)
-         ALPVEC(4,1) = EMAT(26,1)
-         ALPVEC(5,1) = EMAT(27,1)
-         ALPVEC(6,1) = EMAT(28,1)
+         CTX%ALPVEC(1,1) = CTX%EMAT(23,1)
+         CTX%ALPVEC(2,1) = CTX%EMAT(24,1)
+         CTX%ALPVEC(3,1) = CTX%EMAT(25,1)
+         CTX%ALPVEC(4,1) = CTX%EMAT(26,1)
+         CTX%ALPVEC(5,1) = CTX%EMAT(27,1)
+         CTX%ALPVEC(6,1) = CTX%EMAT(28,1)
 
-         TREF(1)     = EMAT(29,1)
+         CTX%TREF(1)     = CTX%EMAT(29,1)
 
          DO I=1,9
-            ULT_STRE(I,1) = ZERO
-            ULT_STRN(I,1) = ZERO
+            CTX%ULT_STRE(I,1) = ZERO
+            CTX%ULT_STRN(I,1) = ZERO
          ENDDO
 
       ELSE
 
-         WRITE(ERR,1926) MTRL_TYPE(1)
-         WRITE(F06,1926) MTRL_TYPE(1)
+         WRITE(ERR,1926) CTX%MTRL_TYPE(1)
+         WRITE(F06,1926) CTX%MTRL_TYPE(1)
          FATAL_ERR = FATAL_ERR + 1
          CALL OUTA_HERE ( 'Y' )
          IERROR = IERROR + 1

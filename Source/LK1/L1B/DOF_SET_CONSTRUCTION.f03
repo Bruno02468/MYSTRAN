@@ -1415,7 +1415,7 @@ i_do6:DO I=1,NUM_SUPT_CARDS
       END SUBROUTINE TSET_PROC_FOR_SUPORTS
 
 
-      SUBROUTINE RDOF ( INTDOF, CDOF )
+      RECURSIVE SUBROUTINE RDOF ( INTDOF, CDOF )
 
 ! Convert DOF's from integer to char flag form. This version assumes that the data in INTDOF contains only digits 0-6.
 ! This subr is only used in situations where we know that this is the case. That is true since all DOF fields on any

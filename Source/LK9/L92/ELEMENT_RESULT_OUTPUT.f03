@@ -35,21 +35,20 @@
    CONTAINS
 
       SUBROUTINE OFP3_ELFE_1D ( JVEC, FEMAP_SET_ID, ITE, OT4_EROW )
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Processes element engr force output requests for 1D (ELAS, BUSH, ROD, BAR) elements for one subcase. Results go into array OGEL
 ! for later output in LINK9
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  WRT_BUG, ERR, F06
+      USE IOUNT1, ONLY            :  ERR, F06
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, ELOUT_ELFE_BIT, FATAL_ERR, IBIT, INT_SC_NUM, MBUG, MOGEL,&
                                          NELE, NCBAR, NCBUSH, NCELAS1, NCELAS2, NCELAS3, NCELAS4, NCROD, SOL_NAME
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, HALF
       USE FEMAP_ARRAYS, ONLY          :  FEMAP_EL_NUMS, FEMAP_EL_VECS
       USE PARAMS, ONLY                :  OTMSKIP, PRTNEU
-      USE MODEL_STUF, ONLY            :  ANY_ELFE_OUTPUT, BUSH_CID, BUSH_VVEC, EDAT, ELAS_COMP, ELEM_LEN_12, ELEM_LEN_AB, EPNT,    &
-                                         ETYPE, EID, ELMTYP, ELOUT, METYPE, NUM_EMG_FATAL_ERRS, OFFDIS_GA_GB, OFFDIS_L,            &
-                                         PE_GA_GB, PEL, PLY_NUM, STRESS, TE, TE_GA_GB, TYPE, XEL
+      USE MODEL_STUF, ONLY            :  ANY_ELFE_OUTPUT, EDAT, EPNT, ETYPE, ELMTYP, ELOUT, METYPE
       USE LINK9_STUFF, ONLY           :  EID_OUT_ARRAY, MAXREQ, OGEL
       USE OUTPUT4_MATRICES, ONLY      :  OTM_ELFE, TXT_ELFE
 
@@ -175,27 +174,27 @@ reqs2:DO I=1,METYPE
          NUM_OGEL = 0
 
 elems_2: DO J = 1,NELE
-            EID   = EDAT(EPNT(J))
-            TYPE  = ETYPE(J)
+            SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+            SERIAL_ELEMENT%TYPE  = ETYPE(J)
             IF ((ETYPE(J)(1:3) == 'BAR') .OR. (ETYPE(J)(1:4) == 'BUSH') .OR. (ETYPE(J)(1:4) == 'ELAS') .OR.                        &
                 (ETYPE(J)(1:3) == 'ROD'))THEN
 
                IF (ETYPE(J) == ELMTYP(I)) THEN
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
                   ELOUT_ELFE = IAND(ELOUT(J,INT_SC_NUM),IBIT(ELOUT_ELFE_BIT))
                   IF (ELOUT_ELFE > 0) THEN
 
-                     PLY_NUM = 0                           ! 'N' in call to EMG means do not write to BUG file
-                     CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                     IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                     SERIAL_ELEMENT%PLY_NUM = 0                           ! 'N' in call to EMG means do not write to BUG file
+                     CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                     IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                         IERROR = IERROR + 1
                         CYCLE elems_2
                      ENDIF
-                     CALL ELMDIS
+                     CALL ELMDIS ( SERIAL_ELEMENT )
 
-                     CALL CALC_ELEM_NODE_FORCES            ! Use NODE to get engr forces (SE matrices don't have torque)
+                     CALL CALC_ELEM_NODE_FORCES ( SERIAL_ELEMENT )            ! Use NODE to get engr forces (SE matrices don't have torque)
 
                      NUM_OGEL = NUM_OGEL + 1
                      IF (NUM_OGEL > MAXREQ) THEN
@@ -207,10 +206,10 @@ elems_2: DO J = 1,NELE
 
 !                    ---------------------------------------------------------------------------------------------------------------
                      IF (ETYPE(J)(1:4) == 'ELAS') THEN     ! Set engr forces based on the node force values
-                        CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                        CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                         NDUM = 0
                         CALL CALC_ELEM_STRESSES ( 1, NDUM, 0, 'N', 'N' )
-                        OGEL(NUM_OGEL,1) = STRESS(1)       ! ELAS engr force is stored in the stress array
+                        OGEL(NUM_OGEL,1) = SERIAL_ELEMENT%STRESS(1)       ! ELAS engr force is stored in the stress array
                      ! end elas
 !                    ---------------------------------------------------------------------------------------------------------------
                      ELSE IF (ETYPE(J)(1:4) == 'BUSH') THEN
@@ -220,26 +219,26 @@ elems_2: DO J = 1,NELE
                           DUM31(K) = ZERO
                           DUM32(K) = ZERO
                         ENDDO
-                        IF (ELEM_LEN_12 > .0001D0) THEN    ! Element has a GA-GB axis so start with PE_GA_GB
-                           DX = ABS(OFFDIS_GA_GB(2,1))
-                           DY =    (OFFDIS_GA_GB(2,2))
-                           DZ =    (OFFDIS_GA_GB(2,3))
-                           DUM21(1) =  PE_GA_GB(7)
-                           DUM21(2) =  PE_GA_GB(8)
-                           DUM21(3) =  PE_GA_GB(9)
-                           DUM31(1) =  PE_GA_GB(8)*DZ - PE_GA_GB(9)*DY + PE_GA_GB(10)
-                           DUM31(2) = -PE_GA_GB(7)*DZ - PE_GA_GB(9)*DX + PE_GA_GB(11)
-                           DUM31(3) =  PE_GA_GB(7)*DY + PE_GA_GB(8)*DX + PE_GA_GB(12)
+                        IF (SERIAL_ELEMENT%ELEM_LEN_12 > .0001D0) THEN    ! Element has a GA-GB axis so start with PE_GA_GB
+                           DX = ABS(SERIAL_ELEMENT%OFFDIS_GA_GB(2,1))
+                           DY =    (SERIAL_ELEMENT%OFFDIS_GA_GB(2,2))
+                           DZ =    (SERIAL_ELEMENT%OFFDIS_GA_GB(2,3))
+                           DUM21(1) =  SERIAL_ELEMENT%PE_GA_GB(7)
+                           DUM21(2) =  SERIAL_ELEMENT%PE_GA_GB(8)
+                           DUM21(3) =  SERIAL_ELEMENT%PE_GA_GB(9)
+                           DUM31(1) =  SERIAL_ELEMENT%PE_GA_GB(8)*DZ - SERIAL_ELEMENT%PE_GA_GB(9)*DY + SERIAL_ELEMENT%PE_GA_GB(10)
+                           DUM31(2) = -SERIAL_ELEMENT%PE_GA_GB(7)*DZ - SERIAL_ELEMENT%PE_GA_GB(9)*DX + SERIAL_ELEMENT%PE_GA_GB(11)
+                           DUM31(3) =  SERIAL_ELEMENT%PE_GA_GB(7)*DY + SERIAL_ELEMENT%PE_GA_GB(8)*DX + SERIAL_ELEMENT%PE_GA_GB(12)
                            DO K=1,3
                               EEF(K)   = DUM21(K)
                               EEF(K+3) = DUM31(K)
                            ENDDO
                                                            ! There is a local elem coord system (via CID or v-vec)
-                        IF ((BUSH_CID >= 0) .OR. (BUSH_VVEC /= 0)) THEN
+                        IF ((SERIAL_ELEMENT%BUSH_CID >= 0) .OR. (SERIAL_ELEMENT%BUSH_VVEC /= 0)) THEN
 
                               DO K=1,3                     ! Transform elem forces from GA-GB axes to basic
                                  DO L=1,3
-                                    TET_GA_GB(K,L) = TE_GA_GB(L,K)
+                                    TET_GA_GB(K,L) = SERIAL_ELEMENT%TE_GA_GB(L,K)
                                  ENDDO
                               ENDDO
 
@@ -256,16 +255,16 @@ elems_2: DO J = 1,NELE
                               ENDDO
                            ENDIF
                                                            ! Transform elem forces from basic to local
-                           IF ((BUSH_CID > 0) .OR. (BUSH_VVEC /= 0)) THEN
+                           IF ((SERIAL_ELEMENT%BUSH_CID > 0) .OR. (SERIAL_ELEMENT%BUSH_VVEC /= 0)) THEN
 
                               DO K=1,3
                                  DO L=1,3
-                                    TET(K,L) = TE(L,K)
+                                    TET(K,L) = SERIAL_ELEMENT%TE(L,K)
                                  ENDDO
                               ENDDO
 
-                              CALL MATMULT_FFF ( TE, DUM22, 3, 3, 1, DUM21 )
-                              CALL MATMULT_FFF ( TE, DUM32, 3, 3, 1, DUM31 )
+                              CALL MATMULT_FFF ( SERIAL_ELEMENT%TE, DUM22, 3, 3, 1, DUM21 )
+                              CALL MATMULT_FFF ( SERIAL_ELEMENT%TE, DUM32, 3, 3, 1, DUM31 )
                               DO K=1,3
                                  EEF(K)   = DUM21(K)
                                  EEF(K+3) = DUM31(K)
@@ -276,7 +275,7 @@ elems_2: DO J = 1,NELE
                         ELSE                               ! Element has GA, GB coincident so element loads are in PEL
 
                            DO K=1,6
-                              EEF(K) = PEL(K+6)
+                              EEF(K) = SERIAL_ELEMENT%PEL(K+6)
                            ENDDO
 
                         ENDIF
@@ -291,20 +290,20 @@ elems_2: DO J = 1,NELE
                      ! end bush
 !                    ---------------------------------------------------------------------------------------------------------------
                      ELSE IF (ETYPE(J)(1:3) == 'ROD') THEN
-                        OGEL(NUM_OGEL,7) = -PEL(1)         ! Fx  (axial force for ROD)
-                        OGEL(NUM_OGEL,8) = -PEL(4)         ! T   (torque for ROD)
+                        OGEL(NUM_OGEL,7) = -SERIAL_ELEMENT%PEL(1)         ! Fx  (axial force for ROD)
+                        OGEL(NUM_OGEL,8) = -SERIAL_ELEMENT%PEL(4)         ! T   (torque for ROD)
                      !end rod
 !                    ---------------------------------------------------------------------------------------------------------------
                      ELSE IF (ETYPE(J)(1:3) == 'BAR') THEN
-                        LENGTH = ELEM_LEN_AB
-                        OGEL(NUM_OGEL,1) = -PEL(6)                 ! M1a (bending moment, plane 1, end a for BAR)
-                        OGEL(NUM_OGEL,2) =  PEL(5)                 ! M2a (bending moment, plane 2, end a for BAR)
-                        OGEL(NUM_OGEL,3) = -PEL(6) + PEL(2)*LENGTH ! M1b (bending moment, plane 1, end b for BAR)
-                        OGEL(NUM_OGEL,4) =  PEL(5) + PEL(3)*LENGTH ! M2b (bending moment, plane 2, end b for BAR)
-                        OGEL(NUM_OGEL,5) = -PEL(2)                 ! V1  (plane 1 shear for BAR)
-                        OGEL(NUM_OGEL,6) = -PEL(3)                 ! V2  (plane 2 shear for BAR)
-                        OGEL(NUM_OGEL,7) = -PEL(1)                 ! Fx  (axial force for BAR)
-                        OGEL(NUM_OGEL,8) = -PEL(4)                 ! T   (torque for BAR)
+                        LENGTH = SERIAL_ELEMENT%ELEM_LEN_AB
+                        OGEL(NUM_OGEL,1) = -SERIAL_ELEMENT%PEL(6)                 ! M1a (bending moment, plane 1, end a for BAR)
+                        OGEL(NUM_OGEL,2) =  SERIAL_ELEMENT%PEL(5)                 ! M2a (bending moment, plane 2, end a for BAR)
+                        OGEL(NUM_OGEL,3) = -SERIAL_ELEMENT%PEL(6) + SERIAL_ELEMENT%PEL(2)*LENGTH ! M1b (bending moment, plane 1, end b for BAR)
+                        OGEL(NUM_OGEL,4) =  SERIAL_ELEMENT%PEL(5) + SERIAL_ELEMENT%PEL(3)*LENGTH ! M2b (bending moment, plane 2, end b for BAR)
+                        OGEL(NUM_OGEL,5) = -SERIAL_ELEMENT%PEL(2)                 ! V1  (plane 1 shear for BAR)
+                        OGEL(NUM_OGEL,6) = -SERIAL_ELEMENT%PEL(3)                 ! V2  (plane 2 shear for BAR)
+                        OGEL(NUM_OGEL,7) = -SERIAL_ELEMENT%PEL(1)                 ! Fx  (axial force for BAR)
+                        OGEL(NUM_OGEL,8) = -SERIAL_ELEMENT%PEL(4)                 ! T   (torque for BAR)
                      ENDIF !end bar
 
                      IF (SOL_NAME(1:12) == 'GEN CB MODEL') THEN
@@ -314,7 +313,7 @@ elems_2: DO J = 1,NELE
                               OT4_EROW = OT4_EROW + 1
                               OTM_ELFE(OT4_EROW,JVEC) = OGEL(NUM_OGEL,K)
                               IF (JVEC == 1) THEN
-                                 WRITE(TXT_ELFE(OT4_EROW), 9192) OT4_EROW, OT4_DESCRIPTOR, TYPE, EID, FORCE_ITEM(K)
+                                 WRITE(TXT_ELFE(OT4_EROW), 9192) OT4_EROW, OT4_DESCRIPTOR, SERIAL_ELEMENT%TYPE, SERIAL_ELEMENT%EID, FORCE_ITEM(K)
                               ENDIF
                            ENDDO
                         ENDIF
@@ -324,7 +323,7 @@ elems_2: DO J = 1,NELE
                               OT4_EROW = OT4_EROW + 1
                               OTM_ELFE(OT4_EROW,JVEC) = OGEL(NUM_OGEL,K)
                               IF (JVEC == 1) THEN
-                                 WRITE(TXT_ELFE(OT4_EROW), 9192) OT4_EROW, OT4_DESCRIPTOR, TYPE, EID, FORCE_ITEM(K)
+                                 WRITE(TXT_ELFE(OT4_EROW), 9192) OT4_EROW, OT4_DESCRIPTOR, SERIAL_ELEMENT%TYPE, SERIAL_ELEMENT%EID, FORCE_ITEM(K)
                               ENDIF
                            ENDDO
                         ENDIF
@@ -334,7 +333,7 @@ elems_2: DO J = 1,NELE
                               OT4_EROW = OT4_EROW + 1
                               OTM_ELFE(OT4_EROW,JVEC) = OGEL(NUM_OGEL,K)
                               IF (JVEC == 1) THEN
-                                 WRITE(TXT_ELFE(OT4_EROW), 9192) OT4_EROW, OT4_DESCRIPTOR, TYPE, EID, FORCE_ITEM(K)
+                                 WRITE(TXT_ELFE(OT4_EROW), 9192) OT4_EROW, OT4_DESCRIPTOR, SERIAL_ELEMENT%TYPE, SERIAL_ELEMENT%EID, FORCE_ITEM(K)
                               ENDIF
                            ENDDO
                         ENDIF
@@ -344,7 +343,7 @@ elems_2: DO J = 1,NELE
                               OT4_EROW = OT4_EROW + 1
                               OTM_ELFE(OT4_EROW,JVEC) = OGEL(NUM_OGEL,K)
                               IF (JVEC == 1) THEN
-                                 WRITE(TXT_ELFE(OT4_EROW), 9192) OT4_EROW, OT4_DESCRIPTOR, TYPE, EID, FORCE_ITEM(K)
+                                 WRITE(TXT_ELFE(OT4_EROW), 9192) OT4_EROW, OT4_DESCRIPTOR, SERIAL_ELEMENT%TYPE, SERIAL_ELEMENT%EID, FORCE_ITEM(K)
                               ENDIF
                            ENDDO
                         ENDIF
@@ -366,7 +365,7 @@ elems_2: DO J = 1,NELE
                      ENDIF
 
                      NUM_ELEM = NUM_ELEM + 1
-                     EID_OUT_ARRAY(NUM_ELEM,1) = EID
+                     EID_OUT_ARRAY(NUM_ELEM,1) = SERIAL_ELEMENT%EID
                      IF (NUM_ELEM == NELREQ(I)) THEN
                         CALL CHK_OGEL_ZEROS ( NUM_OGEL )
 
@@ -399,31 +398,31 @@ elems_2: DO J = 1,NELE
          NUM_FROWS= 0
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCBAR, 8, SUBR_NAME )
          DO J=1,NELE                                       ! Write out BAR engineering forces
-            EID   = EDAT(EPNT(J))
-            TYPE  = ETYPE(J)
+            SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+            SERIAL_ELEMENT%TYPE  = ETYPE(J)
             IF (ETYPE(J)(1:3) == 'BAR') THEN
                NUM_FROWS= NUM_FROWS+ 1
                DO K=0,MBUG-1
-                  WRT_BUG(K) = 0
+                  SERIAL_ELEMENT%WRT_BUG(K) = 0
                ENDDO
-               PLY_NUM = 0
-               CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' ) ! 'N' in call to EMG means do not write to BUG file
-               FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-               IF (NUM_EMG_FATAL_ERRS > 0) THEN
+               SERIAL_ELEMENT%PLY_NUM = 0
+               CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' ) ! 'N' in call to EMG means do not write to BUG file
+               FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+               IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                   IERROR = IERROR + 1
                   CYCLE
                ENDIF
-               LENGTH = ELEM_LEN_AB
-               CALL ELMDIS
-               CALL CALC_ELEM_NODE_FORCES
-               FEMAP_EL_VECS(NUM_FROWS,1) = -PEL(6)                 ! M1a (bending moment, plane 1, end a for BAR)
-               FEMAP_EL_VECS(NUM_FROWS,2) = -PEL(6) + PEL(2)*LENGTH ! M1b (bending moment, plane 1, end b for BAR)
-               FEMAP_EL_VECS(NUM_FROWS,3) =  PEL(5)                 ! M2a (bending moment, plane 2, end a for BAR)
-               FEMAP_EL_VECS(NUM_FROWS,4) =  PEL(5) + PEL(3)*LENGTH ! M2b (bending moment, plane 2, end b for BAR)
-               FEMAP_EL_VECS(NUM_FROWS,5) = -PEL(2)                 ! V1  (plane 1 shear for BAR)
-               FEMAP_EL_VECS(NUM_FROWS,6) = -PEL(3)                 ! V2  (plane 2 shear for BAR)
-               FEMAP_EL_VECS(NUM_FROWS,7) = -PEL(1)                 ! Fx  (axial force for BAR or ROD)
-               FEMAP_EL_VECS(NUM_FROWS,8) = -PEL(4)                 ! T   (torque for BAR or ROD)
+               LENGTH = SERIAL_ELEMENT%ELEM_LEN_AB
+               CALL ELMDIS ( SERIAL_ELEMENT )
+               CALL CALC_ELEM_NODE_FORCES ( SERIAL_ELEMENT )
+               FEMAP_EL_VECS(NUM_FROWS,1) = -SERIAL_ELEMENT%PEL(6)                 ! M1a (bending moment, plane 1, end a for BAR)
+               FEMAP_EL_VECS(NUM_FROWS,2) = -SERIAL_ELEMENT%PEL(6) + SERIAL_ELEMENT%PEL(2)*LENGTH ! M1b (bending moment, plane 1, end b for BAR)
+               FEMAP_EL_VECS(NUM_FROWS,3) =  SERIAL_ELEMENT%PEL(5)                 ! M2a (bending moment, plane 2, end a for BAR)
+               FEMAP_EL_VECS(NUM_FROWS,4) =  SERIAL_ELEMENT%PEL(5) + SERIAL_ELEMENT%PEL(3)*LENGTH ! M2b (bending moment, plane 2, end b for BAR)
+               FEMAP_EL_VECS(NUM_FROWS,5) = -SERIAL_ELEMENT%PEL(2)                 ! V1  (plane 1 shear for BAR)
+               FEMAP_EL_VECS(NUM_FROWS,6) = -SERIAL_ELEMENT%PEL(3)                 ! V2  (plane 2 shear for BAR)
+               FEMAP_EL_VECS(NUM_FROWS,7) = -SERIAL_ELEMENT%PEL(1)                 ! Fx  (axial force for BAR or ROD)
+               FEMAP_EL_VECS(NUM_FROWS,8) = -SERIAL_ELEMENT%PEL(4)                 ! T   (torque for BAR or ROD)
             ENDIF
          ENDDO
          IF (NUM_FROWS > 0) THEN
@@ -435,22 +434,22 @@ elems_2: DO J = 1,NELE
          NUM_FROWS= 0
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCBUSH, 6, SUBR_NAME )
          DO J=1,NELE                                       ! Write out BUSH engineering forces
-            EID   = EDAT(EPNT(J))
-            TYPE  = ETYPE(J)
+            SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+            SERIAL_ELEMENT%TYPE  = ETYPE(J)
             IF (ETYPE(J)(1:4) == 'BUSH') THEN
                NUM_FROWS= NUM_FROWS+ 1
                DO K=0,MBUG-1
-                  WRT_BUG(K) = 0
+                  SERIAL_ELEMENT%WRT_BUG(K) = 0
                ENDDO
-               PLY_NUM = 0
-               CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' ) ! 'N' in call to EMG means do not write to BUG file
-               FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-               IF (NUM_EMG_FATAL_ERRS > 0) THEN
+               SERIAL_ELEMENT%PLY_NUM = 0
+               CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' ) ! 'N' in call to EMG means do not write to BUG file
+               FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+               IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                   IERROR = IERROR + 1
                   CYCLE
                ENDIF
-               CALL ELMDIS
-               CALL CALC_ELEM_NODE_FORCES
+               CALL ELMDIS ( SERIAL_ELEMENT )
+               CALL CALC_ELEM_NODE_FORCES ( SERIAL_ELEMENT )
 
                IF (ETYPE(J)(1:4) == 'BUSH') THEN
 
@@ -461,29 +460,29 @@ elems_2: DO J = 1,NELE
                     DUM32(K) = ZERO
                   ENDDO
 
-                  IF (ELEM_LEN_12 > .0001D0) THEN    ! Element has a GA-GB axis so start with PE_GA_GB
+                  IF (SERIAL_ELEMENT%ELEM_LEN_12 > .0001D0) THEN    ! Element has a GA-GB axis so start with PE_GA_GB
 
-                     DX = ABS(OFFDIS_GA_GB(2,1))
-                     DY =    (OFFDIS_GA_GB(2,2))
-                     DZ =    (OFFDIS_GA_GB(2,3))
+                     DX = ABS(SERIAL_ELEMENT%OFFDIS_GA_GB(2,1))
+                     DY =    (SERIAL_ELEMENT%OFFDIS_GA_GB(2,2))
+                     DZ =    (SERIAL_ELEMENT%OFFDIS_GA_GB(2,3))
 
-                     DUM21(1) =  PE_GA_GB(7)
-                     DUM21(2) =  PE_GA_GB(8)
-                     DUM21(3) =  PE_GA_GB(9)
-                     DUM31(1) =  PE_GA_GB(8)*DZ - PE_GA_GB(9)*DY + PE_GA_GB(10)
-                     DUM31(2) = -PE_GA_GB(7)*DZ - PE_GA_GB(9)*DX + PE_GA_GB(11)
-                     DUM31(3) =  PE_GA_GB(7)*DY + PE_GA_GB(8)*DX + PE_GA_GB(12)
+                     DUM21(1) =  SERIAL_ELEMENT%PE_GA_GB(7)
+                     DUM21(2) =  SERIAL_ELEMENT%PE_GA_GB(8)
+                     DUM21(3) =  SERIAL_ELEMENT%PE_GA_GB(9)
+                     DUM31(1) =  SERIAL_ELEMENT%PE_GA_GB(8)*DZ - SERIAL_ELEMENT%PE_GA_GB(9)*DY + SERIAL_ELEMENT%PE_GA_GB(10)
+                     DUM31(2) = -SERIAL_ELEMENT%PE_GA_GB(7)*DZ - SERIAL_ELEMENT%PE_GA_GB(9)*DX + SERIAL_ELEMENT%PE_GA_GB(11)
+                     DUM31(3) =  SERIAL_ELEMENT%PE_GA_GB(7)*DY + SERIAL_ELEMENT%PE_GA_GB(8)*DX + SERIAL_ELEMENT%PE_GA_GB(12)
 
                      DO K=1,3
                         EEF(K)   = DUM21(K)
                         EEF(K+3) = DUM31(K)
                      ENDDO
                                                      ! There is a local elem coord system (via CID or v-vec)
-                     IF ((BUSH_CID >= 0) .OR. (BUSH_VVEC /= 0)) THEN
+                     IF ((SERIAL_ELEMENT%BUSH_CID >= 0) .OR. (SERIAL_ELEMENT%BUSH_VVEC /= 0)) THEN
 
                         DO K=1,3                     ! Transform elem forces from GA-GB axes to basic
                            DO L=1,3
-                              TET_GA_GB(K,L) = TE_GA_GB(L,K)
+                              TET_GA_GB(K,L) = SERIAL_ELEMENT%TE_GA_GB(L,K)
                            ENDDO
                         ENDDO
 
@@ -501,16 +500,16 @@ elems_2: DO J = 1,NELE
 
                      ENDIF
                                                      ! Transform elem forces from basic to local
-                     IF ((BUSH_CID > 0) .OR. (BUSH_VVEC /= 0)) THEN
+                     IF ((SERIAL_ELEMENT%BUSH_CID > 0) .OR. (SERIAL_ELEMENT%BUSH_VVEC /= 0)) THEN
 
                         DO K=1,3
                            DO L=1,3
-                              TET(K,L) = TE(L,K)
+                              TET(K,L) = SERIAL_ELEMENT%TE(L,K)
                            ENDDO
                         ENDDO
 
-                        CALL MATMULT_FFF ( TE, DUM22, 3, 3, 1, DUM21 )
-                        CALL MATMULT_FFF ( TE, DUM32, 3, 3, 1, DUM31 )
+                        CALL MATMULT_FFF ( SERIAL_ELEMENT%TE, DUM22, 3, 3, 1, DUM21 )
+                        CALL MATMULT_FFF ( SERIAL_ELEMENT%TE, DUM32, 3, 3, 1, DUM31 )
                         DO K=1,3
                            EEF(K)   = DUM21(K)
                            EEF(K+3) = DUM31(K)
@@ -521,7 +520,7 @@ elems_2: DO J = 1,NELE
                   ELSE                               ! Element has GA, GB coincident so element loads are in PEL
 
                      DO K=1,6
-                        EEF(K) = PEL(K+6)
+                        EEF(K) = SERIAL_ELEMENT%PEL(K+6)
                      ENDDO
 
                   ENDIF
@@ -546,24 +545,24 @@ elems_2: DO J = 1,NELE
          NUM_FROWS= 0
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCROD, 8, SUBR_NAME )
          DO J=1,NELE                                       ! Write out ROD engineering forces
-            EID   = EDAT(EPNT(J))
-            TYPE  = ETYPE(J)
+            SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+            SERIAL_ELEMENT%TYPE  = ETYPE(J)
             IF (ETYPE(J)(1:3) == 'ROD') THEN
                NUM_FROWS= NUM_FROWS+ 1
                DO K=0,MBUG-1
-                  WRT_BUG(K) = 0
+                  SERIAL_ELEMENT%WRT_BUG(K) = 0
                ENDDO
-               PLY_NUM = 0
-               CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' ) ! 'N' in call to EMG means do not write to BUG file
-               FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-               IF (NUM_EMG_FATAL_ERRS > 0) THEN
+               SERIAL_ELEMENT%PLY_NUM = 0
+               CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' ) ! 'N' in call to EMG means do not write to BUG file
+               FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+               IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                   IERROR = IERROR + 1
                   CYCLE
                ENDIF
-               CALL ELMDIS
-               CALL CALC_ELEM_NODE_FORCES
-               FEMAP_EL_VECS(NUM_FROWS,7) = -PEL(1)                 ! Fx  (axial force for BAR or ROD)
-               FEMAP_EL_VECS(NUM_FROWS,8) = -PEL(4)                 ! T   (torque for BAR or ROD)
+               CALL ELMDIS ( SERIAL_ELEMENT )
+               CALL CALC_ELEM_NODE_FORCES ( SERIAL_ELEMENT )
+               FEMAP_EL_VECS(NUM_FROWS,7) = -SERIAL_ELEMENT%PEL(1)                 ! Fx  (axial force for BAR or ROD)
+               FEMAP_EL_VECS(NUM_FROWS,8) = -SERIAL_ELEMENT%PEL(4)                 ! T   (torque for BAR or ROD)
             ENDIF
          ENDDO
          IF (NUM_FROWS > 0) THEN
@@ -576,24 +575,24 @@ elems_2: DO J = 1,NELE
          NUM_FROWS= 0
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCELAS1, 2, SUBR_NAME )
          DO J=1,NELE                                       ! Write out ELAS1 engineering forces
-            EID   = EDAT(EPNT(J))
-            TYPE  = ETYPE(J)
+            SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+            SERIAL_ELEMENT%TYPE  = ETYPE(J)
             IF (ETYPE(J)(1:5) == 'ELAS1') THEN
                NUM_FROWS= NUM_FROWS+ 1
                DO K=0,MBUG-1
-                  WRT_BUG(K) = 0
+                  SERIAL_ELEMENT%WRT_BUG(K) = 0
                ENDDO
-               PLY_NUM = 0
-               CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' ) ! 'N' in call to EMG means do not write to BUG file
-               FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-               IF (NUM_EMG_FATAL_ERRS > 0) THEN
+               SERIAL_ELEMENT%PLY_NUM = 0
+               CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' ) ! 'N' in call to EMG means do not write to BUG file
+               FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+               IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                   IERROR = IERROR + 1
                   CYCLE
                ENDIF
-               CALL ELMDIS
-               CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+               CALL ELMDIS ( SERIAL_ELEMENT )
+               CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                CALL CALC_ELEM_STRESSES ( NCELAS1, NDUM, NUM_FROWS, 'N', 'Y' )
-               FEMAP_EL_VECS(NUM_FROWS,1) = STRESS(1)
+               FEMAP_EL_VECS(NUM_FROWS,1) = SERIAL_ELEMENT%STRESS(1)
             ENDIF
          ENDDO
          IF (NUM_FROWS > 0) THEN
@@ -606,24 +605,24 @@ elems_2: DO J = 1,NELE
          NUM_FROWS= 0
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCELAS2, 2, SUBR_NAME )
          DO J=1,NELE                                       ! Write out ELAS2 engineering forces
-            EID   = EDAT(EPNT(J))
-            TYPE  = ETYPE(J)
+            SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+            SERIAL_ELEMENT%TYPE  = ETYPE(J)
             IF (ETYPE(J)(1:5) == 'ELAS2') THEN
                NUM_FROWS= NUM_FROWS+ 1
                DO K=0,MBUG-1
-                  WRT_BUG(K) = 0
+                  SERIAL_ELEMENT%WRT_BUG(K) = 0
                ENDDO
-               PLY_NUM = 0
-               CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' ) ! 'N' in call to EMG means do not write to BUG file
-               FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-               IF (NUM_EMG_FATAL_ERRS > 0) THEN
+               SERIAL_ELEMENT%PLY_NUM = 0
+               CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' ) ! 'N' in call to EMG means do not write to BUG file
+               FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+               IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                   IERROR = IERROR + 1
                   CYCLE
                ENDIF
-               CALL ELMDIS
-               CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+               CALL ELMDIS ( SERIAL_ELEMENT )
+               CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                CALL CALC_ELEM_STRESSES ( NCELAS2, NDUM, NUM_FROWS, 'N', 'Y' )
-               FEMAP_EL_VECS(NUM_FROWS,1) = STRESS(1)
+               FEMAP_EL_VECS(NUM_FROWS,1) = SERIAL_ELEMENT%STRESS(1)
             ENDIF
          ENDDO
          IF (NUM_FROWS > 0) THEN
@@ -636,24 +635,24 @@ elems_2: DO J = 1,NELE
          NUM_FROWS= 0
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCELAS3, 2, SUBR_NAME )
          DO J=1,NELE                                       ! Write out ELAS3 engineering forces
-            EID   = EDAT(EPNT(J))
-            TYPE  = ETYPE(J)
+            SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+            SERIAL_ELEMENT%TYPE  = ETYPE(J)
             IF (ETYPE(J)(1:5) == 'ELAS3') THEN
                NUM_FROWS= NUM_FROWS+ 1
                DO K=0,MBUG-1
-                  WRT_BUG(K) = 0
+                  SERIAL_ELEMENT%WRT_BUG(K) = 0
                ENDDO
-               PLY_NUM = 0
-               CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' ) ! 'N' in call to EMG means do not write to BUG file
-               FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-               IF (NUM_EMG_FATAL_ERRS > 0) THEN
+               SERIAL_ELEMENT%PLY_NUM = 0
+               CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' ) ! 'N' in call to EMG means do not write to BUG file
+               FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+               IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                   IERROR = IERROR + 1
                   CYCLE
                ENDIF
-               CALL ELMDIS
-               CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+               CALL ELMDIS ( SERIAL_ELEMENT )
+               CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                CALL CALC_ELEM_STRESSES ( NCELAS3, NDUM, NUM_FROWS, 'N', 'Y' )
-               FEMAP_EL_VECS(NUM_FROWS,1) = STRESS(1)
+               FEMAP_EL_VECS(NUM_FROWS,1) = SERIAL_ELEMENT%STRESS(1)
             ENDIF
          ENDDO
          IF (NUM_FROWS > 0) THEN
@@ -666,24 +665,24 @@ elems_2: DO J = 1,NELE
          NUM_FROWS= 0                                      ! 'N' in call to EMG means do not write to BUG file
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCELAS4, 2, SUBR_NAME )
          DO J=1,NELE                                       ! Write out ELAS4 engineering forces
-            EID   = EDAT(EPNT(J))
-            TYPE  = ETYPE(J)
+            SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+            SERIAL_ELEMENT%TYPE  = ETYPE(J)
             IF (ETYPE(J)(1:5) == 'ELAS4') THEN
                NUM_FROWS= NUM_FROWS+ 1
                DO K=0,MBUG-1
-                  WRT_BUG(K) = 0
+                  SERIAL_ELEMENT%WRT_BUG(K) = 0
                ENDDO
-               PLY_NUM = 0
-               CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' ) ! 'N' in call to EMG means do not write to BUG file
-               FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-               IF (NUM_EMG_FATAL_ERRS > 0) THEN
+               SERIAL_ELEMENT%PLY_NUM = 0
+               CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' ) ! 'N' in call to EMG means do not write to BUG file
+               FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+               IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                   IERROR = IERROR + 1
                   CYCLE
                ENDIF
-               CALL ELMDIS
-               CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+               CALL ELMDIS ( SERIAL_ELEMENT )
+               CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                CALL CALC_ELEM_STRESSES ( NCELAS4, NDUM, NUM_FROWS, 'N', 'Y' )
-               FEMAP_EL_VECS(NUM_FROWS,1) = STRESS(1)
+               FEMAP_EL_VECS(NUM_FROWS,1) = SERIAL_ELEMENT%STRESS(1)
             ENDIF
          ENDDO
          IF (NUM_FROWS > 0) THEN
@@ -695,8 +694,8 @@ elems_2: DO J = 1,NELE
 
       IF (IERROR > 0) THEN
          REQUEST = 'ELEMENT ENGINEERING FORCE'
-         WRITE(ERR,9201) TYPE, REQUEST, EID
-         WRITE(F06,9201) TYPE, REQUEST, EID
+         WRITE(ERR,9201) SERIAL_ELEMENT%TYPE, REQUEST, SERIAL_ELEMENT%EID
+         WRITE(F06,9201) SERIAL_ELEMENT%TYPE, REQUEST, SERIAL_ELEMENT%EID
       ENDIF
 
 
@@ -722,21 +721,20 @@ elems_2: DO J = 1,NELE
 
 
       SUBROUTINE OFP3_ELFE_2D ( JVEC, FEMAP_SET_ID, ITE, OT4_EROW )
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Processes element engr force output requests for 2D (TRIA3, QUAD4, SHEAR) elements for one subcase. Results go into array OGEL
 ! for later output in LINK9
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  WRT_BUG, ERR, F06
+      USE IOUNT1, ONLY            :  ERR, F06
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, ELOUT_ELFE_BIT, FATAL_ERR, IBIT, INT_SC_NUM, MBUG, MOGEL,                   &
                                          WARN_ERR, NELE, NCQUAD4, NCQUAD4K, NCSHEAR, NCTRIA3, NCTRIA3K, SOL_NAME, MAX_STRESS_POINTS
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, ONE, FOUR
       USE FEMAP_ARRAYS, ONLY          :  FEMAP_EL_NUMS, FEMAP_EL_VECS
       USE PARAMS, ONLY                :  OTMSKIP, PRTNEU
-      use model_stuf, only            :  pcomp_props
-      USE MODEL_STUF, ONLY            :  ANY_ELFE_OUTPUT, EDAT, EPNT, ETYPE, FCONV, EID, ELMTYP, ELOUT, METYPE, NUM_EMG_FATAL_ERRS,&
-                                         PLY_NUM, TYPE, STRESS, SHELL_STR_ANGLE, NUM_SEi, ELGP, AGRID
+      USE MODEL_STUF, ONLY            :  ANY_ELFE_OUTPUT, EDAT, EPNT, ETYPE, ELMTYP, ELOUT, METYPE, NUM_SEi
       USE CC_OUTPUT_DESCRIBERS, ONLY  :  FORC_LOC
       USE LINK9_STUFF, ONLY           :  EID_OUT_ARRAY, GID_OUT_ARRAY, MAXREQ, OGEL
       USE OUTPUT4_MATRICES, ONLY      :  OTM_ELFE, TXT_ELFE
@@ -883,8 +881,8 @@ reqs3:DO I=1,METYPE
          NUM_OGEL = 0
 
 elems_3: DO J = 1,NELE
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF((ETYPE(J)(1:5) == 'TRIA3') .OR. (ETYPE(J)(1:5) == 'QUAD4') .OR. (ETYPE(J)(1:5) == 'QUAD8') .OR.                  &
                   (ETYPE(J)(1:5) == 'SHEAR') .OR. (ETYPE(J)(1:6) == 'USERIN') .OR. (ETYPE(J)(1:5) == 'TRIA6')) THEN
                   IF (ETYPE(J) == ELMTYP(I)) THEN
@@ -895,21 +893,21 @@ elems_3: DO J = 1,NELE
                            OPT(4) = 'Y'
                         ENDIF
                         DO K=0,MBUG-1
-                           WRT_BUG(K) = 0
+                           SERIAL_ELEMENT%WRT_BUG(K) = 0
                         ENDDO
-                        PLY_NUM = 0                        ! 'N' in call to EMG means do not write to BUG file
-                        CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                        IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                        SERIAL_ELEMENT%PLY_NUM = 0                        ! 'N' in call to EMG means do not write to BUG file
+                        CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                        IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                            IERROR = IERROR + 1
                            CYCLE elems_3
                         ENDIF
                         OPT(4) = 'N'
-                        CALL ELMDIS
+                        CALL ELMDIS ( SERIAL_ELEMENT )
 
 
                         DO M=1,NUM_PTS(I)                  ! Gauss point stress
-                           CALL ELEM_STRE_STRN_ARRAYS ( M )
-                           STRESS_RAW(:,M) = STRESS(:)
+                           CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, M )
+                           STRESS_RAW(:,M) = SERIAL_ELEMENT%STRESS(:)
                         ENDDO
 
                         STRESS_OUT(:,1) = STRESS_RAW(:,1)  ! Set STRAIN_OUT for NUM_PTS(I) = 1
@@ -917,7 +915,7 @@ elems_3: DO J = 1,NELE
                         IF ((FORC_LOC == 'CORNER  ') .OR.                                                                          &
                             (ETYPE(J)(1:5) == 'QUAD8') .OR. (ETYPE(J)(1:5) == 'TRIA6')) THEN
 
-                           IF (TYPE(1:5) == 'TRIA6') THEN  ! Evaluated directly at the centroid and corners, element system
+                           IF (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6') THEN  ! Evaluated directly at the centroid and corners, element system
 
                               STRESS_OUT(:,1:NUM_PTS(I)) = STRESS_RAW(:,1:NUM_PTS(I))
 
@@ -925,7 +923,7 @@ elems_3: DO J = 1,NELE
                               ! output system), for stresses, strains and element forces alike.
                               STRESS_OUT(:,1) = SUM(STRESS_OUT(:,2:NUM_PTS(I)), DIM=2) / REAL(NUM_PTS(I)-1, DOUBLE)
 
-                           ELSE IF (TYPE(1:5) == 'QUAD4') THEN
+                           ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD4') THEN
 
                                                            ! Extrapolate stress to corners
                               CALL POLYNOM_FIT_STRE_STRN ( STRESS_RAW, 9, NUM_PTS(I), STRESS_OUT, STRESS_OUT_PCT_ERR,              &
@@ -937,7 +935,7 @@ elems_3: DO J = 1,NELE
                                                            ! of each point; rotate to the element (output) system there.
                               DO M=1,NUM_PTS(I)
                                  STRESS_OUT(:,M) = STRESS_RAW(:,M)
-                                 CALL PLANE_COORD_TRANS_21( SHELL_STR_ANGLE( M ), TEL, '')
+                                 CALL PLANE_COORD_TRANS_21( SERIAL_ELEMENT%SHELL_STR_ANGLE( M ), TEL, '')
                                  CALL TRANSFORM_SHELL_STR( TEL, STRESS_OUT(:,M), ONE)
                               ENDDO
                               ! MSC convention: the CEN value is the plain average of the printed corner values (each corner in its own
@@ -949,14 +947,14 @@ elems_3: DO J = 1,NELE
                         ENDIF
 
                         DO M=1,NUM_PTS(I)                  ! Calculate forces and moments from stresses
-                           STRESS(:) = STRESS_OUT(:,M)
+                           SERIAL_ELEMENT%STRESS(:) = STRESS_OUT(:,M)
                            CALL SHELL_ENGR_FORCE_OGEL ( NUM_OGEL )
 
                            NUM_OGEL_ROWS = NUM_OGEL_ROWS + 1
-                           EID_OUT_ARRAY(NUM_OGEL_ROWS,1) = EID
+                           EID_OUT_ARRAY(NUM_OGEL_ROWS,1) = SERIAL_ELEMENT%EID
                            GID_OUT_ARRAY(NUM_OGEL_ROWS,1) = 0
-                           DO K=1,ELGP
-                              GID_OUT_ARRAY(NUM_OGEL_ROWS,K+1) = AGRID(K)
+                           DO K=1,SERIAL_ELEMENT%ELGP
+                              GID_OUT_ARRAY(NUM_OGEL_ROWS,K+1) = SERIAL_ELEMENT%AGRID(K)
                            ENDDO
 
                         ENDDO
@@ -967,7 +965,7 @@ elems_3: DO J = 1,NELE
                               OT4_EROW = OT4_EROW + 1
                               OTM_ELFE(OT4_EROW,JVEC) = OGEL(NUM_OGEL,K)
                               IF (JVEC == 1) THEN
-                                 WRITE(TXT_ELFE(OT4_EROW), 9192) OT4_EROW, OT4_DESCRIPTOR, TYPE, EID, FORCE_ITEM(K)
+                                 WRITE(TXT_ELFE(OT4_EROW), 9192) OT4_EROW, OT4_DESCRIPTOR, SERIAL_ELEMENT%TYPE, SERIAL_ELEMENT%EID, FORCE_ITEM(K)
                               ENDIF
                            ENDDO
                         ENDIF
@@ -1006,32 +1004,32 @@ elems_3: DO J = 1,NELE
          NUM_FROWS= 0
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCTRIA3K, 8, SUBR_NAME )
          DO J=1,NELE                                       ! Write out TRIA3K engineering forces
-            EID   = EDAT(EPNT(J))
-            TYPE  = ETYPE(J)
+            SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+            SERIAL_ELEMENT%TYPE  = ETYPE(J)
             IF (ETYPE(J)(1:6) == 'TRIA3K') THEN
                NUM_FROWS= NUM_FROWS+ 1
                OPT(4) = 'Y'
                DO K=0,MBUG-1
-                  WRT_BUG(K) = 0
+                  SERIAL_ELEMENT%WRT_BUG(K) = 0
                ENDDO
-               PLY_NUM = 0
-               CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' ) ! 'N' in call to EMG means do not write to BUG file
+               SERIAL_ELEMENT%PLY_NUM = 0
+               CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' ) ! 'N' in call to EMG means do not write to BUG file
                OPT(4) = 'N'
-               FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-               IF (NUM_EMG_FATAL_ERRS > 0) THEN
+               FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+               IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                   IERROR = IERROR + 1
                   CYCLE
                ENDIF
-               CALL ELMDIS
-               CALL ELEM_STRE_STRN_ARRAYS ( 1 )
-               FEMAP_EL_VECS(NUM_FROWS,1) = FCONV(1)*STRESS(1)       ! X  Membrane Force
-               FEMAP_EL_VECS(NUM_FROWS,2) = FCONV(1)*STRESS(2)       ! Y  Membrane Force
-               FEMAP_EL_VECS(NUM_FROWS,3) = FCONV(1)*STRESS(3)       ! XY Membrane Force
-               FEMAP_EL_VECS(NUM_FROWS,4) = FCONV(2)*STRESS(4)       ! X  Moment
-               FEMAP_EL_VECS(NUM_FROWS,5) = FCONV(2)*STRESS(5)       ! Y  Moment
-               FEMAP_EL_VECS(NUM_FROWS,6) = FCONV(2)*STRESS(6)       ! XY Moment
-               FEMAP_EL_VECS(NUM_FROWS,7) = FCONV(3)*STRESS(7)       ! X  Transverse Shear
-               FEMAP_EL_VECS(NUM_FROWS,8) = FCONV(3)*STRESS(8)       ! Y  Transverse Shear
+               CALL ELMDIS ( SERIAL_ELEMENT )
+               CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
+               FEMAP_EL_VECS(NUM_FROWS,1) = SERIAL_ELEMENT%FCONV(1)*SERIAL_ELEMENT%STRESS(1)       ! X  Membrane Force
+               FEMAP_EL_VECS(NUM_FROWS,2) = SERIAL_ELEMENT%FCONV(1)*SERIAL_ELEMENT%STRESS(2)       ! Y  Membrane Force
+               FEMAP_EL_VECS(NUM_FROWS,3) = SERIAL_ELEMENT%FCONV(1)*SERIAL_ELEMENT%STRESS(3)       ! XY Membrane Force
+               FEMAP_EL_VECS(NUM_FROWS,4) = SERIAL_ELEMENT%FCONV(2)*SERIAL_ELEMENT%STRESS(4)       ! X  Moment
+               FEMAP_EL_VECS(NUM_FROWS,5) = SERIAL_ELEMENT%FCONV(2)*SERIAL_ELEMENT%STRESS(5)       ! Y  Moment
+               FEMAP_EL_VECS(NUM_FROWS,6) = SERIAL_ELEMENT%FCONV(2)*SERIAL_ELEMENT%STRESS(6)       ! XY Moment
+               FEMAP_EL_VECS(NUM_FROWS,7) = SERIAL_ELEMENT%FCONV(3)*SERIAL_ELEMENT%STRESS(7)       ! X  Transverse Shear
+               FEMAP_EL_VECS(NUM_FROWS,8) = SERIAL_ELEMENT%FCONV(3)*SERIAL_ELEMENT%STRESS(8)       ! Y  Transverse Shear
             ENDIF
          ENDDO
          IF (NUM_FROWS > 0) THEN
@@ -1042,32 +1040,32 @@ elems_3: DO J = 1,NELE
          NUM_FROWS= 0
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCTRIA3, 8, SUBR_NAME )
          DO J=1,NELE                                       ! Write out TRIA3 engineering forces
-            EID   = EDAT(EPNT(J))
-            TYPE  = ETYPE(J)
+            SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+            SERIAL_ELEMENT%TYPE  = ETYPE(J)
             IF (ETYPE(J)(1:6) == 'TRIA3 ') THEN
                NUM_FROWS= NUM_FROWS+ 1
                OPT(4) = 'Y'
                DO K=0,MBUG-1
-                  WRT_BUG(K) = 0
+                  SERIAL_ELEMENT%WRT_BUG(K) = 0
                ENDDO
-               PLY_NUM = 0
-               CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' ) ! 'N' in call to EMG means do not write to BUG file
+               SERIAL_ELEMENT%PLY_NUM = 0
+               CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' ) ! 'N' in call to EMG means do not write to BUG file
                OPT(4) = 'N'
-               FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-               IF (NUM_EMG_FATAL_ERRS > 0) THEN
+               FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+               IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                   IERROR = IERROR + 1
                   CYCLE
                ENDIF
-               CALL ELMDIS
-               CALL ELEM_STRE_STRN_ARRAYS ( 1 )
-               FEMAP_EL_VECS(NUM_FROWS,1) = FCONV(1)*STRESS(1)       ! X  Membrane Force
-               FEMAP_EL_VECS(NUM_FROWS,2) = FCONV(1)*STRESS(2)       ! Y  Membrane Force
-               FEMAP_EL_VECS(NUM_FROWS,3) = FCONV(1)*STRESS(3)       ! XY Membrane Force
-               FEMAP_EL_VECS(NUM_FROWS,4) = FCONV(2)*STRESS(4)       ! X  Moment
-               FEMAP_EL_VECS(NUM_FROWS,5) = FCONV(2)*STRESS(5)       ! Y  Moment
-               FEMAP_EL_VECS(NUM_FROWS,6) = FCONV(2)*STRESS(6)       ! XY Moment
-               FEMAP_EL_VECS(NUM_FROWS,7) = FCONV(3)*STRESS(7)       ! X  Transverse Shear
-               FEMAP_EL_VECS(NUM_FROWS,8) = FCONV(3)*STRESS(8)       ! Y  Transverse Shear
+               CALL ELMDIS ( SERIAL_ELEMENT )
+               CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
+               FEMAP_EL_VECS(NUM_FROWS,1) = SERIAL_ELEMENT%FCONV(1)*SERIAL_ELEMENT%STRESS(1)       ! X  Membrane Force
+               FEMAP_EL_VECS(NUM_FROWS,2) = SERIAL_ELEMENT%FCONV(1)*SERIAL_ELEMENT%STRESS(2)       ! Y  Membrane Force
+               FEMAP_EL_VECS(NUM_FROWS,3) = SERIAL_ELEMENT%FCONV(1)*SERIAL_ELEMENT%STRESS(3)       ! XY Membrane Force
+               FEMAP_EL_VECS(NUM_FROWS,4) = SERIAL_ELEMENT%FCONV(2)*SERIAL_ELEMENT%STRESS(4)       ! X  Moment
+               FEMAP_EL_VECS(NUM_FROWS,5) = SERIAL_ELEMENT%FCONV(2)*SERIAL_ELEMENT%STRESS(5)       ! Y  Moment
+               FEMAP_EL_VECS(NUM_FROWS,6) = SERIAL_ELEMENT%FCONV(2)*SERIAL_ELEMENT%STRESS(6)       ! XY Moment
+               FEMAP_EL_VECS(NUM_FROWS,7) = SERIAL_ELEMENT%FCONV(3)*SERIAL_ELEMENT%STRESS(7)       ! X  Transverse Shear
+               FEMAP_EL_VECS(NUM_FROWS,8) = SERIAL_ELEMENT%FCONV(3)*SERIAL_ELEMENT%STRESS(8)       ! Y  Transverse Shear
             ENDIF
          ENDDO
          IF (NUM_FROWS > 0) THEN
@@ -1078,32 +1076,32 @@ elems_3: DO J = 1,NELE
          NUM_FROWS= 0
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCQUAD4K, 8, SUBR_NAME )
          DO J=1,NELE                                       ! Write out QUAD4K engineering forces
-            EID   = EDAT(EPNT(J))
-            TYPE  = ETYPE(J)
+            SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+            SERIAL_ELEMENT%TYPE  = ETYPE(J)
             IF (ETYPE(J)(1:6) == 'QUAD4K') THEN
                NUM_FROWS= NUM_FROWS+ 1
                OPT(4) = 'Y'
                DO K=0,MBUG-1
-                  WRT_BUG(K) = 0
+                  SERIAL_ELEMENT%WRT_BUG(K) = 0
                ENDDO
-               PLY_NUM = 0
-               CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' ) ! 'N' in call to EMG means do not write to BUG file
+               SERIAL_ELEMENT%PLY_NUM = 0
+               CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' ) ! 'N' in call to EMG means do not write to BUG file
                OPT(4) = 'N'
-               FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-               IF (NUM_EMG_FATAL_ERRS > 0) THEN
+               FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+               IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                   IERROR = IERROR + 1
                   CYCLE
                ENDIF
-               CALL ELMDIS
-               CALL ELEM_STRE_STRN_ARRAYS ( 1 )
-               FEMAP_EL_VECS(NUM_FROWS,1) = FCONV(1)*STRESS(1)       ! X  Membrane Force
-               FEMAP_EL_VECS(NUM_FROWS,2) = FCONV(1)*STRESS(2)       ! Y  Membrane Force
-               FEMAP_EL_VECS(NUM_FROWS,3) = FCONV(1)*STRESS(3)       ! XY Membrane Force
-               FEMAP_EL_VECS(NUM_FROWS,4) = FCONV(2)*STRESS(4)       ! X  Moment
-               FEMAP_EL_VECS(NUM_FROWS,5) = FCONV(2)*STRESS(5)       ! Y  Moment
-               FEMAP_EL_VECS(NUM_FROWS,6) = FCONV(2)*STRESS(6)       ! XY Moment
-               FEMAP_EL_VECS(NUM_FROWS,7) = FCONV(3)*STRESS(7)       ! X  Transverse Shear
-               FEMAP_EL_VECS(NUM_FROWS,8) = FCONV(3)*STRESS(8)       ! Y  Transverse Shear
+               CALL ELMDIS ( SERIAL_ELEMENT )
+               CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
+               FEMAP_EL_VECS(NUM_FROWS,1) = SERIAL_ELEMENT%FCONV(1)*SERIAL_ELEMENT%STRESS(1)       ! X  Membrane Force
+               FEMAP_EL_VECS(NUM_FROWS,2) = SERIAL_ELEMENT%FCONV(1)*SERIAL_ELEMENT%STRESS(2)       ! Y  Membrane Force
+               FEMAP_EL_VECS(NUM_FROWS,3) = SERIAL_ELEMENT%FCONV(1)*SERIAL_ELEMENT%STRESS(3)       ! XY Membrane Force
+               FEMAP_EL_VECS(NUM_FROWS,4) = SERIAL_ELEMENT%FCONV(2)*SERIAL_ELEMENT%STRESS(4)       ! X  Moment
+               FEMAP_EL_VECS(NUM_FROWS,5) = SERIAL_ELEMENT%FCONV(2)*SERIAL_ELEMENT%STRESS(5)       ! Y  Moment
+               FEMAP_EL_VECS(NUM_FROWS,6) = SERIAL_ELEMENT%FCONV(2)*SERIAL_ELEMENT%STRESS(6)       ! XY Moment
+               FEMAP_EL_VECS(NUM_FROWS,7) = SERIAL_ELEMENT%FCONV(3)*SERIAL_ELEMENT%STRESS(7)       ! X  Transverse Shear
+               FEMAP_EL_VECS(NUM_FROWS,8) = SERIAL_ELEMENT%FCONV(3)*SERIAL_ELEMENT%STRESS(8)       ! Y  Transverse Shear
             ENDIF
          ENDDO
          IF (NUM_FROWS > 0) THEN
@@ -1114,32 +1112,32 @@ elems_3: DO J = 1,NELE
          NUM_FROWS= 0
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCQUAD4, 8, SUBR_NAME )
          DO J=1,NELE                                       ! Write out QUAD4 engineering forces
-            EID   = EDAT(EPNT(J))
-            TYPE  = ETYPE(J)
+            SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+            SERIAL_ELEMENT%TYPE  = ETYPE(J)
             IF (ETYPE(J)(1:6) == 'QUAD4 ') THEN
                NUM_FROWS= NUM_FROWS+ 1
                OPT(4) = 'Y'
                DO K=0,MBUG-1
-                  WRT_BUG(K) = 0
+                  SERIAL_ELEMENT%WRT_BUG(K) = 0
                ENDDO
-               PLY_NUM = 0
-               CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' ) ! 'N' in call to EMG means do not write to BUG file
+               SERIAL_ELEMENT%PLY_NUM = 0
+               CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' ) ! 'N' in call to EMG means do not write to BUG file
                OPT(4) = 'N'
-               FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-               IF (NUM_EMG_FATAL_ERRS > 0) THEN
+               FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+               IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                   IERROR = IERROR + 1
                   CYCLE
                ENDIF
-               CALL ELMDIS
-               CALL ELEM_STRE_STRN_ARRAYS ( 1 )
-               FEMAP_EL_VECS(NUM_FROWS,1) = FCONV(1)*STRESS(1)       ! X  Membrane Force
-               FEMAP_EL_VECS(NUM_FROWS,2) = FCONV(1)*STRESS(2)       ! Y  Membrane Force
-               FEMAP_EL_VECS(NUM_FROWS,3) = FCONV(1)*STRESS(3)       ! XY Membrane Force
-               FEMAP_EL_VECS(NUM_FROWS,4) = FCONV(2)*STRESS(4)       ! X  Moment
-               FEMAP_EL_VECS(NUM_FROWS,5) = FCONV(2)*STRESS(5)       ! Y  Moment
-               FEMAP_EL_VECS(NUM_FROWS,6) = FCONV(2)*STRESS(6)       ! XY Moment
-               FEMAP_EL_VECS(NUM_FROWS,7) = FCONV(3)*STRESS(7)       ! X  Transverse Shear
-               FEMAP_EL_VECS(NUM_FROWS,8) = FCONV(3)*STRESS(8)       ! Y  Transverse Shear
+               CALL ELMDIS ( SERIAL_ELEMENT )
+               CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
+               FEMAP_EL_VECS(NUM_FROWS,1) = SERIAL_ELEMENT%FCONV(1)*SERIAL_ELEMENT%STRESS(1)       ! X  Membrane Force
+               FEMAP_EL_VECS(NUM_FROWS,2) = SERIAL_ELEMENT%FCONV(1)*SERIAL_ELEMENT%STRESS(2)       ! Y  Membrane Force
+               FEMAP_EL_VECS(NUM_FROWS,3) = SERIAL_ELEMENT%FCONV(1)*SERIAL_ELEMENT%STRESS(3)       ! XY Membrane Force
+               FEMAP_EL_VECS(NUM_FROWS,4) = SERIAL_ELEMENT%FCONV(2)*SERIAL_ELEMENT%STRESS(4)       ! X  Moment
+               FEMAP_EL_VECS(NUM_FROWS,5) = SERIAL_ELEMENT%FCONV(2)*SERIAL_ELEMENT%STRESS(5)       ! Y  Moment
+               FEMAP_EL_VECS(NUM_FROWS,6) = SERIAL_ELEMENT%FCONV(2)*SERIAL_ELEMENT%STRESS(6)       ! XY Moment
+               FEMAP_EL_VECS(NUM_FROWS,7) = SERIAL_ELEMENT%FCONV(3)*SERIAL_ELEMENT%STRESS(7)       ! X  Transverse Shear
+               FEMAP_EL_VECS(NUM_FROWS,8) = SERIAL_ELEMENT%FCONV(3)*SERIAL_ELEMENT%STRESS(8)       ! Y  Transverse Shear
             ENDIF
          ENDDO
          IF (NUM_FROWS > 0) THEN
@@ -1150,32 +1148,32 @@ elems_3: DO J = 1,NELE
          NUM_FROWS= 0
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCSHEAR, 8, SUBR_NAME )
          DO J=1,NELE                                       ! Write out SHEAR engineering forces
-            EID   = EDAT(EPNT(J))
-            TYPE  = ETYPE(J)
+            SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+            SERIAL_ELEMENT%TYPE  = ETYPE(J)
             IF (ETYPE(J)(1:6) == 'SHEAR') THEN
                NUM_FROWS= NUM_FROWS+ 1
                OPT(4) = 'Y'
                DO K=0,MBUG-1
-                  WRT_BUG(K) = 0
+                  SERIAL_ELEMENT%WRT_BUG(K) = 0
                ENDDO
-               PLY_NUM = 0
-               CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' ) ! 'N' in call to EMG means do not write to BUG file
+               SERIAL_ELEMENT%PLY_NUM = 0
+               CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' ) ! 'N' in call to EMG means do not write to BUG file
                OPT(4) = 'N'
-               FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-               IF (NUM_EMG_FATAL_ERRS > 0) THEN
+               FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+               IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                   IERROR = IERROR + 1
                   CYCLE
                ENDIF
-               CALL ELMDIS
-               CALL ELEM_STRE_STRN_ARRAYS ( 1 )
-               FEMAP_EL_VECS(NUM_FROWS,1) = FCONV(1)*STRESS(1)       ! X  Membrane Force
-               FEMAP_EL_VECS(NUM_FROWS,2) = FCONV(1)*STRESS(2)       ! Y  Membrane Force
-               FEMAP_EL_VECS(NUM_FROWS,3) = FCONV(1)*STRESS(3)       ! XY Membrane Force
-               FEMAP_EL_VECS(NUM_FROWS,4) = FCONV(2)*STRESS(4)       ! X  Moment
-               FEMAP_EL_VECS(NUM_FROWS,5) = FCONV(2)*STRESS(5)       ! Y  Moment
-               FEMAP_EL_VECS(NUM_FROWS,6) = FCONV(2)*STRESS(6)       ! XY Moment
-               FEMAP_EL_VECS(NUM_FROWS,7) = FCONV(3)*STRESS(7)       ! X  Transverse Shear
-               FEMAP_EL_VECS(NUM_FROWS,8) = FCONV(3)*STRESS(8)       ! Y  Transverse Shear
+               CALL ELMDIS ( SERIAL_ELEMENT )
+               CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
+               FEMAP_EL_VECS(NUM_FROWS,1) = SERIAL_ELEMENT%FCONV(1)*SERIAL_ELEMENT%STRESS(1)       ! X  Membrane Force
+               FEMAP_EL_VECS(NUM_FROWS,2) = SERIAL_ELEMENT%FCONV(1)*SERIAL_ELEMENT%STRESS(2)       ! Y  Membrane Force
+               FEMAP_EL_VECS(NUM_FROWS,3) = SERIAL_ELEMENT%FCONV(1)*SERIAL_ELEMENT%STRESS(3)       ! XY Membrane Force
+               FEMAP_EL_VECS(NUM_FROWS,4) = SERIAL_ELEMENT%FCONV(2)*SERIAL_ELEMENT%STRESS(4)       ! X  Moment
+               FEMAP_EL_VECS(NUM_FROWS,5) = SERIAL_ELEMENT%FCONV(2)*SERIAL_ELEMENT%STRESS(5)       ! Y  Moment
+               FEMAP_EL_VECS(NUM_FROWS,6) = SERIAL_ELEMENT%FCONV(2)*SERIAL_ELEMENT%STRESS(6)       ! XY Moment
+               FEMAP_EL_VECS(NUM_FROWS,7) = SERIAL_ELEMENT%FCONV(3)*SERIAL_ELEMENT%STRESS(7)       ! X  Transverse Shear
+               FEMAP_EL_VECS(NUM_FROWS,8) = SERIAL_ELEMENT%FCONV(3)*SERIAL_ELEMENT%STRESS(8)       ! Y  Transverse Shear
             ENDIF
          ENDDO
          IF (NUM_FROWS > 0) THEN
@@ -1187,8 +1185,8 @@ elems_3: DO J = 1,NELE
 
       IF (IERROR > 0) THEN
          REQUEST = 'ELEMENT ENGINEERING FORCE'
-         WRITE(ERR,9201) TYPE, REQUEST, EID
-         WRITE(F06,9201) TYPE, REQUEST, EID
+         WRITE(ERR,9201) SERIAL_ELEMENT%TYPE, REQUEST, SERIAL_ELEMENT%EID
+         WRITE(F06,9201) SERIAL_ELEMENT%TYPE, REQUEST, SERIAL_ELEMENT%EID
       ENDIF
 
 
@@ -1212,18 +1210,18 @@ elems_3: DO J = 1,NELE
 
 
       SUBROUTINE OFP3_ELFN ( JVEC, FEMAP_SET_ID, ITE, OT4_EROW )
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Processes element node force output requests for one subcase, all element types
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG
-      USE IOUNT1, ONLY                :  WRT_BUG, WRT_FIJ, ERR, F06
+      USE IOUNT1, ONLY            :  WRT_FIJ, ERR, F06
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, ELOUT_ELFN_BIT, ELDT_BUG_U_P_BIT, ELDT_F25_U_P_BIT, FATAL_ERR,NELE, IBIT,   &
                                          INT_SC_NUM, MBUG, MOGEL, SOL_NAME
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO
       USE PARAMS, ONLY                :  ELFORCEN, OTMSKIP
-      USE MODEL_STUF, ONLY            :  EDAT, EPNT, ETYPE, AGRID, EID, ELDT, ELGP, ELMTYP, ELOUT, METYPE, NUM_EMG_FATAL_ERRS,     &
-                                         PEB, PEG, PEL, PLY_NUM, TYPE, SCNUM, BGRID
+      USE MODEL_STUF, ONLY            :  EDAT, EPNT, ETYPE, ELDT, ELMTYP, ELOUT, METYPE, SCNUM
       USE LINK9_STUFF, ONLY           :  GID_OUT_ARRAY, EID_OUT_ARRAY, MAXREQ, OGEL
       USE OUTPUT4_MATRICES, ONLY      :  OTM_ELFN, TXT_ELFN
 
@@ -1293,12 +1291,12 @@ elems_3: DO J = 1,NELE
          DO J=1,NELE
             IF (ETYPE(J) == ELMTYP(I)) THEN
                ELOUT_ELFN = IAND(ELOUT(J,INT_SC_NUM),IBIT(ELOUT_ELFN_BIT))
-               WRT_BUG(6) = IAND(ELDT(J)            ,IBIT(ELDT_BUG_U_P_BIT))
+               SERIAL_ELEMENT%WRT_BUG(6) = IAND(ELDT(J)            ,IBIT(ELDT_BUG_U_P_BIT))
                WRT_FIJ(5) = IAND(ELDT(J)            ,IBIT(ELDT_F25_U_P_BIT))
                IF (ELOUT_ELFN > 0) THEN
                   NELREQ(I) = NELREQ(I) + 1
                ENDIF
-               IF (WRT_BUG(6) > 0) THEN
+               IF (SERIAL_ELEMENT%WRT_BUG(6) > 0) THEN
                   NBUG(I)   = NBUG(I)   + 1
                ENDIF
                IF (WRT_FIJ(5) > 0) THEN
@@ -1322,40 +1320,40 @@ reqs1:DO I=1,METYPE
          NUM_OGEL = 0
 
 elems_1: DO J = 1,NELE
-            EID   = EDAT(EPNT(J))
-            TYPE  = ETYPE(J)
+            SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+            SERIAL_ELEMENT%TYPE  = ETYPE(J)
             IF (ETYPE(J) == ELMTYP(I)) THEN
                ELOUT_ELFN = IAND(ELOUT(J,INT_SC_NUM), IBIT(ELOUT_ELFN_BIT))
                DUM_BUG(6) = IAND(ELDT(J)            , IBIT(ELDT_BUG_U_P_BIT))
                WRT_FIJ(5) = IAND(ELDT(J), IBIT(ELDT_F25_U_P_BIT))
 
                IF ((ELOUT_ELFN > 0) .OR. (DUM_BUG(6) > 0) .OR. (WRT_FIJ(5) > 0)) THEN
-                  PLY_NUM = 0                              ! 'Y' in call to EMG means write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'Y' )
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 0                              ! 'Y' in call to EMG means write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'Y' )
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE elems_1
                   ENDIF
-                  CALL ELMDIS
-                  CALL CALC_ELEM_NODE_FORCES
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL CALC_ELEM_NODE_FORCES ( SERIAL_ELEMENT )
                   IF      (ELFORCEN == 'BASIC') THEN       ! Transform to basic or global coords depending on ELFORCEN
                      CALL TRANSFORM_NODE_FORCES ( 'B' )
                   ELSE IF (ELFORCEN == 'GLOBAL') THEN
                      CALL TRANSFORM_NODE_FORCES ( 'G' )
                   ENDIF
                   IF (DUM_BUG(6) > 0) THEN                 ! Output grid point displs and loads in local elem or basic coords
-                     CALL ELMOUT ( J, DUM_BUG, SCNUM(INT_SC_NUM), OPT )
+                     CALL ELMOUT ( SERIAL_ELEMENT, J, DUM_BUG, SCNUM(INT_SC_NUM), OPT )
                   ENDIF
 
                   IF (ELOUT_ELFN > 0) THEN
                      NUM_ELEM = NUM_ELEM + 1
-                     EID_OUT_ARRAY(NUM_ELEM,1) = EID
-                     DO K=1,ELGP
-                        GID_OUT_ARRAY(NUM_ELEM,K) = AGRID(K)
+                     EID_OUT_ARRAY(NUM_ELEM,1) = SERIAL_ELEMENT%EID
+                     DO K=1,SERIAL_ELEMENT%ELGP
+                        GID_OUT_ARRAY(NUM_ELEM,K) = SERIAL_ELEMENT%AGRID(K)
                      ENDDO
 
                      I2 = 0
-                     DO K=1,ELGP
+                     DO K=1,SERIAL_ELEMENT%ELGP
                         NUM_OGEL = NUM_OGEL + 1
                         IF (NUM_OGEL > MAXREQ) THEN
                            WRITE(ERR,9200) SUBR_NAME, MAXREQ
@@ -1366,21 +1364,21 @@ elems_1: DO J = 1,NELE
                         DO L=1,6
                            OGEL(NUM_OGEL,L) = ZERO
                         ENDDO
-                        CALL GET_GRID_NUM_COMPS ( BGRID(K), NUM_COMPS, SUBR_NAME )
+                        CALL GET_GRID_NUM_COMPS ( SERIAL_ELEMENT%BGRID(K), NUM_COMPS, SUBR_NAME )
                         DO L=1,NUM_COMPS
                            I2 = I2 + 1
                            IF      (ELFORCEN == 'LOCAL') THEN
-                              OGEL(NUM_OGEL,L) = PEL(I2)
+                              OGEL(NUM_OGEL,L) = SERIAL_ELEMENT%PEL(I2)
                            ELSE IF (ELFORCEN == 'BASIC') THEN
-                              OGEL(NUM_OGEL,L) = PEB(I2)
+                              OGEL(NUM_OGEL,L) = SERIAL_ELEMENT%PEB(I2)
                            ELSE IF (ELFORCEN == 'GLOBAL') THEN
-                              OGEL(NUM_OGEL,L) = PEG(I2)
+                              OGEL(NUM_OGEL,L) = SERIAL_ELEMENT%PEG(I2)
                            ENDIF
                            IF (SOL_NAME(1:12) == 'GEN CB MODEL') THEN
                               OT4_EROW = OT4_EROW + 1
                               OTM_ELFN(OT4_EROW,JVEC) = OGEL(NUM_OGEL,L)
                               IF (JVEC == 1) THEN
-                                 WRITE(TXT_ELFN(OT4_EROW), 9191) OT4_EROW, OT4_DESCRIPTOR, TYPE, EID, AGRID(K), L
+                                 WRITE(TXT_ELFN(OT4_EROW), 9191) OT4_EROW, OT4_DESCRIPTOR, SERIAL_ELEMENT%TYPE, SERIAL_ELEMENT%EID, SERIAL_ELEMENT%AGRID(K), L
                               ENDIF
                            ENDIF
                         ENDDO
@@ -1388,7 +1386,7 @@ elems_1: DO J = 1,NELE
 
                      IF (NUM_ELEM == NELREQ(I)) THEN
                         CALL CHK_OGEL_ZEROS ( NUM_OGEL )
-                        CALL WRITE_ELEM_NODE_FORCE ( JVEC, ELGP, NUM_ELEM, IHDR )
+                        CALL WRITE_ELEM_NODE_FORCE ( JVEC, SERIAL_ELEMENT%ELGP, NUM_ELEM, IHDR )
                      ENDIF
                   ENDIF
 
@@ -1413,8 +1411,8 @@ elems_1: DO J = 1,NELE
 
       IF (IERROR > 0) THEN
          REQUEST = 'ELEMENT NODE FORCE'
-         WRITE(ERR,9201) TYPE, REQUEST, EID
-         WRITE(F06,9201) TYPE, REQUEST, EID
+         WRITE(ERR,9201) SERIAL_ELEMENT%TYPE, REQUEST, SERIAL_ELEMENT%EID
+         WRITE(F06,9201) SERIAL_ELEMENT%TYPE, REQUEST, SERIAL_ELEMENT%EID
       ENDIF
 
 
@@ -1437,12 +1435,13 @@ elems_1: DO J = 1,NELE
 
 
       SUBROUTINE OFP3_STRE_NO_PCOMP ( JVEC, FEMAP_SET_ID, ITE, OT4_EROW )
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Processes element stress output requests for non PCOMP elements for one subcase. Also write Output Transformation Matrices (OTM's)
 ! for stresses for Craig-Bampton models)
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  WRT_BUG, ERR, F06
+      USE IOUNT1, ONLY            :  ERR, F06
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, ELOUT_STRE_BIT, FATAL_ERR, IBIT, INT_SC_NUM,                                &
                                          MAX_STRESS_POINTS, MBUG, MOGEL,                                                           &
                                          NELE, NCBAR, NCBUSH, NCELAS1, NCELAS2, NCELAS3, NCELAS4, NCHEXA8, NCHEXA20, NCPENTA6,     &
@@ -1452,8 +1451,7 @@ elems_1: DO J = 1,NELE
       USE CONSTANTS_1, ONLY           :  ZERO, ONE, FOUR
       USE FEMAP_ARRAYS, ONLY          :  FEMAP_EL_NUMS
       USE PARAMS, ONLY                :  OTMSKIP, PRTNEU
-      USE MODEL_STUF, ONLY            :  AGRID, ANY_STRE_OUTPUT, EDAT, EPNT, ETYPE, EID, ELGP, ELMTYP, ELOUT,                      &
-                                         METYPE, NUM_SEi, NUM_EMG_FATAL_ERRS, PCOMP_PROPS, PLY_NUM, STRESS, TYPE, SHELL_STR_ANGLE
+      USE MODEL_STUF, ONLY            :  ANY_STRE_OUTPUT, EDAT, EPNT, ETYPE, ELMTYP, ELOUT, METYPE, NUM_SEi
       USE CC_OUTPUT_DESCRIBERS, ONLY  :  STRE_LOC, STRE_OPT
       USE LINK9_STUFF, ONLY           :  EID_OUT_ARRAY, GID_OUT_ARRAY, MAXREQ, OGEL, POLY_FIT_ERR, POLY_FIT_ERR_INDEX
       USE OUTPUT4_MATRICES, ONLY      :  OTM_STRE, TXT_STRE
@@ -1550,8 +1548,8 @@ elems_1: DO J = 1,NELE
 
       DO I=1,METYPE
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
                IF (ETYPE(J) == ELMTYP(I)) THEN
                   IF ((STRE_LOC == 'CORNER  ') .OR.                                                                                &
                       (STRE_LOC == 'GAUSS   ') .OR.                                                                                &
@@ -1585,62 +1583,62 @@ reqs5:DO I=1,METYPE
 
 elems_5: DO J = 1,NELE
 
-            CALL IS_ELEM_PCOMP_PROPS ( J )                 ! PCOMP shells were left out of the NELREQ count above (their results
-            IF (PCOMP_PROPS == 'Y') CYCLE elems_5            ! are ply results); skip them here too, or they take PSHELL rows
-            EID   = EDAT(EPNT(J))
-            TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )                 ! PCOMP shells were left out of the NELREQ count above (their results
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'Y') CYCLE elems_5            ! are ply results); skip them here too, or they take PSHELL rows
+            SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+            SERIAL_ELEMENT%TYPE  = ETYPE(J)
             IF (ETYPE(J) == ELMTYP(I)) THEN
                ELOUT_STRE = IAND(ELOUT(J,INT_SC_NUM),IBIT(ELOUT_STRE_BIT))
                IF (ELOUT_STRE > 0) THEN
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE elems_5
                   ENDIF
-                  CALL ELMDIS
+                  CALL ELMDIS ( SERIAL_ELEMENT )
 
                   DO M=1,NUM_PTS(I)
-                     CALL ELEM_STRE_STRN_ARRAYS ( M )
-                     STRESS_RAW(:,M) = STRESS(:)
+                     CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, M )
+                     STRESS_RAW(:,M) = SERIAL_ELEMENT%STRESS(:)
                   ENDDO
 
-                  STRESS_OUT(:,1) = STRESS(:)            ! Set STRESS_OUT for NUM_PTS(I) = 1
+                  STRESS_OUT(:,1) = SERIAL_ELEMENT%STRESS(:)            ! Set STRESS_OUT for NUM_PTS(I) = 1
 
                   IF ((STRE_LOC == 'CORNER  ') .OR.                                                                                &
                       (STRE_LOC == 'GAUSS   ') .OR.                                                                                &
-                      (TYPE(1:4) == 'HEXA') .OR.                                                                                   &
-                      (TYPE(1:5) == 'PENTA') .OR.                                                                                  &
-                      (TYPE(1:5) == 'TETRA') .OR.                                                                                  &
-                      (TYPE(1:5) == 'QUAD8') .OR. (TYPE(1:5) == 'TRIA6')) THEN
+                      (SERIAL_ELEMENT%TYPE(1:4) == 'HEXA') .OR.                                                                                   &
+                      (SERIAL_ELEMENT%TYPE(1:5) == 'PENTA') .OR.                                                                                  &
+                      (SERIAL_ELEMENT%TYPE(1:5) == 'TETRA') .OR.                                                                                  &
+                      (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6')) THEN
 
-                     IF (TYPE(1:5) == 'TRIA6') THEN        ! Evaluated directly at the centroid and corners, element system
+                     IF (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6') THEN        ! Evaluated directly at the centroid and corners, element system
                         STRESS_OUT(:,1:NUM_PTS(I)) = STRESS_RAW(:,1:NUM_PTS(I))
                         ! MSC convention: the CEN value is the plain average of the printed corner values (each corner in its own
                         ! output system), for stresses, strains and element forces alike.
                         STRESS_OUT(:,1) = SUM(STRESS_OUT(:,2:NUM_PTS(I)), DIM=2) / REAL(NUM_PTS(I)-1, DOUBLE)
 
-                     ELSE IF (TYPE(1:5) == 'QUAD4') THEN
+                     ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD4') THEN
                         CALL POLYNOM_FIT_STRE_STRN ( STRESS_RAW, 9, NUM_PTS(I), STRESS_OUT, STRESS_OUT_PCT_ERR,                    &
                                                      STRESS_OUT_ERR_INDEX, PCT_ERR_MAX )
 
-                     ELSE IF (TYPE(1:5) == 'QUAD8') THEN   ! Evaluated directly at the centroid and corners in the local system
+                     ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8') THEN   ! Evaluated directly at the centroid and corners in the local system
                                                            ! of each point; rotate to the element (output) system there.
                         DO M=1,NUM_PTS(I)
                            STRESS_OUT(:,M) = STRESS_RAW(:,M)
-                           CALL PLANE_COORD_TRANS_21( SHELL_STR_ANGLE( M ), TEL, '')
+                           CALL PLANE_COORD_TRANS_21( SERIAL_ELEMENT%SHELL_STR_ANGLE( M ), TEL, '')
                            CALL TRANSFORM_SHELL_STR( TEL, STRESS_OUT(:,M), ONE)
                         ENDDO
                         ! MSC convention: the CEN value is the plain average of the printed corner values (each corner in its own
                         ! output system), for stresses, strains and element forces alike.
                         STRESS_OUT(:,1) = SUM(STRESS_OUT(:,2:NUM_PTS(I)), DIM=2) / REAL(NUM_PTS(I)-1, DOUBLE)
 
-                     ELSE IF ((TYPE(1:4) == 'HEXA') .OR.                                                                           &
-                              (TYPE(1:5) == 'PENTA') .OR.                                                                          &
-                              (TYPE(1:5) == 'TETRA')) THEN
+                     ELSE IF ((SERIAL_ELEMENT%TYPE(1:4) == 'HEXA') .OR.                                                                           &
+                              (SERIAL_ELEMENT%TYPE(1:5) == 'PENTA') .OR.                                                                          &
+                              (SERIAL_ELEMENT%TYPE(1:5) == 'TETRA')) THEN
 ! Stresses are directly evaluated at the corner grid points. If they are going to be evaluated at Gauss points
 ! then extrapolated to grid points, that should be done here, in POLYNOM_FIT_STRE_STRN, or in an equivalent subroutine.
                         STRESS_OUT(:,:) = STRESS_RAW(:,:)
@@ -1652,7 +1650,7 @@ elems_5: DO J = 1,NELE
 do_stress_pts:    DO M=1,NUM_PTS(I)
 
                      DO K=1,9
-                        STRESS(K) = STRESS_OUT(K,M)
+                        SERIAL_ELEMENT%STRESS(K) = STRESS_OUT(K,M)
                      ENDDO
 
                      CALL CALC_ELEM_STRESSES ( MAXREQ, NUM_OGEL, J, 'Y', 'N' )
@@ -1661,8 +1659,8 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
 
                         CALL GET_STRESS_ITEM_DATA
 
-                        IF ((TYPE == 'BAR     ') .OR. (TYPE == 'TRIA3   ') .OR. (TYPE == 'QUAD4   ') .OR.                               &
-                            (TYPE == 'TRIA6   ') .OR. (TYPE == 'QUAD8   ')) THEN
+                        IF ((SERIAL_ELEMENT%TYPE == 'BAR     ') .OR. (SERIAL_ELEMENT%TYPE == 'TRIA3   ') .OR. (SERIAL_ELEMENT%TYPE == 'QUAD4   ') .OR.                               &
+                            (SERIAL_ELEMENT%TYPE == 'TRIA6   ') .OR. (SERIAL_ELEMENT%TYPE == 'QUAD8   ')) THEN
                            DO L=1,2
                               DO K=1,NUM_OTM_ENTRIES
                                  OT4_EROW = OT4_EROW + 1
@@ -1670,19 +1668,19 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
                                  IF (JVEC == 1) THEN
                                     IF ((STRE_LOC == 'CORNER  ') .OR. (STRE_LOC == 'GAUSS   ')) THEN
                                        IF (M == 1) THEN
-                                          IF (TYPE(1:5) == 'QUAD4') THEN
-                                             WRITE(TXT_STRE(OT4_EROW),9190) OT4_EROW, OT4_DESCRIPTOR, TYPE, EID,                   &
+                                          IF (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD4') THEN
+                                             WRITE(TXT_STRE(OT4_EROW),9190) OT4_EROW, OT4_DESCRIPTOR, SERIAL_ELEMENT%TYPE, SERIAL_ELEMENT%EID,                   &
                                                                            STRESS_ITEM(K+(L-1)*NUM_OTM_ENTRIES)
                                           ELSE
-                                             WRITE(TXT_STRE(OT4_EROW), 9193) OT4_EROW, OT4_DESCRIPTOR, TYPE, EID,                  &
+                                             WRITE(TXT_STRE(OT4_EROW), 9193) OT4_EROW, OT4_DESCRIPTOR, SERIAL_ELEMENT%TYPE, SERIAL_ELEMENT%EID,                  &
                                                                              STRESS_ITEM(K+(L-1)*NUM_OTM_ENTRIES)
                                           ENDIF
                                        ELSE
-                                          WRITE(TXT_STRE(OT4_EROW),9191) OT4_EROW, OT4_DESCRIPTOR, TYPE, EID, AGRID(M-1),          &
+                                          WRITE(TXT_STRE(OT4_EROW),9191) OT4_EROW, OT4_DESCRIPTOR, SERIAL_ELEMENT%TYPE, SERIAL_ELEMENT%EID, SERIAL_ELEMENT%AGRID(M-1),          &
                                                                          STRESS_ITEM(K+(L-1)*NUM_OTM_ENTRIES)
                                        ENDIF
                                     ELSE
-                                       WRITE(TXT_STRE(OT4_EROW), 9192) OT4_EROW, OT4_DESCRIPTOR, TYPE, EID,                        &
+                                       WRITE(TXT_STRE(OT4_EROW), 9192) OT4_EROW, OT4_DESCRIPTOR, SERIAL_ELEMENT%TYPE, SERIAL_ELEMENT%EID,                        &
                                                                        STRESS_ITEM(K+(L-1)*NUM_OTM_ENTRIES)
                                     ENDIF
                                  ENDIF
@@ -1693,7 +1691,7 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
                               OT4_EROW = OT4_EROW + 1
                               OTM_STRE(OT4_EROW,JVEC) = OGEL(NUM_OGEL,K)
                               IF (JVEC == 1) THEN
-                                 WRITE(TXT_STRE(OT4_EROW), 9193) OT4_EROW, OT4_DESCRIPTOR, TYPE, EID, STRESS_ITEM(K)
+                                 WRITE(TXT_STRE(OT4_EROW), 9193) OT4_EROW, OT4_DESCRIPTOR, SERIAL_ELEMENT%TYPE, SERIAL_ELEMENT%EID, STRESS_ITEM(K)
                               ENDIF
                            ENDDO
                         ENDIF
@@ -1707,20 +1705,20 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
                      ENDIF
 
                      NUM_OGEL_ROWS = NUM_OGEL_ROWS + 1
-                     EID_OUT_ARRAY(NUM_OGEL_ROWS,1) = EID
+                     EID_OUT_ARRAY(NUM_OGEL_ROWS,1) = SERIAL_ELEMENT%EID
                      GID_OUT_ARRAY(NUM_OGEL_ROWS,1) = 0
                      IF ((STRE_LOC == 'CORNER  ') .OR. (STRE_LOC == 'GAUSS   ')) THEN
-                        IF (TYPE(1:5) == 'QUAD4') THEN
+                        IF (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD4') THEN
                            POLY_FIT_ERR(NUM_OGEL_ROWS)       = STRESS_OUT_PCT_ERR(M)
                            POLY_FIT_ERR_INDEX(NUM_OGEL_ROWS) = STRESS_OUT_ERR_INDEX(M)
                         ENDIF
                      ENDIF
-                     IF ((TYPE(1:5) == 'TRIA6') .OR. (TYPE(1:5) == 'QUAD8')) THEN   ! No extrapolation, so no fit error
+                     IF ((SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8')) THEN   ! No extrapolation, so no fit error
                         POLY_FIT_ERR(NUM_OGEL_ROWS)       = ZERO
                         POLY_FIT_ERR_INDEX(NUM_OGEL_ROWS) = 1
                      ENDIF
-                     DO K=1,ELGP
-                        GID_OUT_ARRAY(NUM_OGEL_ROWS,K+1) = AGRID(K)
+                     DO K=1,SERIAL_ELEMENT%ELGP
+                        GID_OUT_ARRAY(NUM_OGEL_ROWS,K+1) = SERIAL_ELEMENT%AGRID(K)
                      ENDDO
 
                   ENDDO do_stress_pts
@@ -1729,9 +1727,9 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
                      IF (NUM_OGEL_ROWS == NELREQ(I)) THEN
                         CALL CHK_OGEL_ZEROS ( NUM_OGEL )
  100                    FORMAT("*DEBUG:      ",A,"; ELEMENT_TYPE=",A,"; TABLE_NAME=",A,"; ITABLE=",I8)
-                        WRITE(ERR,100) "A",TYPE,TABLE_NAME,ITABLE
-                        CALL SET_OES_TABLE_NAME(TYPE, TABLE_NAME, ITABLE)
-                        WRITE(ERR,100) "B",TYPE,TABLE_NAME,ITABLE
+                        WRITE(ERR,100) "A",SERIAL_ELEMENT%TYPE,TABLE_NAME,ITABLE
+                        CALL SET_OES_TABLE_NAME(SERIAL_ELEMENT%TYPE, TABLE_NAME, ITABLE)
+                        WRITE(ERR,100) "B",SERIAL_ELEMENT%TYPE,TABLE_NAME,ITABLE
                         CALL WRITE_ELEM_STRESSES ( JVEC, NUM_OGEL_ROWS, IHDR, NUM_PTS(I), ITABLE )
                         EXIT
                      ENDIF
@@ -1756,24 +1754,24 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out BUSH stresses
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCBUSH, 6, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:4) == 'BUSH') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRESSES ( NCBUSH, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -1787,24 +1785,24 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out ELAS1 stresses
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCELAS1, 2, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:5) == 'ELAS1') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRESSES ( NCELAS1, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -1818,24 +1816,24 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out ELAS2 stresses
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCELAS2, 2, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:5) == 'ELAS2') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRESSES ( NCELAS2, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -1849,24 +1847,24 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out ELAS3 stresses
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCELAS3, 2, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:5) == 'ELAS3') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRESSES ( NCELAS3, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -1880,24 +1878,24 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out ELAS4 stresses
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCELAS4, 2, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:5) == 'ELAS4') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRESSES ( NCELAS4, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -1911,24 +1909,24 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out ROD stresses
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCROD, 4, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:3) == 'ROD') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRESSES ( NCROD, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -1942,24 +1940,24 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out BAR stresses
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCBAR, 12, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:3) == 'BAR') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRESSES ( NCBAR, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -1973,24 +1971,24 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out TRIA3K stresses
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCTRIA3K, 22, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:6) == 'TRIA3K') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRESSES ( NCTRIA3K, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -2004,24 +2002,24 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out TRIA3 stresses
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCTRIA3, 22, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:6) == 'TRIA3 ') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRESSES ( NCTRIA3, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -2035,24 +2033,24 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out QUAD4K stresses
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCQUAD4K, 22, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:6) == 'QUAD4K') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRESSES ( NCQUAD4K, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -2066,24 +2064,24 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out QUAD4 stresses
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCQUAD4, 22, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:6) == 'QUAD4 ') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRESSES ( NCQUAD4, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -2097,24 +2095,24 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out HEXA8 stresses
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCHEXA8, 12, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:6) == 'HEXA8 ') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRESSES ( NCHEXA8, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -2128,24 +2126,24 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out HEXA20 stresses
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCHEXA20, 12, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:6) == 'HEXA20') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRESSES ( NCHEXA20, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -2159,24 +2157,24 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out PENTA6 stresses
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCPENTA6, 12, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:7) == 'PENTA6 ') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRESSES ( NCPENTA6, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -2190,24 +2188,24 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out PENTA15 stresses
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCPENTA15, 12, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:7) == 'PENTA15') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRESSES ( NCPENTA15, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -2221,24 +2219,24 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out TETRA4 stresses
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCTETRA4, 12, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:7) == 'TETRA4 ') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRESSES ( NCTETRA4, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -2252,24 +2250,24 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out TETRA10 stresses
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCTETRA10, 12, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:7) == 'TETRA10') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRESSES ( NCTETRA10, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -2283,24 +2281,24 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out SHEAR stresses
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCSHEAR, 22, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:5) == 'SHEAR') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRESSES ( NCSHEAR, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -2314,8 +2312,8 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
 
       IF (IERROR > 0) THEN
          REQUEST = 'ELEMENT STRESS'
-         WRITE(ERR,9201) TYPE, REQUEST, EID
-         WRITE(F06,9201) TYPE, REQUEST, EID
+         WRITE(ERR,9201) SERIAL_ELEMENT%TYPE, REQUEST, SERIAL_ELEMENT%EID
+         WRITE(F06,9201) SERIAL_ELEMENT%TYPE, REQUEST, SERIAL_ELEMENT%EID
       ENDIF
 
 
@@ -2352,18 +2350,18 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
          STRESS_ITEM(II)(1:) = ' '
       ENDDO
 
-      IF       (TYPE(1:5) == 'ELAS1') THEN
+      IF       (SERIAL_ELEMENT%TYPE(1:5) == 'ELAS1') THEN
          NUM_OTM_ENTRIES = 1
          STRESS_ITEM( 1) = 'Spring elem stress  '
 
-      ELSE IF  (TYPE(1:3) == 'ROD'  ) THEN
+      ELSE IF  (SERIAL_ELEMENT%TYPE(1:3) == 'ROD'  ) THEN
          NUM_OTM_ENTRIES = 4
          STRESS_ITEM( 1) = 'Axial Stress        '
          STRESS_ITEM( 2) = 'MS - Axial          '
          STRESS_ITEM( 3) = 'Torsional Stress    '
          STRESS_ITEM( 4) = 'MS - Torsion        '
 
-      ELSE IF  (TYPE(1:3) == 'BAR'  ) THEN
+      ELSE IF  (SERIAL_ELEMENT%TYPE(1:3) == 'BAR'  ) THEN
          NUM_OTM_ENTRIES = 9
          STRESS_ITEM( 1) = 'SA1: Stress Pt1 EndA'  ;  STRESS_ITEM(10) = 'SB1: Stress Pt1 EndB'
          STRESS_ITEM( 2) = 'SA2: Stress Pt2 EndA'  ;  STRESS_ITEM(11) = 'SB2: Stress Pt2 EndB'
@@ -2375,7 +2373,7 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
          STRESS_ITEM( 8) = 'MS-Tension          '  ;  STRESS_ITEM(17) = 'MS-Compression      '
          STRESS_ITEM( 9) = 'Torsional Stress    '  ;  STRESS_ITEM(18) = 'MS-Torsion          '
 
-      ELSE IF ((TYPE(1:5) == 'TRIA3') .OR. (TYPE(1:5) == 'QUAD4') .OR. (TYPE(1:5) == 'TRIA6') .OR. (TYPE(1:5) == 'QUAD8')) THEN
+      ELSE IF ((SERIAL_ELEMENT%TYPE(1:5) == 'TRIA3') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD4') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8')) THEN
          NUM_OTM_ENTRIES = 10
          STRESS_ITEM( 1) = 'Fibre Dist      -Z1 '  ;  STRESS_ITEM(11) = 'Fibre Dist      +Z1 '
          STRESS_ITEM( 2) = 'Normal X Stress -Z1 '  ;  STRESS_ITEM(12) = 'Normal X Stress +Z1 '
@@ -2394,13 +2392,13 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
          STRESS_ITEM( 9) = 'Shear XZ Stress avg '  ;  STRESS_ITEM(19) = 'Shear XZ Stress avg '
          STRESS_ITEM(10) = 'Shear YZ Stress avg '  ;  STRESS_ITEM(20) = 'Shear XZ Stress avg '
 
-      ELSE IF  (TYPE(1:5) == 'SHEAR') THEN                 ! One OGEL row per shear panel (see SHELL_STRESS_OUTPUTS)
+      ELSE IF  (SERIAL_ELEMENT%TYPE(1:5) == 'SHEAR') THEN                 ! One OGEL row per shear panel (see SHELL_STRESS_OUTPUTS)
          NUM_OTM_ENTRIES = 3
          STRESS_ITEM( 1) = 'Normal X Stress     '
          STRESS_ITEM( 2) = 'Normal Y Stress     '
          STRESS_ITEM( 3) = 'Shear XY Stress     '
 
-      ELSE IF  (TYPE(1:6) == 'USERIN') THEN
+      ELSE IF  (SERIAL_ELEMENT%TYPE(1:6) == 'USERIN') THEN
          NUM_OTM_ENTRIES = 9
          STRESS_ITEM( 1) = '*** Not Defined ****'
          STRESS_ITEM( 2) = '*** Not Defined ****'
@@ -2412,7 +2410,7 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
          STRESS_ITEM( 8) = '*** Not Defined ****'
          STRESS_ITEM( 9) = '*** Not Defined ****'
 
-      ELSE IF ((TYPE(1:4) == 'HEXA') .OR. (TYPE(1:5) == 'PENTA') .OR. (TYPE(1:5) == 'TETRA')) THEN
+      ELSE IF ((SERIAL_ELEMENT%TYPE(1:4) == 'HEXA') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'PENTA') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TETRA')) THEN
          NUM_OTM_ENTRIES = 8
          STRESS_ITEM( 1) = 'Normal x Stress     '
          STRESS_ITEM( 2) = 'Normal y Stress     '
@@ -2435,12 +2433,13 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
 
 
       SUBROUTINE OFP3_STRN_NO_PCOMP ( JVEC, FEMAP_SET_ID, ITE, OT4_EROW )
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Processes element strain output requests for non PCOMP elements for one subcase. Also write Output Transformation Matrices (OTM's)
 ! for strains for Craig-Bampton models)
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  WRT_BUG, ERR, F06
+      USE IOUNT1, ONLY            :  ERR, F06
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, ELOUT_STRN_BIT, FATAL_ERR, IBIT, INT_SC_NUM,                                &
                                          MAX_STRESS_POINTS, MBUG, MOGEL,                                                           &
                                          NELE, NCBAR, NCBUSH, NCELAS1, NCELAS2, NCELAS3, NCELAS4, NCHEXA8, NCHEXA20, NCPENTA6,     &
@@ -2450,8 +2449,7 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
       USE CONSTANTS_1, ONLY           :  ZERO, TWO, FOUR
       USE FEMAP_ARRAYS, ONLY          :  FEMAP_EL_NUMS
       USE PARAMS, ONLY                :  OTMSKIP, PRTNEU
-      USE MODEL_STUF, ONLY            :  AGRID, ANY_STRN_OUTPUT, EDAT, EPNT, ETYPE, EID, ELGP, ELMTYP, ELOUT,                      &
-                                         METYPE, NUM_SEi, NUM_EMG_FATAL_ERRS, PCOMP_PROPS, PLY_NUM, STRAIN, TYPE, SHELL_STR_ANGLE
+      USE MODEL_STUF, ONLY            :  ANY_STRN_OUTPUT, EDAT, EPNT, ETYPE, ELMTYP, ELOUT, METYPE, NUM_SEi
       USE CC_OUTPUT_DESCRIBERS, ONLY  :  STRN_LOC, STRN_OPT
       USE LINK9_STUFF, ONLY           :  EID_OUT_ARRAY, GID_OUT_ARRAY, MAXREQ, OGEL, POLY_FIT_ERR, POLY_FIT_ERR_INDEX
       USE OUTPUT4_MATRICES, ONLY      :  OTM_STRN, TXT_STRN
@@ -2550,8 +2548,8 @@ do_stress_pts:    DO M=1,NUM_PTS(I)
             (ELMTYP(I)(1:4) == 'HEXA' ) .OR. (ELMTYP(I)(1:5) == 'PENTA') .OR. (ELMTYP(I)(1:5) == 'TETRA') .OR.                     &
             (ELMTYP(I)(1:4) == 'BUSH' ) .OR. (ELMTYP(I)(1:5) == 'QUAD8') .OR. (ELMTYP(I)(1:5) == 'TRIA6')) THEN
             DO J=1,NELE
-               CALL IS_ELEM_PCOMP_PROPS ( J )
-               IF (PCOMP_PROPS == 'N') THEN
+               CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+               IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
                   IF (ETYPE(J) == ELMTYP(I)) THEN
                   IF ((STRN_LOC == 'CORNER  ') .OR.                                                                                &
                       (STRN_LOC == 'GAUSS   ') .OR.                                                                                &
@@ -2584,64 +2582,64 @@ reqs7:DO I=1,METYPE
          NUM_OGEL = 0
 elems_7: DO J = 1,NELE
 
-            CALL IS_ELEM_PCOMP_PROPS ( J )                 ! PCOMP shells were left out of the NELREQ count above (their results
-            IF (PCOMP_PROPS == 'Y') CYCLE elems_7            ! are ply results); skip them here too, or they take PSHELL rows
-            EID   = EDAT(EPNT(J))
-            TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )                 ! PCOMP shells were left out of the NELREQ count above (their results
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'Y') CYCLE elems_7            ! are ply results); skip them here too, or they take PSHELL rows
+            SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+            SERIAL_ELEMENT%TYPE  = ETYPE(J)
             IF (ETYPE(J) == ELMTYP(I)) THEN
                ELOUT_STRN = IAND(ELOUT(J,INT_SC_NUM),IBIT(ELOUT_STRN_BIT))
                IF (ELOUT_STRN > 0) THEN
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )! Calc SEi matrices
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )! Calc SEi matrices
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE elems_7
                   ENDIF
-                  CALL ELMDIS
+                  CALL ELMDIS ( SERIAL_ELEMENT )
 
                   DO M=1,NUM_PTS(I)
-                     CALL ELEM_STRE_STRN_ARRAYS ( M )
+                     CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, M )
                      DO K=1,9
-                        STRAIN_RAW(K,M) = STRAIN(K)
+                        STRAIN_RAW(K,M) = SERIAL_ELEMENT%STRAIN(K)
                      ENDDO
                   ENDDO
 
-                  STRAIN_OUT(:,1) = STRAIN(:)              ! Set STRAIN_OUT for NUM_PTS(I) = 1
+                  STRAIN_OUT(:,1) = SERIAL_ELEMENT%STRAIN(:)              ! Set STRAIN_OUT for NUM_PTS(I) = 1
 
                   IF ((STRN_LOC == 'CORNER  ') .OR.                                                                                &
                       (STRN_LOC == 'GAUSS   ') .OR.                                                                                &
-                      (TYPE(1:4) == 'HEXA') .OR.                                                                                   &
-                      (TYPE(1:5) == 'PENTA') .OR.                                                                                  &
-                      (TYPE(1:5) == 'TETRA') .OR.                                                                                  &
-                      (TYPE(1:5) == 'QUAD8') .OR. (TYPE(1:5) == 'TRIA6')) THEN
+                      (SERIAL_ELEMENT%TYPE(1:4) == 'HEXA') .OR.                                                                                   &
+                      (SERIAL_ELEMENT%TYPE(1:5) == 'PENTA') .OR.                                                                                  &
+                      (SERIAL_ELEMENT%TYPE(1:5) == 'TETRA') .OR.                                                                                  &
+                      (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6')) THEN
 
-                     IF (TYPE(1:5) == 'TRIA6') THEN        ! Evaluated directly at the centroid and corners, element system
+                     IF (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6') THEN        ! Evaluated directly at the centroid and corners, element system
                         STRAIN_OUT(:,1:NUM_PTS(I)) = STRAIN_RAW(:,1:NUM_PTS(I))
                         ! MSC convention: the CEN value is the plain average of the printed corner values (each corner in its own
                         ! output system), for stresses, strains and element forces alike.
                         STRAIN_OUT(:,1) = SUM(STRAIN_OUT(:,2:NUM_PTS(I)), DIM=2) / REAL(NUM_PTS(I)-1, DOUBLE)
 
-                     ELSE IF (TYPE(1:5) == 'QUAD4') THEN
+                     ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD4') THEN
                         CALL POLYNOM_FIT_STRE_STRN ( STRAIN_RAW, 9, NUM_PTS(I), STRAIN_OUT, STRAIN_OUT_PCT_ERR,                    &
                                                      STRAIN_OUT_ERR_INDEX, PCT_ERR_MAX )
 
-                     ELSE IF (TYPE(1:5) == 'QUAD8') THEN   ! Evaluated directly at the centroid and corners in the local system
+                     ELSE IF (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8') THEN   ! Evaluated directly at the centroid and corners in the local system
                                                            ! of each point; rotate to the element (output) system there.
                         DO M=1,NUM_PTS(I)
                            STRAIN_OUT(:,M) = STRAIN_RAW(:,M)
-                           CALL PLANE_COORD_TRANS_21( SHELL_STR_ANGLE( M ), TEL, '')
+                           CALL PLANE_COORD_TRANS_21( SERIAL_ELEMENT%SHELL_STR_ANGLE( M ), TEL, '')
                            CALL TRANSFORM_SHELL_STR( TEL, STRAIN_OUT(:,M), TWO)
                         ENDDO
                         ! MSC convention: the CEN value is the plain average of the printed corner values (each corner in its own
                         ! output system), for stresses, strains and element forces alike.
                         STRAIN_OUT(:,1) = SUM(STRAIN_OUT(:,2:NUM_PTS(I)), DIM=2) / REAL(NUM_PTS(I)-1, DOUBLE)
 
-                     ELSE IF ((TYPE(1:4) == 'HEXA') .OR.                                                                           &
-                              (TYPE(1:5) == 'PENTA') .OR.                                                                          &
-                              (TYPE(1:5) == 'TETRA')) THEN
+                     ELSE IF ((SERIAL_ELEMENT%TYPE(1:4) == 'HEXA') .OR.                                                                           &
+                              (SERIAL_ELEMENT%TYPE(1:5) == 'PENTA') .OR.                                                                          &
+                              (SERIAL_ELEMENT%TYPE(1:5) == 'TETRA')) THEN
 ! Strains are directly evaluated at the corner grid points. If they are going to be evaluated at Gauss points
 ! then extrapolated to grid points, that should be done here, in POLYNOM_FIT_STRE_STRN, or in an equivalent subroutine.
                         STRAIN_OUT(:,:) = STRAIN_RAW(:,:)
@@ -2653,7 +2651,7 @@ elems_7: DO J = 1,NELE
 do_strain_pts:    DO M=1,NUM_PTS(I)
 
                      DO K=1,9
-                        STRAIN(K) = STRAIN_OUT(K,M)
+                        SERIAL_ELEMENT%STRAIN(K) = STRAIN_OUT(K,M)
                      ENDDO
                      CALL CALC_ELEM_STRAINS ( MAXREQ, NUM_OGEL, J, 'Y', 'N' )
                                                               ! If CB soln, write rows of OGEL, from CALC_ELEM_STRAINS, to OTM_STRN
@@ -2661,8 +2659,8 @@ do_strain_pts:    DO M=1,NUM_PTS(I)
 
                         CALL GET_STRAIN_ITEM_DATA
 
-                        IF ((TYPE == 'TRIA3   ') .OR. (TYPE == 'QUAD4   ') .OR. (TYPE == 'TRIA6   ') .OR.                               &
-                            (TYPE == 'QUAD8   ')) THEN
+                        IF ((SERIAL_ELEMENT%TYPE == 'TRIA3   ') .OR. (SERIAL_ELEMENT%TYPE == 'QUAD4   ') .OR. (SERIAL_ELEMENT%TYPE == 'TRIA6   ') .OR.                               &
+                            (SERIAL_ELEMENT%TYPE == 'QUAD8   ')) THEN
                            DO L=1,2
                               DO K=1,NUM_OTM_ENTRIES
                                  OT4_EROW = OT4_EROW + 1
@@ -2670,19 +2668,19 @@ do_strain_pts:    DO M=1,NUM_PTS(I)
                                  IF (JVEC == 1) THEN
                                     IF ((STRN_LOC == 'CORNER  ') .OR. (STRN_LOC == 'GAUSS   ')) THEN
                                        IF (M == 1) THEN
-                                          IF (TYPE(1:5) == 'QUAD4') THEN
-                                             WRITE(TXT_STRN(OT4_EROW),9190) OT4_EROW, OT4_DESCRIPTOR, TYPE, EID,                   &
+                                          IF (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD4') THEN
+                                             WRITE(TXT_STRN(OT4_EROW),9190) OT4_EROW, OT4_DESCRIPTOR, SERIAL_ELEMENT%TYPE, SERIAL_ELEMENT%EID,                   &
                                                                            STRAIN_ITEM(K+(L-1)*NUM_OTM_ENTRIES)
                                           ELSE
-                                             WRITE(TXT_STRN(OT4_EROW), 9193) OT4_EROW, OT4_DESCRIPTOR, TYPE, EID,                  &
+                                             WRITE(TXT_STRN(OT4_EROW), 9193) OT4_EROW, OT4_DESCRIPTOR, SERIAL_ELEMENT%TYPE, SERIAL_ELEMENT%EID,                  &
                                                                              STRAIN_ITEM(K+(L-1)*NUM_OTM_ENTRIES)
                                           ENDIF
                                        ELSE
-                                          WRITE(TXT_STRN(OT4_EROW),9191) OT4_EROW, OT4_DESCRIPTOR, TYPE, EID, AGRID(M-1),          &
+                                          WRITE(TXT_STRN(OT4_EROW),9191) OT4_EROW, OT4_DESCRIPTOR, SERIAL_ELEMENT%TYPE, SERIAL_ELEMENT%EID, SERIAL_ELEMENT%AGRID(M-1),          &
                                                                          STRAIN_ITEM(K+(L-1)*NUM_OTM_ENTRIES)
                                        ENDIF
                                     ELSE
-                                       WRITE(TXT_STRN(OT4_EROW), 9192) OT4_EROW, OT4_DESCRIPTOR, TYPE, EID,                        &
+                                       WRITE(TXT_STRN(OT4_EROW), 9192) OT4_EROW, OT4_DESCRIPTOR, SERIAL_ELEMENT%TYPE, SERIAL_ELEMENT%EID,                        &
                                                                        STRAIN_ITEM(K+(L-1)*NUM_OTM_ENTRIES)
                                     ENDIF
                                  ENDIF
@@ -2693,7 +2691,7 @@ do_strain_pts:    DO M=1,NUM_PTS(I)
                               OT4_EROW = OT4_EROW + 1
                               OTM_STRN(OT4_EROW,JVEC) = OGEL(NUM_OGEL,K)
                               IF (JVEC == 1) THEN
-                                 WRITE(TXT_STRN(OT4_EROW), 9192) OT4_EROW, OT4_DESCRIPTOR, TYPE, EID, STRAIN_ITEM(K)
+                                 WRITE(TXT_STRN(OT4_EROW), 9192) OT4_EROW, OT4_DESCRIPTOR, SERIAL_ELEMENT%TYPE, SERIAL_ELEMENT%EID, STRAIN_ITEM(K)
                               ENDIF
                            ENDDO
                         ENDIF
@@ -2707,20 +2705,20 @@ do_strain_pts:    DO M=1,NUM_PTS(I)
                      ENDIF
 
                      NUM_OGEL_ROWS = NUM_OGEL_ROWS + 1
-                     EID_OUT_ARRAY(NUM_OGEL_ROWS,1) = EID
+                     EID_OUT_ARRAY(NUM_OGEL_ROWS,1) = SERIAL_ELEMENT%EID
                      GID_OUT_ARRAY(NUM_OGEL_ROWS,1) = 0
                      IF ((STRN_LOC == 'CORNER  ') .OR. (STRN_LOC == 'GAUSS   ')) THEN
-                        IF (TYPE(1:5) == 'QUAD4') THEN
+                        IF (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD4') THEN
                            POLY_FIT_ERR(NUM_OGEL_ROWS)       = STRAIN_OUT_PCT_ERR(M)
                            POLY_FIT_ERR_INDEX(NUM_OGEL_ROWS) = STRAIN_OUT_ERR_INDEX(M)
                         ENDIF
                      ENDIF
-                     IF ((TYPE(1:5) == 'TRIA6') .OR. (TYPE(1:5) == 'QUAD8')) THEN   ! No extrapolation, so no fit error
+                     IF ((SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8')) THEN   ! No extrapolation, so no fit error
                         POLY_FIT_ERR(NUM_OGEL_ROWS)       = ZERO
                         POLY_FIT_ERR_INDEX(NUM_OGEL_ROWS) = 1
                      ENDIF
-                     DO K=1,ELGP
-                        GID_OUT_ARRAY(NUM_OGEL_ROWS,K+1) = AGRID(K)
+                     DO K=1,SERIAL_ELEMENT%ELGP
+                        GID_OUT_ARRAY(NUM_OGEL_ROWS,K+1) = SERIAL_ELEMENT%AGRID(K)
                      ENDDO
 
                   ENDDO do_strain_pts
@@ -2729,9 +2727,9 @@ do_strain_pts:    DO M=1,NUM_PTS(I)
                      IF (NUM_OGEL_ROWS == NELREQ(I)) THEN
                         CALL CHK_OGEL_ZEROS ( NUM_OGEL )
  100                    FORMAT("*DEBUG:      ",A,"; ELEMENT_TYPE=",A,"; TABLE_NAME=",A,"; ITABLE=",I8)
-                        WRITE(ERR,100) "A",TYPE,TABLE_NAME,ITABLE
-                        CALL SET_OST_TABLE_NAME(TYPE, TABLE_NAME, ITABLE)
-                        WRITE(ERR,100) "B",TYPE,TABLE_NAME,ITABLE
+                        WRITE(ERR,100) "A",SERIAL_ELEMENT%TYPE,TABLE_NAME,ITABLE
+                        CALL SET_OST_TABLE_NAME(SERIAL_ELEMENT%TYPE, TABLE_NAME, ITABLE)
+                        WRITE(ERR,100) "B",SERIAL_ELEMENT%TYPE,TABLE_NAME,ITABLE
                         CALL WRITE_ELEM_STRAINS ( JVEC, NUM_OGEL_ROWS, IHDR, NUM_PTS(I), ITABLE )
                         EXIT
                      ENDIF
@@ -2756,24 +2754,24 @@ do_strain_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out BUSH strains
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCBUSH, 6, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:4) == 'BUSH') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRAINS ( NCBUSH, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -2787,24 +2785,24 @@ do_strain_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out TRIA3K strains
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCTRIA3K, 22, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:6) == 'TRIA3K') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRAINS ( NCTRIA3K, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -2818,24 +2816,24 @@ do_strain_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out TRIA3 strains
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCTRIA3, 22, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:6) == 'TRIA3 ') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRAINS ( NCTRIA3, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -2849,24 +2847,24 @@ do_strain_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out QUAD4K strains
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCQUAD4K, 22, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:6) == 'QUAD4K') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRAINS ( NCQUAD4K, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -2880,24 +2878,24 @@ do_strain_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out QUAD4 strains
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCQUAD4, 22, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:6) == 'QUAD4 ') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRAINS ( NCQUAD4, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -2911,24 +2909,24 @@ do_strain_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out HEXA8 strains
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCHEXA8, 12, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:6) == 'HEXA8 ') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRAINS ( NCHEXA8, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -2942,24 +2940,24 @@ do_strain_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out HEXA20 strains
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCHEXA20, 12, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:6) == 'HEXA20') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRAINS ( NCHEXA20, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -2973,24 +2971,24 @@ do_strain_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out PENTA6 strains
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCPENTA6, 12, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:7) == 'PENTA6 ') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRAINS ( NCPENTA6, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -3004,24 +3002,24 @@ do_strain_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out PENTA15 strains
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCPENTA15, 12, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:7) == 'PENTA15') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRAINS ( NCPENTA15, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -3035,24 +3033,24 @@ do_strain_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out TETRA4 strains
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCTETRA4, 12, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:7) == 'TETRA4 ') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRAINS ( NCTETRA4, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -3066,24 +3064,24 @@ do_strain_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out TETRA10 strains
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCTETRA10, 12, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:7) == 'TETRA10') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRAINS ( NCTETRA10, NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -3096,24 +3094,24 @@ do_strain_pts:    DO M=1,NUM_PTS(I)
          NUM_FROWS= 0                                      ! Write out SHEAR strains
          CALL ALLOCATE_FEMAP_DATA ( 'FEMAP ELEM ARRAYS', NCSHEAR, 22, SUBR_NAME )
          DO J=1,NELE
-            CALL IS_ELEM_PCOMP_PROPS ( J )
-            IF (PCOMP_PROPS == 'N') THEN
-               EID   = EDAT(EPNT(J))
-               TYPE  = ETYPE(J)
+            CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, J )
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'N') THEN
+               SERIAL_ELEMENT%EID   = EDAT(EPNT(J))
+               SERIAL_ELEMENT%TYPE  = ETYPE(J)
                IF (ETYPE(J)(1:5) == 'SHEAR') THEN
                   NUM_FROWS= NUM_FROWS+ 1
                   DO K=0,MBUG-1
-                     WRT_BUG(K) = 0
+                     SERIAL_ELEMENT%WRT_BUG(K) = 0
                   ENDDO
-                  PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
-                  CALL EMG ( J   , OPT, 'N', SUBR_NAME, 'N' )
-                  FEMAP_EL_NUMS(NUM_FROWS,1) = EID
-                  IF (NUM_EMG_FATAL_ERRS > 0) THEN
+                  SERIAL_ELEMENT%PLY_NUM = 1                              ! 'N' in call to EMG means do not write to BUG file
+                  CALL EMG ( SERIAL_ELEMENT, J   , OPT, 'N', SUBR_NAME, 'N' )
+                  FEMAP_EL_NUMS(NUM_FROWS,1) = SERIAL_ELEMENT%EID
+                  IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS > 0) THEN
                      IERROR = IERROR + 1
                      CYCLE
                   ENDIF
-                  CALL ELMDIS
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1 )
+                  CALL ELMDIS ( SERIAL_ELEMENT )
+                  CALL ELEM_STRE_STRN_ARRAYS ( SERIAL_ELEMENT, 1 )
                   CALL CALC_ELEM_STRAINS ( NCSHEAR , NDUM, NUM_FROWS, 'N', 'Y' )
                ENDIF
             ENDIF
@@ -3127,8 +3125,8 @@ do_strain_pts:    DO M=1,NUM_PTS(I)
 
       IF (IERROR > 0) THEN
          REQUEST = 'ELEMENT STRAIN'
-         WRITE(ERR,9201) TYPE, REQUEST, EID
-         WRITE(F06,9201) TYPE, REQUEST, EID
+         WRITE(ERR,9201) SERIAL_ELEMENT%TYPE, REQUEST, SERIAL_ELEMENT%EID
+         WRITE(F06,9201) SERIAL_ELEMENT%TYPE, REQUEST, SERIAL_ELEMENT%EID
       ENDIF
 
 
@@ -3165,14 +3163,14 @@ do_strain_pts:    DO M=1,NUM_PTS(I)
          STRAIN_ITEM(II)(1:) = ' '
       ENDDO
 
-      IF  (TYPE(1:3) == 'ROD'  ) THEN
+      IF  (SERIAL_ELEMENT%TYPE(1:3) == 'ROD'  ) THEN
          NUM_OTM_ENTRIES = 4
          STRAIN_ITEM( 1) = 'Axial Strain        '
          STRAIN_ITEM( 2) = 'MS - Axial          '
          STRAIN_ITEM( 3) = 'Torsional Strain    '
          STRAIN_ITEM( 4) = 'MS - Torsion        '
 
-      ELSE IF ((TYPE(1:5) == 'TRIA3') .OR. (TYPE(1:5) == 'QUAD4') .OR. (TYPE(1:5) == 'TRIA6') .OR. (TYPE(1:5) == 'QUAD8')) THEN
+      ELSE IF ((SERIAL_ELEMENT%TYPE(1:5) == 'TRIA3') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD4') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8')) THEN
          NUM_OTM_ENTRIES = 10
          STRAIN_ITEM( 1) = 'Fibre Dist      -Z1 '  ;  STRAIN_ITEM(11) = 'Fibre Dist      +Z1 '
          STRAIN_ITEM( 2) = 'Normal X Strain -Z1 '  ;  STRAIN_ITEM(12) = 'Normal X Strain +Z1 '
@@ -3191,13 +3189,13 @@ do_strain_pts:    DO M=1,NUM_PTS(I)
          STRAIN_ITEM( 9) = 'Transv Shear XZ avg '  ;  STRAIN_ITEM(19) = 'Transv Shear XZ avg '
          STRAIN_ITEM(10) = 'Transv Shear YZ avg '  ;  STRAIN_ITEM(20) = 'Transv Shear YZ avg '
 
-      ELSE IF  (TYPE(1:5) == 'SHEAR') THEN                 ! One OGEL row per shear panel (see SHELL_STRAIN_OUTPUTS)
+      ELSE IF  (SERIAL_ELEMENT%TYPE(1:5) == 'SHEAR') THEN                 ! One OGEL row per shear panel (see SHELL_STRAIN_OUTPUTS)
          NUM_OTM_ENTRIES = 3
          STRAIN_ITEM( 1) = 'Normal X Strain     '
          STRAIN_ITEM( 2) = 'Normal Y Strain     '
          STRAIN_ITEM( 3) = 'Shear XY Strain     '
 
-      ELSE IF  (TYPE(1:6) == 'USERIN') THEN
+      ELSE IF  (SERIAL_ELEMENT%TYPE(1:6) == 'USERIN') THEN
          NUM_OTM_ENTRIES = 9
          STRAIN_ITEM( 1) = '*** Not Defined ****'
          STRAIN_ITEM( 2) = '*** Not Defined ****'
@@ -3209,7 +3207,7 @@ do_strain_pts:    DO M=1,NUM_PTS(I)
          STRAIN_ITEM( 8) = '*** Not Defined ****'
          STRAIN_ITEM( 9) = '*** Not Defined ****'
 
-      ELSE IF ((TYPE(1:4) == 'HEXA') .OR. (TYPE(1:5) == 'PENTA') .OR. (TYPE(1:5) == 'TETRA')) THEN
+      ELSE IF ((SERIAL_ELEMENT%TYPE(1:4) == 'HEXA') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'PENTA') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TETRA')) THEN
          NUM_OTM_ENTRIES = 8
          STRAIN_ITEM( 1) = 'Normal x Strain     '
          STRAIN_ITEM( 2) = 'Normal y Strain     '

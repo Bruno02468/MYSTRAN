@@ -39,7 +39,8 @@
 
    CONTAINS
 
-      SUBROUTINE QDEL1 ( OPT, INT_ELEM_ID, WRITE_WARN )
+      RECURSIVE SUBROUTINE QDEL1 ( CTX, OPT, INT_ELEM_ID, WRITE_WARN )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calculates, or calls subr's to calculate, quadrilateral element matrices:
 
@@ -51,15 +52,12 @@
 !  6) KED       = element differen stiff matrix calc   , if OPT(6) = 'Y' = 'Y'
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  BUG, ERR, F06, WRT_BUG, WRT_ERR
+      USE IOUNT1, ONLY            :  BUG, ERR, F06, WRT_ERR
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, FATAL_ERR, MAX_ORDER_GAUSS, MEFE
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, ONE, FOUR, TWELVE
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
       USE PARAMS, ONLY                :  EPSIL, IORQ1B, IORQ1M, IORQ1S, IORQ2B, QUAD4TYP
-      USE MODEL_STUF, ONLY            :  EID, ELDOF, EMG_IFE, EMG_RFE, EMAT, ERR_SUB_NAM, EB, INTL_MID, KE,                        &
-                                         MASS_PER_UNIT_AREA, NUM_EMG_FATAL_ERRS, ME, PCOMP_LAM, PCOMP_PROPS, SHELL_B, TYPE, XEL
-      USE MODEL_STUF, ONLY            :  BENSUM, SHRSUM, PHI_SQ, PSI_HAT
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
       USE QUADRATURE, ONLY            :  ORDER_GAUSS
@@ -68,9 +66,10 @@
       USE FULL_MATRIX_ALGEBRA, ONLY   :  MATMULT_FFF, MATMULT_FFF_T
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'QDEL1'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'QDEL1'
       CHARACTER(1*BYTE), INTENT(IN)   :: OPT(6)               ! 'Y'/'N' flags for whether to calc certain elem matrices
       INTEGER(LONG), INTENT(IN)       :: INT_ELEM_ID          ! Internal element ID
       CHARACTER(LEN=*), INTENT(IN)    :: WRITE_WARN           ! If 'Y" write warning messages, otherwise do not
@@ -90,23 +89,23 @@
       REAL(DOUBLE)                    :: AREA                 ! Elem area
       REAL(DOUBLE)                    :: AR                   ! Elem aspect ratio
 
-      REAL(DOUBLE)                    :: BIG_BB(3,ELDOF,IORQ2B*IORQ2B)
+      REAL(DOUBLE)                    :: BIG_BB(3,CTX%ELDOF,IORQ2B*IORQ2B)
                                                               ! Strain-displ matrix for bending for all Gauss points and all DOF's
 
-      REAL(DOUBLE)                    :: BIG_BBI(3,ELDOF)     ! BIG_BB for 1 Gauss point
+      REAL(DOUBLE)                    :: BIG_BBI(3,CTX%ELDOF)     ! BIG_BB for 1 Gauss point
 
-      REAL(DOUBLE)                    :: BIG_BM(3,ELDOF,IORQ1M*IORQ1M)
+      REAL(DOUBLE)                    :: BIG_BM(3,CTX%ELDOF,IORQ1M*IORQ1M)
                                                               ! Strain-displ matrix for this elem for all Gauss points/all DOF's
 
-      REAL(DOUBLE)                    :: BIG_BMI(3,ELDOF)     ! BIG_BM for 1 Gauss point
+      REAL(DOUBLE)                    :: BIG_BMI(3,CTX%ELDOF)     ! BIG_BM for 1 Gauss point
 
       REAL(DOUBLE)                    :: D1(3)                ! Vector from G.P. 1 to G.P. 3 (a diagonal)
       REAL(DOUBLE)                    :: D2(3)                ! Vector from G.P. 2 to G.P. 4 (a diagonal)
       REAL(DOUBLE)                    :: D1M                  ! Mag of D1
       REAL(DOUBLE)                    :: D2M                  ! Mag of D2
       REAL(DOUBLE)                    :: DETJ                 ! An output from subr JAC2D4, called herein. Determinant of JAC
-      REAL(DOUBLE)                    :: DUM1(3,ELDOF)        ! Intermediate result in calc SHELL_B effect on KE
-      REAL(DOUBLE)                    :: DUM2(ELDOF,ELDOF)    ! Intermediate result in calc SHELL_B effect on KE
+      REAL(DOUBLE)                    :: DUM1(3,CTX%ELDOF)        ! Intermediate result in calc SHELL_B effect on KE
+      REAL(DOUBLE)                    :: DUM2(CTX%ELDOF,CTX%ELDOF)    ! Intermediate result in calc SHELL_B effect on KE
       REAL(DOUBLE)                    :: EPS1                 ! A small number to compare to real zero
       REAL(DOUBLE)                    :: HHH(MAX_ORDER_GAUSS) ! An output from subr ORDER, called herein.  Gauss weights.
       REAL(DOUBLE)                    :: INTFAC               ! An integration factor (constant multiplier for the Gauss integr)
@@ -126,24 +125,24 @@
 
 ! Initialize
 
-      BENSUM  = ZERO
-      SHRSUM  = ZERO
-      PSI_HAT = ZERO
-      PHI_SQ  = ZERO
+      CTX%BENSUM  = ZERO
+      CTX%SHRSUM  = ZERO
+      CTX%PSI_HAT = ZERO
+      CTX%PHI_SQ  = ZERO
 
 ! Calculate side diffs
 
-      XSD(1) = XEL(1,1) - XEL(2,1)                         ! x coord diffs (in local elem coords)
-      XSD(2) = XEL(2,1) - XEL(3,1)
-      XSD(3) = XEL(3,1) - XEL(4,1)
-      XSD(4) = XEL(4,1) - XEL(1,1)
+      XSD(1) = CTX%XEL(1,1) - CTX%XEL(2,1)                         ! x coord diffs (in local elem coords)
+      XSD(2) = CTX%XEL(2,1) - CTX%XEL(3,1)
+      XSD(3) = CTX%XEL(3,1) - CTX%XEL(4,1)
+      XSD(4) = CTX%XEL(4,1) - CTX%XEL(1,1)
 
-      YSD(1) = XEL(1,2) - XEL(2,2)                         ! y coord diffs (in local elem coords)
-      YSD(2) = XEL(2,2) - XEL(3,2)
-      YSD(3) = XEL(3,2) - XEL(4,2)
-      YSD(4) = XEL(4,2) - XEL(1,2)
+      YSD(1) = CTX%XEL(1,2) - CTX%XEL(2,2)                         ! y coord diffs (in local elem coords)
+      YSD(2) = CTX%XEL(2,2) - CTX%XEL(3,2)
+      YSD(3) = CTX%XEL(3,2) - CTX%XEL(4,2)
+      YSD(4) = CTX%XEL(4,2) - CTX%XEL(1,2)
 
-      IF ((DEBUG(6) > 0) .AND. (WRT_BUG(0) > 0)) THEN
+      IF ((DEBUG(6) > 0) .AND. (CTX%WRT_BUG(0) > 0)) THEN
          WRITE(BUG,*) ' Element side differences in x, y coords:'
          WRITE(BUG,*) ' ---------------------------------------'
          WRITE(BUG,98761) XSD(1), YSD(1)
@@ -156,10 +155,10 @@
 ! Calculate area by Gaussian integration
 
       AREA = ZERO
-      CALL ORDER_GAUSS ( 2, SSS, HHH )
+      CALL ORDER_GAUSS ( CTX, 2, SSS, HHH )
       DO I=1,2
          DO J=1,2
-            CALL JAC2D ( SSS(I), SSS(J), XSD, YSD, 'N', JAC, JACI, DETJ )
+            CALL JAC2D ( CTX, SSS(I), SSS(J), XSD, YSD, 'N', JAC, JACI, DETJ )
             AREA = AREA + HHH(I)*HHH(J)*DETJ
          ENDDO
       ENDDO
@@ -167,16 +166,16 @@
 ! If AREA <= 0, set error and return
 
       IF (AREA < EPS1) THEN
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
-            WRITE(ERR,1925) EID, TYPE, 'AREA', AREA
-            WRITE(F06,1925) EID, TYPE, 'AREA', AREA
+            WRITE(ERR,1925) CTX%EID, CTX%TYPE, 'AREA', AREA
+            WRITE(F06,1925) CTX%EID, CTX%TYPE, 'AREA', AREA
          ELSE
-            IF (NUM_EMG_FATAL_ERRS <= MEFE) THEN
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1) = 1925
-               EMG_RFE(NUM_EMG_FATAL_ERRS,1) = AREA
+            IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1) = 1925
+               CTX%EMG_RFE(CTX%NUM_EMG_FATAL_ERRS,1) = AREA
             ENDIF
          ENDIF
          RETURN
@@ -185,8 +184,8 @@
 ! Calculate aspect ratio. Note that D1M and D2M have been checked to be > 0 in subr ELMGM2
 
       DO I=1,2
-         D1(I) = XEL(3,I) - XEL(1,I)
-         D2(I) = XEL(4,I) - XEL(2,I)
+         D1(I) = CTX%XEL(3,I) - CTX%XEL(1,I)
+         D2(I) = CTX%XEL(4,I) - CTX%XEL(2,I)
       ENDDO
       D1M = DSQRT(D1(1)*D1(1) + D1(2)*D1(2))
       D2M = DSQRT(D2(1)*D2(1) + D2(2)*D2(2))
@@ -200,48 +199,48 @@
 
       IF (OPT(1) == 'Y') THEN
 
-         M0 = MASS_PER_UNIT_AREA*AREA/FOUR
-         ME( 1 ,1) = M0
-         ME( 2 ,2) = M0
-         ME( 3 ,3) = M0
-         ME( 7 ,7) = M0
-         ME( 8 ,8) = M0
-         ME( 9 ,9) = M0
-         ME(13,13) = M0
-         ME(14,14) = M0
-         ME(15,15) = M0
-         ME(19,19) = M0
-         ME(20,20) = M0
-         ME(21,21) = M0
+         M0 = CTX%MASS_PER_UNIT_AREA*AREA/FOUR
+         CTX%ME( 1 ,1) = M0
+         CTX%ME( 2 ,2) = M0
+         CTX%ME( 3 ,3) = M0
+         CTX%ME( 7 ,7) = M0
+         CTX%ME( 8 ,8) = M0
+         CTX%ME( 9 ,9) = M0
+         CTX%ME(13,13) = M0
+         CTX%ME(14,14) = M0
+         CTX%ME(15,15) = M0
+         CTX%ME(19,19) = M0
+         CTX%ME(20,20) = M0
+         CTX%ME(21,21) = M0
 
       ENDIF
 
 ! **********************************************************************************************************************************
       IF ((OPT(2) == 'Y') .OR. (OPT(3) == 'Y') .OR. (OPT(4) == 'Y') .OR. (OPT(5) == 'Y') .OR. (OPT(6) == 'Y')) THEN
 
-         IF (TYPE == 'SHEAR   ') THEN
+         IF (CTX%TYPE == 'SHEAR   ') THEN
             IORD = IORQ1S
             RED_INT_SHEAR = 'N'
-            CALL QSHEAR ( OPT, IORD, RED_INT_SHEAR, XSD, YSD )
+            CALL QSHEAR ( CTX, OPT, IORD, RED_INT_SHEAR, XSD, YSD )
          ENDIF
 
-         IF (TYPE(1:5) == 'QUAD4') THEN
-            IF (INTL_MID(1) /= 0) THEN
+         IF (CTX%TYPE(1:5) == 'QUAD4') THEN
+            IF (CTX%INTL_MID(1) /= 0) THEN
                IORD = IORQ1M
                IF (IORQ1S < IORQ1M) THEN
                   RED_INT_SHEAR = 'Y'
                ELSE
                   RED_INT_SHEAR = 'N'
                ENDIF
-               CALL QMEM1 ( OPT, INT_ELEM_ID, IORD, RED_INT_SHEAR, AREA, XSD, YSD, BIG_BM )
+               CALL QMEM1 ( CTX, OPT, INT_ELEM_ID, IORD, RED_INT_SHEAR, AREA, XSD, YSD, BIG_BM )
             ENDIF
          ENDIF
 
-         IF (TYPE(1:6) == 'QUAD4K') THEN
+         IF (CTX%TYPE(1:6) == 'QUAD4K') THEN
 
-            IF (INTL_MID(2) /= 0) THEN
+            IF (CTX%INTL_MID(2) /= 0) THEN
 
-               if ((pcomp_props == 'Y') .and. (pcomp_lam == 'NON')) then
+               if ((CTX%pcomp_props == 'Y') .and. (CTX%pcomp_lam == 'NON')) then
 
                   WRITE(ERR,*) ' *ERROR: Code not written for SHELL_B effect on KE yet for QUAD4K elements'
                   WRITE(ERR,*) '         Or, if QUAD4, make sure that the element has nonzero transverse shear moduli, G1Z, G2Z'
@@ -251,27 +250,27 @@
 
                endif
 
-               CALL QPLT1 ( OPT, AREA, XSD, YSD )
+               CALL QPLT1 ( CTX, OPT, AREA, XSD, YSD )
 
             ENDIF
 
-         ELSE IF (TYPE(1:6) == 'QUAD4 ') THEN
-            IF (INTL_MID(2) /= 0) THEN                     ! If MID2 = 0, do not calculate bending or transverse shear stiffness
+         ELSE IF (CTX%TYPE(1:6) == 'QUAD4 ') THEN
+            IF (CTX%INTL_MID(2) /= 0) THEN                     ! If MID2 = 0, do not calculate bending or transverse shear stiffness
 
                IF      (QUAD4TYP == 'MIN4  ') THEN
-                  CALL QPLT2 ( OPT, AREA, XSD, YSD, BIG_BB )
+                  CALL QPLT2 ( CTX, OPT, AREA, XSD, YSD, BIG_BB )
                ELSE IF (QUAD4TYP == 'MIN4T ') THEN
-                  CALL QPLT3 ( OPT, AREA, XSD, YSD, BIG_BB )
+                  CALL QPLT3 ( CTX, OPT, AREA, XSD, YSD, BIG_BB )
                ELSE
-                  NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+                  CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                   FATAL_ERR = FATAL_ERR + 1
                   IF (WRT_ERR > 0) THEN
                      WRITE(ERR,1927) SUBR_NAME, QUAD4TYP
                      WRITE(F06,1927) SUBR_NAME, QUAD4TYP
                   ELSE
-                     IF (NUM_EMG_FATAL_ERRS <= MEFE) THEN
-                        ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-                        EMG_IFE(NUM_EMG_FATAL_ERRS,1) = 1927
+                     IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
+                        CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+                        CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1) = 1927
                      ENDIF
                   ENDIF
                   CALL OUTA_HERE ( 'Y' )
@@ -289,17 +288,17 @@
 
       IF (OPT(4) == 'Y') THEN
 
-         IF ((PCOMP_PROPS == 'Y') .AND. (PCOMP_LAM == 'NON')) THEN
+         IF ((CTX%PCOMP_PROPS == 'Y') .AND. (CTX%PCOMP_LAM == 'NON')) THEN
 
-            IF      (TYPE(1:5) == 'QUAD4') THEN
+            IF      (CTX%TYPE(1:5) == 'QUAD4') THEN
 
-               if (type == 'QUAD4K  ') then
+               if (CTX%type == 'QUAD4K  ') then
                   WRITE(ERR,*) ' *ERROR: Code not written for SHELL_B effect on KE yet for QUAD4K elements'
                   WRITE(F06,*) ' *ERROR :Code not written for SHELL_B effect on KE yet for QUAD4K elements'
                   call outa_here ( 'Y' )
                endif
 
-               CALL ORDER_GAUSS ( IORD_PCOMP, SSS, HHH )
+               CALL ORDER_GAUSS ( CTX, IORD_PCOMP, SSS, HHH )
 
                GAUSS_PT = 0
                DO I=1,IORD_PCOMP
@@ -309,27 +308,27 @@
                      GAUSS_PT = GAUSS_PT + 1
 
                      DO K=1,3
-                        DO L=1,ELDOF
+                        DO L=1,CTX%ELDOF
                            BIG_BMI(K,L) = BIG_BM(K,L,GAUSS_PT)
                            BIG_BMI(K,L) = BIG_BM(K,L,GAUSS_PT)
                         ENDDO
                      ENDDO
 
                      DO K=1,3
-                        DO L=1,ELDOF
+                        DO L=1,CTX%ELDOF
                            BIG_BBI(K,L) = BIG_BB(K,L,GAUSS_PT)
                            BIG_BBI(K,L) = BIG_BB(K,L,GAUSS_PT)
                         ENDDO
                      ENDDO
 
-                     CALL JAC2D ( SSS(I), SSS(J), XSD, YSD, 'N', JAC, JACI, DETJ )
-                     CALL MATMULT_FFF ( SHELL_B, BIG_BBI, 3, 3, ELDOF, DUM1 )
-                     CALL MATMULT_FFF_T ( BIG_BMI, DUM1, 3, ELDOF, ELDOF, DUM2 )
+                     CALL JAC2D ( CTX, SSS(I), SSS(J), XSD, YSD, 'N', JAC, JACI, DETJ )
+                     CALL MATMULT_FFF ( CTX%SHELL_B, BIG_BBI, 3, 3, CTX%ELDOF, DUM1 )
+                     CALL MATMULT_FFF_T ( BIG_BMI, DUM1, 3, CTX%ELDOF, CTX%ELDOF, DUM2 )
                      INTFAC = DETJ*HHH(I)*HHH(J)
 
-                     DO K=1,ELDOF
-                        DO L=1,ELDOF
-                           KE(K,L) = KE(K,L) + INTFAC*(DUM2(K,L) + DUM2(L,K))
+                     DO K=1,CTX%ELDOF
+                        DO L=1,CTX%ELDOF
+                           CTX%KE(K,L) = CTX%KE(K,L) + INTFAC*(DUM2(K,L) + DUM2(L,K))
                         ENDDO
                      ENDDO
 
@@ -337,34 +336,34 @@
 
                ENDDO
 
-            ELSE IF (TYPE(1:5) == 'TRIA3') THEN
+            ELSE IF (CTX%TYPE(1:5) == 'TRIA3') THEN
 
-               if (type == 'TRIA3K  ') then
+               if (CTX%type == 'TRIA3K  ') then
                   WRITE(ERR,*) ' *ERROR: Code not written for SHELL_B effect on KE yet for TRIA3K elements'
                   WRITE(F06,*) ' *ERROR :Code not written for SHELL_B effect on KE yet for TRIA3K elements'
                   call outa_here ( 'Y' )
                endif
 
                DO K=1,3
-                  DO L=1,ELDOF
+                  DO L=1,CTX%ELDOF
                      BIG_BMI(K,L) = BIG_BM(K,L,1)
                      BIG_BMI(K,L) = BIG_BM(K,L,1)
                   ENDDO
                ENDDO
 
                DO K=1,3
-                  DO L=1,ELDOF
+                  DO L=1,CTX%ELDOF
                      BIG_BBI(K,L) = BIG_BB(K,L,1)
                      BIG_BBI(K,L) = BIG_BB(K,L,1)
                   ENDDO
                ENDDO
 
-               CALL MATMULT_FFF ( SHELL_B, BIG_BBI, 3, 3, ELDOF, DUM1 )
-               CALL MATMULT_FFF_T ( BIG_BMI, DUM1, 3, ELDOF, ELDOF, DUM2 )
+               CALL MATMULT_FFF ( CTX%SHELL_B, BIG_BBI, 3, 3, CTX%ELDOF, DUM1 )
+               CALL MATMULT_FFF_T ( BIG_BMI, DUM1, 3, CTX%ELDOF, CTX%ELDOF, DUM2 )
 
-               DO K=1,ELDOF
-                  DO L=1,ELDOF
-                     KE(K,L) = KE(K,L) + (DUM2(K,L) + DUM2(L,K))
+               DO K=1,CTX%ELDOF
+                  DO L=1,CTX%ELDOF
+                     CTX%KE(K,L) = CTX%KE(K,L) + (DUM2(K,L) + DUM2(L,K))
                   ENDDO
                ENDDO
 

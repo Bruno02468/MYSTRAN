@@ -34,21 +34,22 @@
 
    CONTAINS
 
-      SUBROUTINE B3D_ISOPARAMETRIC ( DPSHX, GAUSS_PT, IGAUS, JGAUS, KGAUS, MESSAG, WRT_BUG_THIS_TIME, BMAT )
+      RECURSIVE SUBROUTINE B3D_ISOPARAMETRIC ( CTX, DPSHX, GAUSS_PT, IGAUS, JGAUS, KGAUS, MESSAG, WRT_BUG_THIS_TIME, BMAT )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Generates strain/displ matrix BMAT for solid 3D elements. Called by HEXA, PENTA and TETRA subroutines
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  WRT_BUG, WRT_ERR, BUG
+      USE IOUNT1, ONLY            :  WRT_ERR, BUG
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, ELDT_BUG_BMAT_BIT, ELDT_BUG_BCHK_BIT
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO
-      USE MODEL_STUF, ONLY            :  EID, ELGP, TYPE
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'B3D_ISOPARAMETRIC'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'B3D_ISOPARAMETRIC'
       CHARACTER(LEN=*)  , INTENT(IN)  :: MESSAG            ! Messag to print out if BCHECK is run
       CHARACTER( 1*BYTE), INTENT(IN)  :: WRT_BUG_THIS_TIME ! If 'Y' then write to BUG file if WRT_BUG array says to
 
@@ -58,12 +59,12 @@
       INTEGER(LONG), INTENT(IN)       :: KGAUS             ! K index of Gaus point (needed for some optional output)
       INTEGER(LONG)                   :: I,J               ! DO loop indices
       INTEGER(LONG)                   :: II,JJ             ! Counters
-      INTEGER(LONG)                   :: ID(3*ELGP)        ! An input to subr BCHECK, called herein
+      INTEGER(LONG)                   :: ID(3*CTX%ELGP)        ! An input to subr BCHECK, called herein
       INTEGER(LONG), PARAMETER        :: NR      = 6       ! An input to subr BCHECK, called herein
 
 
-      REAL(DOUBLE) , INTENT(IN)       :: DPSHX(3,ELGP)     ! Derivatives of the 4 node bilinear isopar interps wrt elem x and y
-      REAL(DOUBLE) , INTENT(OUT)      :: BMAT(6,3*ELGP)    ! Output strain-displ matrix for this elem
+      REAL(DOUBLE) , INTENT(IN)       :: DPSHX(3,CTX%ELGP)     ! Derivatives of the 4 node bilinear isopar interps wrt elem x and y
+      REAL(DOUBLE) , INTENT(OUT)      :: BMAT(6,3*CTX%ELGP)    ! Output strain-displ matrix for this elem
       REAL(DOUBLE)                    :: BW(6,12)          ! Output from subr BCHECK (matrix of 3 elem strains for 14 various elem
                                                            ! rigid body motions/constant strain distortions)
 
@@ -71,7 +72,7 @@
 ! Initialize outputs
 
       DO I=1,6
-         DO J=1,3*ELGP
+         DO J=1,3*CTX%ELGP
             BMAT(I,J) = ZERO
          ENDDO
       ENDDO
@@ -79,7 +80,7 @@
 ! Calc outputs
 
       JJ = 0
-      DO J=1,ELGP
+      DO J=1,CTX%ELGP
 
          JJ = JJ + 1
          BMAT(1,JJ) = DPSHX(1,J)
@@ -107,22 +108,22 @@
 
       ENDDO
 
-      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (WRT_BUG(8) > 0)) THEN
+      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (CTX%WRT_BUG(8) > 0)) THEN
 
-         WRITE(BUG,1101) ELDT_BUG_BMAT_BIT, TYPE, EID
+         WRITE(BUG,1101) ELDT_BUG_BMAT_BIT, CTX%TYPE, CTX%EID
          WRITE(BUG,8901) IGAUS, JGAUS, KGAUS, SUBR_NAME
          DO I=1,6
-            WRITE(BUG,8902) I,(BMAT(I,J),J=1,3*ELGP)
+            WRITE(BUG,8902) I,(BMAT(I,J),J=1,3*CTX%ELGP)
             WRITE(BUG,*)
          ENDDO
          WRITE(BUG,*)
 
       ENDIF
 
-      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (WRT_BUG(9) > 0)) THEN
+      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (CTX%WRT_BUG(9) > 0)) THEN
         IF (DEBUG(202) > 0) THEN
          JJ = 0                                            ! Calculate ID array
-         DO I=1,ELGP
+         DO I=1,CTX%ELGP
             II = 6*(I - 1)
             DO J=1,3
                II = II + 1
@@ -131,13 +132,13 @@
             ENDDO
          ENDDO
 
-         WRITE(BUG,1101) ELDT_BUG_BCHK_BIT, TYPE, EID
+         WRITE(BUG,1101) ELDT_BUG_BCHK_BIT, CTX%TYPE, CTX%EID
          WRITE(BUG,9100)
          WRITE(BUG,9101) MESSAG, IGAUS, JGAUS, KGAUS
          WRITE(BUG,9102)
          WRITE(BUG,9103)
          WRITE(BUG,9104)
-         CALL BCHECK_3D ( BMAT, ELGP, ID, NR, 3*ELGP, BW )
+         CALL BCHECK_3D ( CTX, BMAT, CTX%ELGP, ID, NR, 3*CTX%ELGP, BW )
         ENDIF
       ENDIF
 
@@ -171,7 +172,8 @@
       END SUBROUTINE B3D_ISOPARAMETRIC
 
 
-      SUBROUTINE BCHECK_3D ( B, NUM_GRIDS, ID, NROWB, NCOLB, BW )
+      RECURSIVE SUBROUTINE BCHECK_3D ( CTX, B, NUM_GRIDS, ID, NROWB, NCOLB, BW )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Checks strain-displacement matrices for rigid body motion and constant strain for 3-D solid elements
 
@@ -180,14 +182,14 @@
       USE SCONTR, ONLY                :  BLNK_SUB_NAM
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, TWO
-      USE MODEL_STUF, ONLY            :  AGRID, TE, XEB, XEL
 
       USE VECTOR_GEOMETRY, ONLY       :  RIGID_BODY_DISP_MAT
       USE FULL_MATRIX_ALGEBRA, ONLY   :  MATMULT_FFF
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'BCHECK_3D'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'BCHECK_3D'
       CHARACTER(41*BYTE)              :: MESSAG(12)        ! Output messages for the 14 modes of deformation (6 RB + 8 const strain)
       CHARACTER( 3*BYTE)              :: NOTE(12)          ! Output message
 
@@ -231,8 +233,8 @@
 
       DO I=1,3
          DO J=1,3
-            TE6(I,J)     = TE(I,J)
-            TE6(I+3,J+3) = TE(I,J)
+            TE6(I,J)     = CTX%TE(I,J)
+            TE6(I+3,J+3) = CTX%TE(I,J)
          ENDDO
       ENDDO
 
@@ -274,8 +276,8 @@
 
       DO I=1,NUM_GRIDS
          DO J=1,3
-            GRD_COORDS(J) = XEB(I,J)
-            REF_COORDS(J) = XEB(1,J)
+            GRD_COORDS(J) = CTX%XEB(I,J)
+            REF_COORDS(J) = CTX%XEB(1,J)
          ENDDO
          CALL RIGID_BODY_DISP_MAT ( GRD_COORDS, REF_COORDS, RB_DISP_0 )
          CALL MATMULT_FFF ( TE6, RB_DISP_0, 6, 6, 6, RB_DISP_L )
@@ -292,20 +294,20 @@
 
          KK = 6*(K-1)
 
-         W(KK+1, 7) =  XEL(K,1)                            ! This gives constant direct x strain
+         W(KK+1, 7) =  CTX%XEL(K,1)                            ! This gives constant direct x strain
 
-         W(KK+2, 8) =  XEL(K,2)                            ! This gives constant direct y strain
+         W(KK+2, 8) =  CTX%XEL(K,2)                            ! This gives constant direct y strain
 
-         W(KK+3, 9) =  XEL(K,3)                            ! This gives constant direct z strain
+         W(KK+3, 9) =  CTX%XEL(K,3)                            ! This gives constant direct z strain
 
-         W(KK+1,10) =  XEL(K,2)/TWO                        ! The next 2 give constant shear xy strain
-         W(KK+2,10) =  XEL(K,1)/TWO
+         W(KK+1,10) =  CTX%XEL(K,2)/TWO                        ! The next 2 give constant shear xy strain
+         W(KK+2,10) =  CTX%XEL(K,1)/TWO
 
-         W(KK+2,11) =  XEL(K,3)/TWO                        ! The next 2 give constant shear yz strain
-         W(KK+3,11) =  XEL(K,2)/TWO
+         W(KK+2,11) =  CTX%XEL(K,3)/TWO                        ! The next 2 give constant shear yz strain
+         W(KK+3,11) =  CTX%XEL(K,2)/TWO
 
-         W(KK+3,12) =  XEL(K,1)/TWO                        ! The next 2 give constant shear zx strain
-         W(KK+1,12) =  XEL(K,3)/TWO
+         W(KK+3,12) =  CTX%XEL(K,1)/TWO                        ! The next 2 give constant shear zx strain
+         W(KK+1,12) =  CTX%XEL(K,3)/TWO
 
       ENDDO
 

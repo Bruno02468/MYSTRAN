@@ -410,8 +410,6 @@
 
 ! The following are indicators of whether to write to BUG, ERR
 
-      INTEGER(LONG)                   :: WRT_BUG(0:MBUG-1)  = (/(0, I=0,MBUG-1)/)
-                                                               ! WRT_BUG specifies what to write to the BUG file. Set by C.C. ELDATA
 
       INTEGER(LONG)                   :: WRT_FIJ(MFIJ)      = (/(0, I=1,MFIJ)/)
                                                                ! WRT_BUG specifies what to write to the BUG file. Set by C.C. ELDATA

@@ -35,7 +35,7 @@
 
    CONTAINS
 
-      SUBROUTINE MATL_TRANSFORM_MATRIX ( T21, TS )
+      RECURSIVE SUBROUTINE MATL_TRANSFORM_MATRIX ( T21, TS )
 
 ! Formulates 6x6 transformation matrix TS which can do a 2D plane coord transformation for stresses, strains and material matrices
 
@@ -123,7 +123,7 @@
 
       IMPLICIT NONE
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'MATL_TRANSFORM_MATRIX'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'MATL_TRANSFORM_MATRIX'
 
 
 
@@ -189,7 +189,8 @@
 
 
 
-      SUBROUTINE ROT_AXES_MATL_TO_LOC ( WRITE_WARN )
+      RECURSIVE SUBROUTINE ROT_AXES_MATL_TO_LOC ( CTX, WRITE_WARN )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Rotates material and CTE matrices from the material axes (specified on connection entry) to element local axes
 
@@ -198,8 +199,7 @@
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, FATAL_ERR, MEMATC, NCORD
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, ONE, TWO
-      USE MODEL_STUF, ONLY            :  ALPVEC, CORD, ISOLID, EB, EBM, EM, ES, ET, MTRL_TYPE, NUM_EMG_FATAL_ERRS, QUAD_DELTA,     &
-                                         RCORD, TE, THETAM, TYPE
+      USE MODEL_STUF, ONLY            :  CORD, RCORD
       USE PARAMS, ONLY                :  EPSIL
       USE DEBUG_PARAMETERS
 
@@ -208,8 +208,9 @@
       USE FULL_MATRIX_ALGEBRA, ONLY   :  MATMULT_FFF, MATMULT_FFF_T
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'ROT_AXES_MATL_TO_LOC'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'ROT_AXES_MATL_TO_LOC'
       CHARACTER(LEN=*), INTENT(IN)    :: WRITE_WARN        ! If 'Y' write warning messages, otherwise do not
       CHARACTER( 1*BYTE)              :: FOUND             ! If 'Y' we found something we were looking for
 
@@ -249,36 +250,36 @@
 
       DO I=1,3
          DO J=1,3
-            EB0(I,J)  = EB(I,J)
-            EM0(I,J)  = EM(I,J)
-            EBM0(I,J) = EBM(I,J)
+            EB0(I,J)  = CTX%EB(I,J)
+            EM0(I,J)  = CTX%EM(I,J)
+            EBM0(I,J) = CTX%EBM(I,J)
          ENDDO
       ENDDO
 
       DO I=1,6
          DO J=1,6
-            ES0(I,J)  = ES(I,J)
+            ES0(I,J)  = CTX%ES(I,J)
          ENDDO
       ENDDO
 
       DO I=1,2
          DO J=1,2
-            ET0(I,J)  = ET(I,J)
+            ET0(I,J)  = CTX%ET(I,J)
          ENDDO
       ENDDO
 
 ! Now do coord transformation
 
-      IF ((TYPE(1:5) == 'QUAD4') .OR. (TYPE(1:5) == 'TRIA3') .OR. (TYPE(1:5) == 'TRIA6') .OR. (TYPE(1:5) == 'QUAD8')) THEN
+      IF ((CTX%TYPE(1:5) == 'QUAD4') .OR. (CTX%TYPE(1:5) == 'TRIA3') .OR. (CTX%TYPE(1:5) == 'TRIA6') .OR. (CTX%TYPE(1:5) == 'QUAD8')) THEN
 
-         IF      (TYPE(1:5) == 'QUAD4') THEN
+         IF      (CTX%TYPE(1:5) == 'QUAD4') THEN
 
-            MATL_AXES_ROTATE = THETAM - QUAD_DELTA         ! We need angle which would rotate local elem x axis to mat'l axis,
+            MATL_AXES_ROTATE = CTX%THETAM - CTX%QUAD_DELTA         ! We need angle which would rotate local elem x axis to mat'l axis,
 !                                                            NOT the opposite (since we want a transform matrix that will take
 !                                                            a vector in elem coords and convert it into a vector in mat'l coords
-         ELSE IF ((TYPE(1:5) == 'TRIA3') .OR. (TYPE(1:5) == 'TRIA6') .OR. (TYPE(1:5) == 'QUAD8')) THEN
+         ELSE IF ((CTX%TYPE(1:5) == 'TRIA3') .OR. (CTX%TYPE(1:5) == 'TRIA6') .OR. (CTX%TYPE(1:5) == 'QUAD8')) THEN
 
-            MATL_AXES_ROTATE = THETAM
+            MATL_AXES_ROTATE = CTX%THETAM
 
          ENDIF
 
@@ -296,29 +297,29 @@
             T1_TS(1,1) = T1(5,5)     ;     T1_TS(1,2) = T1(5,6)
             T1_TS(2,1) = T1(6,5)     ;     T1_TS(2,2) = T1(6,6)
 
-            IF ((MTRL_TYPE(1) == 2) .OR. (MTRL_TYPE(1) == 8)) THEN   ! Transform membrane material matrix
-               CALL MATMULT_FFF   ( EM , T1_MB  , 3, 3, 3, DUM33 )
-               CALL MATMULT_FFF_T ( T1_MB, DUM33, 3, 3, 3, EM    )
+            IF ((CTX%MTRL_TYPE(1) == 2) .OR. (CTX%MTRL_TYPE(1) == 8)) THEN   ! Transform membrane material matrix
+               CALL MATMULT_FFF   ( CTX%EM , T1_MB  , 3, 3, 3, DUM33 )
+               CALL MATMULT_FFF_T ( T1_MB, DUM33, 3, 3, 3, CTX%EM    )
             ENDIF
 
-            IF ((MTRL_TYPE(2) == 2) .OR. (MTRL_TYPE(2) == 8)) THEN   ! Transform bending material matrix
-               CALL MATMULT_FFF   ( EB , T1_MB  , 3, 3, 3, DUM33 )
-               CALL MATMULT_FFF_T ( T1_MB, DUM33, 3, 3, 3, EB    )
+            IF ((CTX%MTRL_TYPE(2) == 2) .OR. (CTX%MTRL_TYPE(2) == 8)) THEN   ! Transform bending material matrix
+               CALL MATMULT_FFF   ( CTX%EB , T1_MB  , 3, 3, 3, DUM33 )
+               CALL MATMULT_FFF_T ( T1_MB, DUM33, 3, 3, 3, CTX%EB    )
             ENDIF
 
-            IF ((MTRL_TYPE(3) == 2) .OR. (MTRL_TYPE(3) == 8)) THEN   ! Transform transverse shear material matrix
-               CALL MATMULT_FFF   ( ET , T1_TS  , 2, 2, 2, DUM22 )
-               CALL MATMULT_FFF_T ( T1_TS, DUM22, 2, 2, 2, ET    )
+            IF ((CTX%MTRL_TYPE(3) == 2) .OR. (CTX%MTRL_TYPE(3) == 8)) THEN   ! Transform transverse shear material matrix
+               CALL MATMULT_FFF   ( CTX%ET , T1_TS  , 2, 2, 2, DUM22 )
+               CALL MATMULT_FFF_T ( T1_TS, DUM22, 2, 2, 2, CTX%ET    )
             ENDIF
 
-            IF ((MTRL_TYPE(4) == 2) .OR. (MTRL_TYPE(4) == 8)) THEN   ! Transform coupled bending/membrane material matrix
-               CALL MATMULT_FFF   ( EBM, T1_MB  , 3, 3, 3, DUM33 )
-               CALL MATMULT_FFF_T ( T1_MB, DUM33, 3, 3, 3, EBM   )
+            IF ((CTX%MTRL_TYPE(4) == 2) .OR. (CTX%MTRL_TYPE(4) == 8)) THEN   ! Transform coupled bending/membrane material matrix
+               CALL MATMULT_FFF   ( CTX%EBM, T1_MB  , 3, 3, 3, DUM33 )
+               CALL MATMULT_FFF_T ( T1_MB, DUM33, 3, 3, 3, CTX%EBM   )
             ENDIF
 
-            ALPVEC(4:6,:) = ALPVEC(4:6,:) / TWO                      ! Remove shear factor of 2 to transform.
-            ALPVEC = MATMUL(TRANSPOSE(T1), ALPVEC)
-            ALPVEC(4:6,:) = ALPVEC(4:6,:) * TWO                      ! Reinstate shear factor of 2 after transform.
+            CTX%ALPVEC(4:6,:) = CTX%ALPVEC(4:6,:) / TWO                      ! Remove shear factor of 2 to transform.
+            CTX%ALPVEC = MATMUL(TRANSPOSE(T1), CTX%ALPVEC)
+            CTX%ALPVEC(4:6,:) = CTX%ALPVEC(4:6,:) * TWO                      ! Reinstate shear factor of 2 after transform.
 
          ENDIF
 
@@ -326,11 +327,11 @@
             CALL DEBUG_ROT_AXES_1
          ENDIF
 
-      ELSE IF ((TYPE(1:4) == 'HEXA') .OR. (TYPE(1:5) == 'PENTA') .OR. (TYPE(1:5) == 'TETRA')) THEN
+      ELSE IF ((CTX%TYPE(1:4) == 'HEXA') .OR. (CTX%TYPE(1:5) == 'PENTA') .OR. (CTX%TYPE(1:5) == 'TETRA')) THEN
 
-         IF (ISOLID(3) /= -1) THEN                         ! If -1 ES already in elem coords, else transf ES from basic to elem axes
+         IF (CTX%ISOLID(3) /= -1) THEN                         ! If -1 ES already in elem coords, else transf ES from basic to elem axes
 
-            CORDM = ISOLID(3)                              ! Get transf matrix T0M. CORDM mtrl coord sys from PSOLID Bulk data entry
+            CORDM = CTX%ISOLID(3)                              ! Get transf matrix T0M. CORDM mtrl coord sys from PSOLID Bulk data entry
 
             T0M(:,:) = ZERO
 
@@ -359,26 +360,26 @@
                      ENDDO
                   ENDDO
                ELSE
-                  WRITE(ERR,1822) 'COORD SYSTEM ', CORDM, 'PSOLID', ISOLID(1)
-                  WRITE(F06,1822) 'COORD SYSTEM ', CORDM, 'PSOLID', ISOLID(1)
+                  WRITE(ERR,1822) 'COORD SYSTEM ', CORDM, 'PSOLID', CTX%ISOLID(1)
+                  WRITE(F06,1822) 'COORD SYSTEM ', CORDM, 'PSOLID', CTX%ISOLID(1)
                   FATAL_ERR = FATAL_ERR + 1
-                  NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+                  CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                ENDIF
 
             ENDIF
 
-            CALL MATMULT_FFF ( TE , T0M  , 3, 3, 3, TEM )
+            CALL MATMULT_FFF ( CTX%TE , T0M  , 3, 3, 3, TEM )
             TME = TRANSPOSE(TEM)
 
             CALL MATL_TRANSFORM_MATRIX ( TME, T1 )
             T1 = TRANSPOSE(T1)
 
-            CALL MATMULT_FFF   ( ES , T1   , 6, 6, 6, DUM66 )
-            CALL MATMULT_FFF_T ( T1 , DUM66, 6, 6, 6, ES    )
+            CALL MATMULT_FFF   ( CTX%ES , T1   , 6, 6, 6, DUM66 )
+            CALL MATMULT_FFF_T ( T1 , DUM66, 6, 6, 6, CTX%ES    )
 
-            ALPVEC(4:6,:) = ALPVEC(4:6,:) / TWO                      ! Remove shear factor of 2 to transform.
-            ALPVEC = MATMUL(TRANSPOSE(T1), ALPVEC)
-            ALPVEC(4:6,:) = ALPVEC(4:6,:) * TWO                      ! Reinstate shear factor of 2 after transform.
+            CTX%ALPVEC(4:6,:) = CTX%ALPVEC(4:6,:) / TWO                      ! Remove shear factor of 2 to transform.
+            CTX%ALPVEC = MATMUL(TRANSPOSE(T1), CTX%ALPVEC)
+            CTX%ALPVEC(4:6,:) = CTX%ALPVEC(4:6,:) * TWO                      ! Reinstate shear factor of 2 after transform.
 
          ENDIF
 
@@ -397,7 +398,7 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE DEBUG_ROT_AXES_1
+      RECURSIVE SUBROUTINE DEBUG_ROT_AXES_1
 
       IMPLICIT NONE
 
@@ -409,7 +410,7 @@
       ENDDO
 
       WRITE(F06,98720)
-      IF ((TYPE(1:5) == 'QUAD4') .OR. (TYPE(1:5) == 'TRIA3') .OR. (TYPE(1:5) == 'TRIA6') .OR. (TYPE(1:5) == 'QUAD8')) THEN
+      IF ((CTX%TYPE(1:5) == 'QUAD4') .OR. (CTX%TYPE(1:5) == 'TRIA3') .OR. (CTX%TYPE(1:5) == 'TRIA6') .OR. (CTX%TYPE(1:5) == 'QUAD8')) THEN
 
          IF (DABS(MATL_AXES_ROTATE) > EPS1) THEN
 
@@ -446,11 +447,11 @@
             ENDDO
             WRITE(F06,*)
 
-mem:        IF      ((MTRL_TYPE(1) == 2) .OR. (MTRL_TYPE(1) == 8)) THEN
+mem:        IF      ((CTX%MTRL_TYPE(1) == 2) .OR. (CTX%MTRL_TYPE(1) == 8)) THEN
 
                WRITE(F06,99665) 'EM '
                DO I=1,3
-                  WRITE(F06,99668) (EM0(I,J),J=1,3), (EM(I,J),J=1,3)
+                  WRITE(F06,99668) (EM0(I,J),J=1,3), (CTX%EM(I,J),J=1,3)
                ENDDO
                WRITE(F06,*)   ;   WRITE(F06,*)
 
@@ -458,30 +459,30 @@ mem:        IF      ((MTRL_TYPE(1) == 2) .OR. (MTRL_TYPE(1) == 8)) THEN
 
             ENDIF mem
 
-bend:       IF ((MTRL_TYPE(2) == 2) .OR. (MTRL_TYPE(2) == 8)) THEN
+bend:       IF ((CTX%MTRL_TYPE(2) == 2) .OR. (CTX%MTRL_TYPE(2) == 8)) THEN
 
                DO I=1,3
-                  WRITE(F06,99668) (EB0(I,J),J=1,3), (EB(I,J),J=1,3)
+                  WRITE(F06,99668) (EB0(I,J),J=1,3), (CTX%EB(I,J),J=1,3)
                ENDDO
                WRITE(F06,*)   ;   WRITE(F06,*)
 
             ENDIF bend
 
-tr_shr:     IF ((MTRL_TYPE(3) == 2) .OR. (MTRL_TYPE(3) == 8)) THEN
+tr_shr:     IF ((CTX%MTRL_TYPE(3) == 2) .OR. (CTX%MTRL_TYPE(3) == 8)) THEN
 
                WRITE(F06,99665) 'ET '
                DO I=1,2
-                  WRITE(F06,99669) (ET0(I,J),J=1,2), (ET(I,J),J=1,2)
+                  WRITE(F06,99669) (ET0(I,J),J=1,2), (CTX%ET(I,J),J=1,2)
                ENDDO
                WRITE(F06,*)   ;   WRITE(F06,*)
 
             ENDIF tr_shr
 
-mem_bend:   IF ((MTRL_TYPE(4) == 2) .OR. (MTRL_TYPE(4) == 8)) THEN
+mem_bend:   IF ((CTX%MTRL_TYPE(4) == 2) .OR. (CTX%MTRL_TYPE(4) == 8)) THEN
 
                WRITE(F06,99665) 'EBM'
                DO I=1,3
-                  WRITE(F06,99668) (EBM0(I,J),J=1,3), (EBM(I,J),J=1,3)
+                  WRITE(F06,99668) (EBM0(I,J),J=1,3), (CTX%EBM(I,J),J=1,3)
                ENDDO
                WRITE(F06,*)   ;   WRITE(F06,*)
 
@@ -489,19 +490,19 @@ mem_bend:   IF ((MTRL_TYPE(4) == 2) .OR. (MTRL_TYPE(4) == 8)) THEN
 
          ENDIF
 
-      ELSE IF ((TYPE(1:4) == 'HEXA') .OR. (TYPE(1:5) == 'PENTA') .OR. (TYPE(1:5) == 'TETRA')) THEN
+      ELSE IF ((CTX%TYPE(1:4) == 'HEXA') .OR. (CTX%TYPE(1:5) == 'PENTA') .OR. (CTX%TYPE(1:5) == 'TETRA')) THEN
 
-         WRITE(F06,'()') 'ISOLID(3) = ',ISOLID(3)
+         WRITE(F06,'()') 'ISOLID(3) = ',CTX%ISOLID(3)
          WRITE(F06,'()') 'MATL MATRIX ES BEFORE COORD TRANSFORMATION = '
          DO I=1,6
             WRITE(F06,67549) (ES0(I,J),J=1,6)
          ENDDO
          WRITE(F06,*)
 
-         IF (ISOLID(3) /= -1) THEN                         ! If -1 ES already in elem coords, else transf ES from basic to elem axes
+         IF (CTX%ISOLID(3) /= -1) THEN                         ! If -1 ES already in elem coords, else transf ES from basic to elem axes
             WRITE(F06,'()') 'MATL MATRIX ES BEFORE COORD TRANSFORMATION = '
             DO I=1,6
-               WRITE(F06,67549) (ES(I,J),J=1,6)
+               WRITE(F06,67549) (CTX%ES(I,J),J=1,6)
             ENDDO
             WRITE(F06,*)
          ENDIF

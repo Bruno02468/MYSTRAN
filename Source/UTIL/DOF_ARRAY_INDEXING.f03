@@ -149,7 +149,7 @@
       END SUBROUTINE CALC_TDOF_ROW_START
 
 
-      SUBROUTINE GET_ARRAY_ROW_NUM ( ARRAY_NAME, CALLING_SUBR, ASIZE, ARRAY, EXT_ID, ROW_NUM )
+      RECURSIVE SUBROUTINE GET_ARRAY_ROW_NUM ( ARRAY_NAME, CALLING_SUBR, ASIZE, ARRAY, EXT_ID, ROW_NUM )
 
 ! Searches integer array ARRAY to find an external (actual) ID (EXT_ID) in order to find the row number where it exists.
 ! If EXT_ID is not found, ROW_NUM is set to -1 to indicate an error. ARRAY must be sorted into numerical order
@@ -259,7 +259,7 @@
 
 
 
-      SUBROUTINE GET_GRID_NUM_COMPS ( IGRID, NUM_COMPS, CALLING_SUBR )
+      RECURSIVE SUBROUTINE GET_GRID_NUM_COMPS ( IGRID, NUM_COMPS, CALLING_SUBR )
 
 ! Gets the number of components for a "grid" number from array GRID by testing GRID(IGRID,6)
 ! If GRID(I,6) is 6 then this is a physical grid with 6 comps of displ and if GRID(I,6) is 1 then this is an SPOINT.

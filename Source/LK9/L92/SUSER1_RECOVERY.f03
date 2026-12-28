@@ -35,6 +35,7 @@
    CONTAINS
 
       SUBROUTINE SUSER1
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 !  Calc's stresses for user supplied subroutine elements
 
@@ -42,7 +43,6 @@
       USE IOUNT1, ONLY                :  WRT_ERR, ERR, F06
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, FATAL_ERR
       USE TIMDAT, ONLY                :  TSEC
-      USE MODEL_STUF, ONLY            :  TYPE
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
       USE FILE_LIFECYCLE, ONLY   :  OUTA_HERE
@@ -56,8 +56,8 @@
 
 
 ! **********************************************************************************************************************************
-      WRITE(ERR,9204) SUBR_NAME,TYPE
-      WRITE(F06,9204) SUBR_NAME,TYPE
+      WRITE(ERR,9204) SUBR_NAME,SERIAL_ELEMENT%TYPE
+      WRITE(F06,9204) SUBR_NAME,SERIAL_ELEMENT%TYPE
       FATAL_ERR = FATAL_ERR + 1
       CALL OUTA_HERE ( 'Y' )
 

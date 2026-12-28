@@ -35,6 +35,7 @@
    CONTAINS
 
       SUBROUTINE LINK6
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! LINK6 generates Craig-Bampton model matrices and outputs those matrices to unformatted files as requested in Executive Control
 ! via OUTPUT4 entries.
@@ -43,11 +44,9 @@
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE, DBL_LONG, SPARSE_INDEX
 
-      USE IOUNT1, ONLY                :  WRT_BUG, WRT_ERR, ERR, F06, ERRSTAT, MOU4, SC1,                             &
-                                         L2I    , L2K    , L2L    , L2M    , L2N    , L3A    ,OU4,                                 &
-                                         LINK2I , LINK2K , LINK2L , LINK2M , LINK2N , LINK3A ,OU4FIL,                              &
-                                         L2I_MSG, L2K_MSG, L2L_MSG, L2M_MSG, L2N_MSG, L3A_MSG,                                     &
-                                         L2ISTAT, L2KSTAT, L2LSTAT, L2MSTAT, L2NSTAT, OU4STAT, OU4_MSG
+      USE IOUNT1, ONLY            :  WRT_ERR, ERR, F06, ERRSTAT, MOU4, SC1, L2I, L2K, L2L, L2M, L2N, L3A, OU4, LINK2I, &
+                                         LINK2K, LINK2L, LINK2M, LINK2N, LINK3A, OU4FIL, L2I_MSG, L2K_MSG, L2L_MSG, L2M_MSG, &
+                                         L2N_MSG, L3A_MSG, L2ISTAT, L2KSTAT, L2LSTAT, L2MSTAT, L2NSTAT, OU4STAT, OU4_MSG
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, COMM, FATAL_ERR, LINKNO, MBUG, NDOFA, NDOFL, NDOFR, NUM_CB_DOFS, NUM_EIGENS,&
                                          NVEC, WARN_ERR
 
@@ -126,7 +125,7 @@
 ! Initialize WRT_BUG
 
       DO I=0,MBUG-1
-         WRT_BUG(I) = 0
+         SERIAL_ELEMENT%WRT_BUG(I) = 0
       ENDDO
 
 ! Get date and time, write to screen

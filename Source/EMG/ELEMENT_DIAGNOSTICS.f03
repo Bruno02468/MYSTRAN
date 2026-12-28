@@ -34,7 +34,8 @@
 
    CONTAINS
 
-      SUBROUTINE ELMOFF ( OPT, WRITE_WARN )
+      RECURSIVE SUBROUTINE ELMOFF ( CTX, OPT, WRITE_WARN )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Processes element mass, stiffness, thermal load, pressure load, stress recovery matrices if there are any offsets of the element
 ! at any grid points. This is a general routine which can be used by any of the elements as long as the
@@ -45,13 +46,12 @@
       USE IOUNT1, ONLY                :  ERR, F06
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, FATAL_ERR, MAX_STRESS_POINTS, NSUB, NTSUB
       USE CONSTANTS_1, ONLY           :  ZERO, ONE
-      USE MODEL_STUF, ONLY            :  CAN_ELEM_TYPE_OFFSET, ELGP, EID, KE, KED, ME, NUM_EMG_FATAL_ERRS,           &
-                                         OFFDIS, OFFSET, PPE, PTE, SE1, SE2, SE3, TYPE
       USE FILE_LIFECYCLE, ONLY   :  OUTA_HERE
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'ELMOFF'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'ELMOFF'
       CHARACTER(1*BYTE), INTENT(IN)   :: OPT(6)
       CHARACTER(LEN=*), INTENT(IN)    :: WRITE_WARN        ! If 'Y" write warning messages, otherwise do not
 
@@ -80,19 +80,19 @@
       REAL(DOUBLE)                    :: PDUM1(3,NSUB)     ! An intermediate result when calculating offset PTE, PPE
       REAL(DOUBLE)                    :: PDUM2(3,NSUB)     ! An intermediate result when calculating offset PTE, PPE
 
-      REAL(DOUBLE)                    :: DUM_KE(6*ELGP,6*ELGP)
-      REAL(DOUBLE)                    :: E(6*ELGP,6*ELGP)
-      REAL(DOUBLE)                    :: Ei(ELGP,6,6)
-      REAL(DOUBLE)                    :: KE1(6*ELGP,6*ELGP)
+      REAL(DOUBLE)                    :: DUM_KE(6*CTX%ELGP,6*CTX%ELGP)
+      REAL(DOUBLE)                    :: E(6*CTX%ELGP,6*CTX%ELGP)
+      REAL(DOUBLE)                    :: Ei(CTX%ELGP,6,6)
+      REAL(DOUBLE)                    :: KE1(6*CTX%ELGP,6*CTX%ELGP)
 
 
 ! **********************************************************************************************************************************
 ! Make sure we are not here for an element that does not support offsets
 
-      IF (CAN_ELEM_TYPE_OFFSET /= 'Y') THEN
-         WRITE(ERR,1955) SUBR_NAME, TYPE, EID
-         WRITE(F06,1955) SUBR_NAME, TYPE, EID
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+      IF (CTX%CAN_ELEM_TYPE_OFFSET /= 'Y') THEN
+         WRITE(ERR,1955) SUBR_NAME, CTX%TYPE, CTX%EID
+         WRITE(F06,1955) SUBR_NAME, CTX%TYPE, CTX%EID
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          CALL OUTA_HERE ( 'Y' )
       ENDIF
@@ -136,16 +136,16 @@
       E  = ZERO
       Ei = ZERO
 
-      DO I=1,ELGP
+      DO I=1,CTX%ELGP
 
          II  = 6*(I-1)
          DXI = ZERO
          DYI = ZERO
          DZI = ZERO
-         IF (OFFSET(I) == 'Y') THEN
-            DXI = OFFDIS(I,1)
-            DYI = OFFDIS(I,2)
-            DZI = OFFDIS(I,3)
+         IF (CTX%OFFSET(I) == 'Y') THEN
+            DXI = CTX%OFFDIS(I,1)
+            DYI = CTX%OFFDIS(I,2)
+            DZI = CTX%OFFDIS(I,3)
          ENDIF
          DO J=1,6
             Ei(I,J,J) = ONE
@@ -162,7 +162,7 @@
 
 ! Set E matrix
 
-      DO I=1,ELGP
+      DO I=1,CTX%ELGP
          JBEG = 6*(I-1)
          DO J=1,6
             KBEG = 6*(I-1)
@@ -175,37 +175,37 @@
 ! Apply offset to stiffness matrix KE
 
       IF (OPT(4) == 'Y') THEN
-         KE1 = KE(:6*ELGP, :6*ELGP)
+         KE1 = CTX%KE(:6*CTX%ELGP, :6*CTX%ELGP)
          DUM_KE = MATMUL(KE1,E)
          KE1 = MATMUL(TRANSPOSE(E),DUM_KE)
-         KE(:6*ELGP, :6*ELGP) = KE1
+         CTX%KE(:6*CTX%ELGP, :6*CTX%ELGP) = KE1
       ENDIF
 
 ! Apply offset to the differential stiffness matrix KED (SOL 105) in the same way as KE. Without this an offset element's
 ! geometric stiffness acts at the grid instead of at the offset element (CBAR WA/WB, shell ZOFFS).
 
       IF (OPT(6) == 'Y') THEN
-         KE1 = KED(:6*ELGP, :6*ELGP)
+         KE1 = CTX%KED(:6*CTX%ELGP, :6*CTX%ELGP)
          DUM_KE = MATMUL(KE1,E)
          KE1 = MATMUL(TRANSPOSE(E),DUM_KE)
-         KED(:6*ELGP, :6*ELGP) = KE1
+         CTX%KED(:6*CTX%ELGP, :6*CTX%ELGP) = KE1
       ENDIF
 
 ! Process offsets
 
-      DO I=1,ELGP
+      DO I=1,CTX%ELGP
          II  = 6*(I-1)
          DXI = ZERO
          DYI = ZERO
          DZI = ZERO
-         IF (OFFSET(I) == 'Y') THEN
-            DXI = OFFDIS(I,1)
-            DYI = OFFDIS(I,2)
-            DZI = OFFDIS(I,3)
+         IF (CTX%OFFSET(I) == 'Y') THEN
+            DXI = CTX%OFFDIS(I,1)
+            DYI = CTX%OFFDIS(I,2)
+            DZI = CTX%OFFDIS(I,3)
             IF (OPT(2) == 'Y') THEN                        ! Process PTE. Generate E'* PTE
                DO J=1,3
                   DO K=1,NTSUB
-                     PDUM1(J,K) = PTE(II+J,K)
+                     PDUM1(J,K) = CTX%PTE(II+J,K)
                   ENDDO
                ENDDO
                NCOL = NTSUB
@@ -213,25 +213,25 @@
                CALL MULT_OFFSET ( PDUM1, DXI, DYI, DZI, NCOL, METH, PDUM2 )
                DO J=1,3
                   DO K=1,NTSUB
-                     PTE(II+J+3,K) = PTE(II+J+3,K) + PDUM2(J,K)
+                     CTX%PTE(II+J+3,K) = CTX%PTE(II+J+3,K) + PDUM2(J,K)
                   ENDDO
                ENDDO
             ENDIF
 
             IF (OPT(1) == 'Y') THEN                        ! Process ME. Generate E(transp)*ME*E.
-               DO J=I,ELGP
+               DO J=I,CTX%ELGP
                   JJ = 6*(J-1)
-                  IF (OFFSET(J) == 'Y') THEN
-                     DXJ = OFFDIS(J,1)
-                     DYJ = OFFDIS(J,2)
-                     DZJ = OFFDIS(J,3)
+                  IF (CTX%OFFSET(J) == 'Y') THEN
+                     DXJ = CTX%OFFDIS(J,1)
+                     DYJ = CTX%OFFDIS(J,2)
+                     DZJ = CTX%OFFDIS(J,3)
 
                      DO K=1,3                              ! Partition ME for this grid point pair (i,j) into 4-3x3 matrices
                         DO L=1,3
-                           DUM11(K,L) = ME(II+K,JJ+L)
-                           DUM12(K,L) = ME(II+K,JJ+L+3)
-                           DUM21(K,L) = ME(II+K+3,JJ+L)
-                           DUM22(K,L) = ME(II+K+3,JJ+L+3)
+                           DUM11(K,L) = CTX%ME(II+K,JJ+L)
+                           DUM12(K,L) = CTX%ME(II+K,JJ+L+3)
+                           DUM21(K,L) = CTX%ME(II+K+3,JJ+L)
+                           DUM22(K,L) = CTX%ME(II+K+3,JJ+L+3)
                         ENDDO
                      ENDDO
 
@@ -240,7 +240,7 @@
                      CALL MULT_OFFSET ( DUM11, DXJ, DYJ, DZJ, NCOL, METH, DUM3 )
                      DO K=1,3
                         DO L=1,3
-                           ME(II+K,JJ+L+3) = DUM12(K,L) + DUM3(K,L)
+                           CTX%ME(II+K,JJ+L+3) = DUM12(K,L) + DUM3(K,L)
                         ENDDO
                      ENDDO
 
@@ -249,7 +249,7 @@
                      CALL MULT_OFFSET ( DUM11, DXI, DYI, DZI, NCOL, METH, DUM3 )
                      DO K=1,3
                         DO L=1,3
-                           ME(II+K+3,JJ+L) = DUM21(K,L) + DUM3(K,L)
+                           CTX%ME(II+K+3,JJ+L) = DUM21(K,L) + DUM3(K,L)
                         ENDDO
                      ENDDO
 
@@ -258,7 +258,7 @@
                      CALL MULT_OFFSET ( DUM21, DXJ, DYJ, DZJ, NCOL, METH, DUM3 )
                      DO K=1,3
                         DO L=1,3
-                           ME(II+K+3,JJ+L+3) = DUM22(K,L) + DUM3(K,L)
+                           CTX%ME(II+K+3,JJ+L+3) = DUM22(K,L) + DUM3(K,L)
                         ENDDO
                      ENDDO
 
@@ -267,7 +267,7 @@
                      CALL MULT_OFFSET ( DUM12, DXI, DYI, DZI, NCOL, METH, DUM3 )
                      DO K=1,3
                         DO L=1,3
-                           ME(II+K+3,JJ+L+3) = ME(II+K+3,JJ+L+3) +DUM3(K,L)
+                           CTX%ME(II+K+3,JJ+L+3) = CTX%ME(II+K+3,JJ+L+3) +DUM3(K,L)
                         ENDDO
                      ENDDO
 
@@ -279,7 +279,7 @@
                      CALL MULT_OFFSET ( DUM4, DXI, DYI, DZI, NCOL, METH, DUM3 )
                      DO K=1,3
                         DO L=1,3
-                           ME(II+K+3,JJ+L+3) = ME(II+K+3,JJ+L+3) +DUM3(K,L)
+                           CTX%ME(II+K+3,JJ+L+3) = CTX%ME(II+K+3,JJ+L+3) +DUM3(K,L)
                         ENDDO
                      ENDDO
 
@@ -287,13 +287,13 @@
 
                ENDDO
 
-               DO K=2,ELGP                                 ! Generate the remaining Mij using symmetry.
+               DO K=2,CTX%ELGP                                 ! Generate the remaining Mij using symmetry.
                   DO L=1,K-1
                      DO M=1,6
                         DO N=1,6
                            ROW = 6*(K-1) + M
                            COL = 6*(L-1) + N
-                           ME(ROW,COL) = ME(COL,ROW)
+                           CTX%ME(ROW,COL) = CTX%ME(COL,ROW)
                         ENDDO
                      ENDDO
                   ENDDO
@@ -307,7 +307,7 @@
                   DO J=1,3
                      DO K=1,3
 !xxError                DUM3(J,K) = SE1(L,J,II+K)
-                        DUM3(J,K) = SE1(J,II+K,L)
+                        DUM3(J,K) = CTX%SE1(J,II+K,L)
                      ENDDO
                   ENDDO
                ENDDO
@@ -318,7 +318,7 @@
                   DO J=1,3
                      DO K=1,3
 !xxError                SE1(L,J,II+K+3) = SE1(L,J,II+K+3) + DUM4(J,K)
-                        SE1(J,II+K+3,L) = SE1(J,II+K+3,L) + DUM4(J,K)
+                        CTX%SE1(J,II+K+3,L) = CTX%SE1(J,II+K+3,L) + DUM4(J,K)
                      ENDDO
                   ENDDO
                ENDDO
@@ -327,7 +327,7 @@
                   DO J=1,3
                      DO K=1,3
 !xxError                DUM3(J,K) = SE2(L,J,II+K)
-                        DUM3(J,K) = SE2(J,II+K,L)
+                        DUM3(J,K) = CTX%SE2(J,II+K,L)
                      ENDDO
                   ENDDO
                ENDDO
@@ -338,7 +338,7 @@
                   DO J=1,3
                      DO K=1,3
 !xxError                SE2(L,J,II+K+3) = SE2(L,J,II+K+3) + DUM4(J,K)
-                        SE2(J,II+K+3,L) = SE2(J,II+K+3,L) + DUM4(J,K)
+                        CTX%SE2(J,II+K+3,L) = CTX%SE2(J,II+K+3,L) + DUM4(J,K)
                      ENDDO
                   ENDDO
                ENDDO
@@ -347,7 +347,7 @@
                   DO J=1,3
                      DO K=1,3
 !xxError                DUM3(J,K) = SE3(L,J,II+K)
-                        DUM3(J,K) = SE3(J,II+K,L)
+                        DUM3(J,K) = CTX%SE3(J,II+K,L)
                      ENDDO
                   ENDDO
                ENDDO
@@ -358,7 +358,7 @@
                   DO J=1,3
                      DO K=1,3
 !xxError                SE3(L,J,II+K+3) = SE3(L,J,II+K+3) + DUM4(J,K)
-                        SE3(J,II+K+3,L) = SE3(J,II+K+3,L) + DUM4(J,K)
+                        CTX%SE3(J,II+K+3,L) = CTX%SE3(J,II+K+3,L) + DUM4(J,K)
                      ENDDO
                   ENDDO
                ENDDO
@@ -367,19 +367,19 @@
 
             IF (OPT(4) == 'Z') THEN                        ! Process KE. Generate E(transp)*KE*E.
 !xx         IF (OPT(4) == 'Y') THEN                        ! Process KE. Generate E(transp)*KE*E.
-               DO J=I,ELGP
+               DO J=I,CTX%ELGP
                   JJ = 6*(J-1)
-                  IF (OFFSET(J) == 'Y') THEN
-                     DXJ = OFFDIS(J,1)
-                     DYJ = OFFDIS(J,2)
-                     DZJ = OFFDIS(J,3)
+                  IF (CTX%OFFSET(J) == 'Y') THEN
+                     DXJ = CTX%OFFDIS(J,1)
+                     DYJ = CTX%OFFDIS(J,2)
+                     DZJ = CTX%OFFDIS(J,3)
 
                      DO K=1,3                              ! Partition KE for this grid point pair (i,j) into 4-3x3 matrices
                         DO L=1,3
-                           DUM11(K,L) = KE(II+K,JJ+L)
-                           DUM12(K,L) = KE(II+K,JJ+L+3)
-                           DUM21(K,L) = KE(II+K+3,JJ+L)
-                           DUM22(K,L) = KE(II+K+3,JJ+L+3)
+                           DUM11(K,L) = CTX%KE(II+K,JJ+L)
+                           DUM12(K,L) = CTX%KE(II+K,JJ+L+3)
+                           DUM21(K,L) = CTX%KE(II+K+3,JJ+L)
+                           DUM22(K,L) = CTX%KE(II+K+3,JJ+L+3)
                         ENDDO
                      ENDDO
 
@@ -388,7 +388,7 @@
                      CALL MULT_OFFSET ( DUM11, DXJ, DYJ, DZJ, NCOL, METH, DUM3 )
                      DO K=1,3
                         DO L=1,3
-                           KE(II+K,JJ+L+3) = DUM12(K,L) + DUM3(K,L)
+                           CTX%KE(II+K,JJ+L+3) = DUM12(K,L) + DUM3(K,L)
                         ENDDO
                      ENDDO
 
@@ -397,7 +397,7 @@
                      CALL MULT_OFFSET ( DUM11, DXI, DYI, DZI, NCOL, METH, DUM3 )
                      DO K=1,3
                         DO L=1,3
-                           KE(II+K+3,JJ+L) = DUM21(K,L) + DUM3(K,L)
+                           CTX%KE(II+K+3,JJ+L) = DUM21(K,L) + DUM3(K,L)
                         ENDDO
                      ENDDO
 
@@ -406,7 +406,7 @@
                      CALL MULT_OFFSET ( DUM21, DXJ, DYJ, DZJ, NCOL, METH, DUM3 )
                      DO K=1,3
                         DO L=1,3
-                           KE(II+K+3,JJ+L+3) = DUM22(K,L) + DUM3(K,L)
+                           CTX%KE(II+K+3,JJ+L+3) = DUM22(K,L) + DUM3(K,L)
                         ENDDO
                      ENDDO
 
@@ -415,7 +415,7 @@
                      CALL MULT_OFFSET ( DUM12, DXI, DYI, DZI, NCOL, METH, DUM3 )
                      DO K=1,3
                         DO L=1,3
-                           KE(II+K+3,JJ+L+3) = KE(II+K+3,JJ+L+3) +DUM3(K,L)
+                           CTX%KE(II+K+3,JJ+L+3) = CTX%KE(II+K+3,JJ+L+3) +DUM3(K,L)
                         ENDDO
                      ENDDO
 
@@ -427,7 +427,7 @@
                      CALL MULT_OFFSET ( DUM4, DXI, DYI, DZI, NCOL, METH, DUM3 )
                      DO K=1,3
                         DO L=1,3
-                           KE(II+K+3,JJ+L+3) = KE(II+K+3,JJ+L+3) +DUM3(K,L)
+                           CTX%KE(II+K+3,JJ+L+3) = CTX%KE(II+K+3,JJ+L+3) +DUM3(K,L)
                         ENDDO
                      ENDDO
 
@@ -435,13 +435,13 @@
 
                ENDDO
 
-               DO K=2,ELGP                                 ! Generate the remaining Kij using symmetry.
+               DO K=2,CTX%ELGP                                 ! Generate the remaining Kij using symmetry.
                   DO L=1,K-1
                      DO M=1,6
                         DO N=1,6
                            ROW = 6*(K-1) + M
                            COL = 6*(L-1) + N
-                           KE(ROW,COL) = KE(COL,ROW)
+                           CTX%KE(ROW,COL) = CTX%KE(COL,ROW)
                         ENDDO
                      ENDDO
                   ENDDO
@@ -452,7 +452,7 @@
             IF (OPT(5) == 'Y') THEN                        ! Process PPE. Generate E(transp.)*PPE
                DO J=1,3
                   DO K=1,NSUB
-                     PDUM1(J,K) = PPE(II+J,K)
+                     PDUM1(J,K) = CTX%PPE(II+J,K)
                   ENDDO
                ENDDO
                NCOL = NSUB
@@ -460,7 +460,7 @@
                CALL MULT_OFFSET ( PDUM1, DXI, DYI, DZI, NCOL, METH, PDUM2 )
                DO J=1,3
                   DO K=1,NSUB
-                     PPE(II+J+3,K) = PPE(II+J+3,K) + PDUM2(J,K)
+                     CTX%PPE(II+J+3,K) = CTX%PPE(II+J+3,K) + PDUM2(J,K)
                   ENDDO
                ENDDO
 
@@ -500,7 +500,7 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MULT_OFFSET ( A, DX, DY, DZ, NCOLA, METH, B )
+      RECURSIVE SUBROUTINE MULT_OFFSET ( A, DX, DY, DZ, NCOLA, METH, B )
 
 ! Perform matrix multiply to get A*E or E(transp)*A for elem offsets. Matrix E, the offset matrix, is a simple form.
 ! It is an identity  6 x 6 plus a 3 x 3 in the upper right corner containing the 3 offset distances. Due to this
@@ -509,11 +509,10 @@
       USE PENTIUM_II_KIND, ONLY       :  LONG, DOUBLE
       USE IOUNT1, ONLY                :  ERR, F06, WRT_ERR
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, FATAL_ERR, MEFE
-      USE MODEL_STUF, ONLY            :  EMG_IFE, ERR_SUB_NAM, NUM_EMG_FATAL_ERRS
 
       IMPLICIT NONE
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'MULT_OFFSET'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'MULT_OFFSET'
 
       INTEGER(LONG)                   :: IK,JK             ! DO loop indices
       INTEGER(LONG), INTENT(IN)       :: METH              ! = 1 if A*E is to be calculated
@@ -545,16 +544,16 @@
             B(3,JK) = -A(1,JK)*DY + A(2,JK)*DX
          ENDDO
       ELSE
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR /= 0) THEN
             WRITE(ERR,1917) SUBR_NAME, METH
             WRITE(F06,1917) SUBR_NAME, METH
          ELSE
-            IF (NUM_EMG_FATAL_ERRS <= MEFE) THEN
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1) = 1917
-               EMG_IFE(NUM_EMG_FATAL_ERRS,2) = METH
+            IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1) = 1917
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,2) = METH
             ENDIF
          ENDIF
          CALL OUTA_HERE ( 'Y' )
@@ -575,7 +574,8 @@
       END SUBROUTINE ELMOFF
 
 
-      SUBROUTINE ELMOUT ( INT_ELEM_ID, DUM_BUG, CASE_NUM, OPT )
+      RECURSIVE SUBROUTINE ELMOUT ( CTX, INT_ELEM_ID, DUM_BUG, CASE_NUM, OPT )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Prints elem related data (controlled by Case Control ELDATA requests and situational variable WRT_BUG(i) ).
 
@@ -589,22 +589,18 @@
       USE CONSTANTS_1, ONLY           :  CONV_RAD_DEG, ZERO
       USE PARAMS, ONLY                :  CBMIN3, CBMIN4, ELFORCEN, QUADAXIS, QUAD4TYP, TRIA3TYP
       USE NONLINEAR_PARAMS, ONLY      :  LOAD_ISTEP
-      USE MODEL_STUF, ONLY            :  AGRID, BGRID, BE1, BE2, BE3, BENSUM, BMEANT, CAN_ELEM_TYPE_OFFSET, DOFPIN, DT, ELAS_COMP, &
-                                         EID, EB, EM, ES, ET, ELEM_LEN_AB, ELDOF, ELMTYP, ELGP, EMAT, EPROP, FCONV, HBAR, KE, KED, &
-                                         ME, MXWARP, NUM_PLIES, NUM_SEi, OFFDIS, OFFSET, PCOMP_PROPS, PEB, PEG, PEL, PHI_SQ,       &
-                                         PPE, PRESS, PSI_HAT, PTE, QUAD_DELTA, QUAD_GAMMA, QUAD_THETA, SE1, SE2, SE3,              &
-                                         SHELL_T, SHRSUM, STE1, STE2, STE3, THETAM, TE, TYPE, UEB, UEG, UEL, XEB, XEL, SCNUM,      &
-                                         SUBLOD, ULT_STRE, ULT_STRN
+      USE MODEL_STUF, ONLY            :  ELMTYP, NUM_SEi, SCNUM, SUBLOD
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
       USE DOF_ARRAY_INDEXING, ONLY    :  GET_GRID_NUM_COMPS
       USE FILE_LIFECYCLE, ONLY        :  OUTA_HERE
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'ELMOUT'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'ELMOUT'
       CHARACTER(LEN=*), INTENT(IN)    :: OPT(6)              ! Array of EMG option indicators explained above
       CHARACTER( 1*BYTE)              :: FOUND               ! Used in determining if we found something we were looking for
-      CHARACTER(12*BYTE)              :: GRID_TYPE(ELGP)     ! Type of grid: scalar point or act grid point
+      CHARACTER(12*BYTE)              :: GRID_TYPE(CTX%ELGP)     ! Type of grid: scalar point or act grid point
       CHARACTER(60*BYTE)              :: NAME1               ! Text used for output print purposes
       CHARACTER(21*BYTE)              :: NAME2               ! Text used for output print purposes
       CHARACTER(12*BYTE)              :: NAME3               ! Text used for output print purposes
@@ -631,11 +627,11 @@
 ! **********************************************************************************************************************************
 ! Set GRID_TYPE
 
-      DO I=1,ELGP
+      DO I=1,CTX%ELGP
          GRID_TYPE(I) = 'undefined   '
       ENDDO
-      DO I=1,ELGP
-         CALL GET_GRID_NUM_COMPS ( BGRID(I), NUM_COMPS, SUBR_NAME )
+      DO I=1,CTX%ELGP
+         CALL GET_GRID_NUM_COMPS ( CTX%BGRID(I), NUM_COMPS, SUBR_NAME )
          IF      (NUM_COMPS == 1) THEN
             GRID_TYPE(I) = 'scalar point'
          ELSE IF (NUM_COMPS == 6) THEN
@@ -649,40 +645,40 @@
 
          WRITE(BUG,1000)
 
-         WRITE(BUG,1001) ELDT_BUG_DAT1_BIT, TYPE, EID
+         WRITE(BUG,1001) ELDT_BUG_DAT1_BIT, CTX%TYPE, CTX%EID
          WRITE(BUG,*)
 
-         IF ((TYPE == 'QDPLT2   ') .OR. (TYPE == 'QUAD4   ')) THEN
+         IF ((CTX%TYPE == 'QDPLT2   ') .OR. (CTX%TYPE == 'QUAD4   ')) THEN
             WRITE(BUG,*) '  Bending portion of QUAD4 is based on QUAD4TYP formulation = ',QUAD4TYP
             WRITE(BUG,*)
          ENDIF
 
-         IF (TYPE == 'TRIA3   ') THEN
+         IF (CTX%TYPE == 'TRIA3   ') THEN
             WRITE(BUG,*) '  TRIA3 is based on TRIA3TYP formulation = ',TRIA3TYP
             WRITE(BUG,*)
          ENDIF
 
          WRITE(BUG,*) '  Internal element number,       INT_ELEM_ID  = ' ,INT_ELEM_ID
-         WRITE(BUG,*) '  Number of grids elem is connected to, ELGP  = ' ,ELGP
-         WRITE(BUG,*) '  Number of DOFs  elem is connected to, ELDOF = ' ,ELDOF
+         WRITE(BUG,*) '  Number of grids elem is connected to, ELGP  = ' ,CTX%ELGP
+         WRITE(BUG,*) '  Number of DOFs  elem is connected to, ELDOF = ' ,CTX%ELDOF
          WRITE(BUG,*)
 
          WRITE(BUG,*) '  Actual & Internal G.P.s and basic coordinates (AGRID, BGRID, I, XEB)'
          WRITE(BUG,*) '  --------------------------------------------------------------------'
          WRITE(BUG,*) '         Grid Number                   Basic System Coordinates'
          WRITE(BUG,*) '  Actual  Internal  Element        X              Y              Z'
-         DO I=1,ELGP
-            WRITE(BUG,1004)  AGRID(I), BGRID(I),I,(XEB(I,J),J=1,3)
+         DO I=1,CTX%ELGP
+            WRITE(BUG,1004)  CTX%AGRID(I), CTX%BGRID(I),I,(CTX%XEB(I,J),J=1,3)
          ENDDO
-         IF ((TYPE == 'BAR     ') .OR. (TYPE == 'BEAM    ') .OR. (TYPE == 'USER1   ')) THEN
-            WRITE(BUG,1113) (XEB(ELGP+1,J),J=1,3)
+         IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR. (CTX%TYPE == 'USER1   ')) THEN
+            WRITE(BUG,1113) (CTX%XEB(CTX%ELGP+1,J),J=1,3)
          ENDIF
          WRITE(BUG,*)
 
-         IF ((TYPE == 'BAR     ') .OR. (TYPE == 'BEAM    ') .OR. (TYPE == 'USER1   ')) THEN
+         IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR. (CTX%TYPE == 'USER1   ')) THEN
             WRITE(BUG,*) '  Basic coordinate directions of v vector'
             WRITE(BUG,*) '  ---------------------------------------'
-            WRITE(BUG,3003) (XEB(ELGP+1,J),J=1,3)
+            WRITE(BUG,3003) (CTX%XEB(CTX%ELGP+1,J),J=1,3)
             WRITE(BUG,*)
          ENDIF
 
@@ -694,40 +690,40 @@
 
             WRITE(BUG,1000)
 
-            WRITE(BUG,1001) ELDT_BUG_DAT2_BIT, TYPE, EID
+            WRITE(BUG,1001) ELDT_BUG_DAT2_BIT, CTX%TYPE, CTX%EID
 
             WRITE(BUG,*) '  EPROP, Array of element property data'
             WRITE(BUG,*) '  -------------------------------------'
-            WRITE(BUG,3005) (EPROP(I),I=1,MEPROP)
+            WRITE(BUG,3005) (CTX%EPROP(I),I=1,MEPROP)
             WRITE(BUG,*)
 
             WRITE(BUG,*) '  EMAT, Array of element matl data'
             WRITE(BUG,*) '  --------------------------------'
             WRITE(BUG,*) '    Col 1         Col 2         Col 3         Col 4'
             DO I=1,MEMATR
-               WRITE(BUG,3004) (EMAT(I,J),J=1,MEMATC)
+               WRITE(BUG,3004) (CTX%EMAT(I,J),J=1,MEMATC)
             ENDDO
             WRITE(BUG,*)
 
             WRITE(BUG,*) '  ULT_STRE, material stress allowables'
             WRITE(BUG,*) '  ------------------------------------'
             WRITE(BUG,*) '    Col 1         Col 2         Col 3         Col 4'
-            WRITE(BUG,3024) (ULT_STRE(1,J),J=1,MEMATC),'   Tension ultimate'
-            WRITE(BUG,3024) (ULT_STRE(2,J),J=1,MEMATC),'   Compr   ultimate'
-            WRITE(BUG,3024) (ULT_STRE(3,J),J=1,MEMATC),'   Shear   ultimate'
+            WRITE(BUG,3024) (CTX%ULT_STRE(1,J),J=1,MEMATC),'   Tension ultimate'
+            WRITE(BUG,3024) (CTX%ULT_STRE(2,J),J=1,MEMATC),'   Compr   ultimate'
+            WRITE(BUG,3024) (CTX%ULT_STRE(3,J),J=1,MEMATC),'   Shear   ultimate'
             WRITE(BUG,*)
 
             WRITE(BUG,*) '  ULT_STRN, material strain allowables'
             WRITE(BUG,*) '  ------------------------------------'
             WRITE(BUG,*) '    Col 1         Col 2         Col 3         Col 4'
-            WRITE(BUG,3024) (ULT_STRN(1,J),J=1,MEMATC),'   Tension ultimate'
-            WRITE(BUG,3024) (ULT_STRN(2,J),J=1,MEMATC),'   Compr   ultimate'
-            WRITE(BUG,3024) (ULT_STRN(3,J),J=1,MEMATC),'   Shear   ultimate'
+            WRITE(BUG,3024) (CTX%ULT_STRN(1,J),J=1,MEMATC),'   Tension ultimate'
+            WRITE(BUG,3024) (CTX%ULT_STRN(2,J),J=1,MEMATC),'   Compr   ultimate'
+            WRITE(BUG,3024) (CTX%ULT_STRN(3,J),J=1,MEMATC),'   Shear   ultimate'
             WRITE(BUG,*)
 
             FOUND = 'N'
-            DO I=1,ELDOF
-               IF (DOFPIN(I) /= 0) THEN
+            DO I=1,CTX%ELDOF
+               IF (CTX%DOFPIN(I) /= 0) THEN
                   FOUND = 'Y'
                   EXIT
                ENDIF
@@ -735,47 +731,47 @@
             IF (FOUND == 'Y') THEN
                WRITE(BUG,*) '  DOFPIN, Array of element DOFs pinned'
                WRITE(BUG,*) '  ------------------------------------'
-               WRITE(BUG,2024) (DOFPIN(I),I=1,ELDOF)
+               WRITE(BUG,2024) (CTX%DOFPIN(I),I=1,CTX%ELDOF)
                WRITE(BUG,*)
             ENDIF
 
-            IF (CAN_ELEM_TYPE_OFFSET == 'Y') THEN
+            IF (CTX%CAN_ELEM_TYPE_OFFSET == 'Y') THEN
                WRITE(BUG,*) '  OFFDIS, Array of element offsets'
                WRITE(BUG,*) '  --------------------------------'
-               DO I=1,ELGP
-                  WRITE(BUG,3003) (OFFDIS(I,J),J=1,3)
+               DO I=1,CTX%ELGP
+                  WRITE(BUG,3003) (CTX%OFFDIS(I,J),J=1,3)
                ENDDO
                WRITE(BUG,*)
             ENDIF
 
-            IF ((TYPE == 'BAR     ') .OR. (TYPE == 'BEAM    ') .OR. (TYPE == 'ROD     ')) THEN
-               WRITE(BUG,5001) ELEM_LEN_AB
+            IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR. (CTX%TYPE == 'ROD     ')) THEN
+               WRITE(BUG,5001) CTX%ELEM_LEN_AB
             ENDIF
 
-            IF(TYPE(1:4) == 'ELAS') THEN                   ! For ELAS, write displ comps, at elem grids, that elem connects to
-               WRITE(BUG,4001) (ELAS_COMP(I), GRID_TYPE(I), AGRID(I), I=1,2)
+            IF(CTX%TYPE(1:4) == 'ELAS') THEN                   ! For ELAS, write displ comps, at elem grids, that elem connects to
+               WRITE(BUG,4001) (CTX%ELAS_COMP(I), GRID_TYPE(I), CTX%AGRID(I), I=1,2)
             ENDIF
 
 ! Write output from ELMGMi
 
-            IF     ((TYPE == 'ROD     ') .OR. (TYPE == 'BAR     ') .OR. (TYPE == 'BEAM    ') .OR.                                  &
-                    (TYPE == 'TRMEM   ') .OR. (TYPE == 'TRPLT1  ') .OR. (TYPE == 'TRPLT2  ') .OR.                                  &
-                    (TYPE == 'TRIA3K  ') .OR. (TYPE == 'TRIA3   ')) THEN
+            IF     ((CTX%TYPE == 'ROD     ') .OR. (CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR.                                  &
+                    (CTX%TYPE == 'TRMEM   ') .OR. (CTX%TYPE == 'TRPLT1  ') .OR. (CTX%TYPE == 'TRPLT2  ') .OR.                                  &
+                    (CTX%TYPE == 'TRIA3K  ') .OR. (CTX%TYPE == 'TRIA3   ')) THEN
                   WRITE(BUG,*) '  TE coord transformation matrix from subr ELMGM1'
 
-            ELSE IF ((TYPE == 'QDMEM   ') .OR. (TYPE == 'QDPLT1  ') .OR. (TYPE == 'QDPLT2   ') .OR.                                &
-                     (TYPE == 'QUAD4K  ') .OR. (TYPE == 'QUAD4   ')) THEN
+            ELSE IF ((CTX%TYPE == 'QDMEM   ') .OR. (CTX%TYPE == 'QDPLT1  ') .OR. (CTX%TYPE == 'QDPLT2   ') .OR.                                &
+                     (CTX%TYPE == 'QUAD4K  ') .OR. (CTX%TYPE == 'QUAD4   ')) THEN
                   WRITE(BUG,*) '  TE coord transformation matrix from subr ELMGM2 with QUADAXIS = ',QUADAXIS
 
-            ELSE IF ((TYPE == 'HEXA8   ') .OR. (TYPE == 'HEXA20  ') .OR.                                                           &
-                     (TYPE == 'PENTA6  ') .OR. (TYPE == 'PENTA15 ') .OR.                                                           &
-                     (TYPE == 'TETRA4  ') .OR. (TYPE == 'TETRA10 ')) THEN
+            ELSE IF ((CTX%TYPE == 'HEXA8   ') .OR. (CTX%TYPE == 'HEXA20  ') .OR.                                                           &
+                     (CTX%TYPE == 'PENTA6  ') .OR. (CTX%TYPE == 'PENTA15 ') .OR.                                                           &
+                     (CTX%TYPE == 'TETRA4  ') .OR. (CTX%TYPE == 'TETRA10 ')) THEN
                   WRITE(BUG,*) '  TE coord transformation matrix from subr ELMGM3'
 
             ENDIF
             WRITE(BUG,*) '  ----------------------------------------------------------------------'
 
-            IF ((TYPE(1:1) == 'Q') .OR. (TYPE(1:1) == 'H')) THEN
+            IF ((CTX%TYPE(1:1) == 'Q') .OR. (CTX%TYPE(1:1) == 'H')) THEN
                IF (QUADAXIS == 'SPLITD') THEN
                   WRITE(BUG,*) '  (UEL = TE x UEB and local x axis splits angle between 2 diagonals)'
                ELSE
@@ -785,7 +781,7 @@
                WRITE(BUG,*) '  (UEL = TE x UEB and local x axis is along side 1-2 of the element)'
             ENDIF
             DO I=1,3
-               WRITE(BUG,3003) (TE(I,J),J=1,3)
+               WRITE(BUG,3003) (CTX%TE(I,J),J=1,3)
             ENDDO
             WRITE(BUG,*)
 
@@ -793,25 +789,25 @@
             WRITE(BUG,*) '  --------------------------------------------------------------------'
             WRITE(BUG,*) '    Grid Number     Element          Local Element System Coords'
             WRITE(BUG,*) '  Actual Internal     No.          X              Y              Z'
-            DO I=1,ELGP
-               WRITE(BUG,1004)  AGRID(I), BGRID(I),I,(XEL(I,J),J=1,3)
+            DO I=1,CTX%ELGP
+               WRITE(BUG,1004)  CTX%AGRID(I), CTX%BGRID(I),I,(CTX%XEL(I,J),J=1,3)
             ENDDO
             WRITE(BUG,*)
 
-            IF ((TYPE == 'QDMEM   ') .OR. (TYPE == 'QDPLT1  ') .OR. (TYPE == 'QDPLT2   ') .OR.                                     &
-                (TYPE == 'QUAD4K  ') .OR. (TYPE == 'QUAD4   ')) THEN
-               WRITE(BUG,5002) HBAR, MXWARP
-               WRITE(BUG,5003) CONV_RAD_DEG*QUAD_THETA
-               WRITE(BUG,5004) CONV_RAD_DEG*QUAD_GAMMA
-               WRITE(BUG,5005) CONV_RAD_DEG*QUAD_DELTA
+            IF ((CTX%TYPE == 'QDMEM   ') .OR. (CTX%TYPE == 'QDPLT1  ') .OR. (CTX%TYPE == 'QDPLT2   ') .OR.                                     &
+                (CTX%TYPE == 'QUAD4K  ') .OR. (CTX%TYPE == 'QUAD4   ')) THEN
+               WRITE(BUG,5002) CTX%HBAR, CTX%MXWARP
+               WRITE(BUG,5003) CONV_RAD_DEG*CTX%QUAD_THETA
+               WRITE(BUG,5004) CONV_RAD_DEG*CTX%QUAD_GAMMA
+               WRITE(BUG,5005) CONV_RAD_DEG*CTX%QUAD_DELTA
                WRITE(BUG,*)
-               IF (ABS(HBAR) > MXWARP) THEN
+               IF (ABS(CTX%HBAR) > CTX%MXWARP) THEN
                   WRITE(BUG,*) '  Matrix BMEAN correction to strain displ matrix used for this elem since HBAR > MXWARP'
                   WRITE(BUG,*) '  Rows of BMEAN (transpose of BMEANT):'
                   WRITE(BUG,*) '  -----------------------------------'
                   DO J=1,4
                      DO K=1,3
-                        WRITE(BUG,1005) (BMEANT(I,3*(J-1)+K),I=1,8)
+                        WRITE(BUG,1005) (CTX%BMEANT(I,3*(J-1)+K),I=1,8)
                      ENDDO
                      WRITE(BUG,*)
                   ENDDO
@@ -820,44 +816,44 @@
 
             ENDIF
 
-            WRITE(BUG,5006) CONV_RAD_DEG*THETAM               ! Write material orientation axes angle from elem x-axis
+            WRITE(BUG,5006) CONV_RAD_DEG*CTX%THETAM               ! Write material orientation axes angle from elem x-axis
 
 ! Write material matrices for all but 1D elements
 
-            IF((TYPE == 'TRMEM   ') .OR. (TYPE == 'TRPLT1  ') .OR. (TYPE == 'TRPLT2  ') .OR.                                       &
-               (TYPE == 'TRIA3K  ') .OR. (TYPE == 'TRIA3   ') .OR.                                                                 &
-               (TYPE == 'QDMEM   ') .OR. (TYPE == 'QDPLT1  ') .OR. (TYPE == 'QDPLT2   ') .OR.                                      &
-               (TYPE == 'QUAD4K  ') .OR. (TYPE == 'QUAD4   ')) THEN
+            IF((CTX%TYPE == 'TRMEM   ') .OR. (CTX%TYPE == 'TRPLT1  ') .OR. (CTX%TYPE == 'TRPLT2  ') .OR.                                       &
+               (CTX%TYPE == 'TRIA3K  ') .OR. (CTX%TYPE == 'TRIA3   ') .OR.                                                                 &
+               (CTX%TYPE == 'QDMEM   ') .OR. (CTX%TYPE == 'QDPLT1  ') .OR. (CTX%TYPE == 'QDPLT2   ') .OR.                                      &
+               (CTX%TYPE == 'QUAD4K  ') .OR. (CTX%TYPE == 'QUAD4   ')) THEN
 
                WRITE(BUG,*) '  EM material matrix, in local element coordinate system, for membrane stresses'
                WRITE(BUG,*) '  -----------------------------------------------------------------------------'
                DO I=1,3
-                  WRITE(BUG,3003) (EM(I,J),J=1,3)
+                  WRITE(BUG,3003) (CTX%EM(I,J),J=1,3)
                ENDDO
                WRITE(BUG,*)
 
                WRITE(BUG,*) '  EB material matrix, in local element coordinate system, for bending stresses'
                WRITE(BUG,*) '  ----------------------------------------------------------------------------'
                DO I=1,3
-                  WRITE(BUG,3003) (EB(I,J),J=1,3)
+                  WRITE(BUG,3003) (CTX%EB(I,J),J=1,3)
                ENDDO
                WRITE(BUG,*)
 
                WRITE(BUG,*) '  ET material matrix, in local element coordinate system, for transverse shear stresses'
                WRITE(BUG,*) '  -------------------------------------------------------------------------------------'
                DO I=1,2
-                  WRITE(BUG,3002) (ET(I,J),J=1,2)
+                  WRITE(BUG,3002) (CTX%ET(I,J),J=1,2)
                ENDDO
                WRITE(BUG,*)
 
-            ELSE IF ((TYPE == 'HEXA8   ') .OR. (TYPE == 'HEXA20  ') .OR.                                                           &
-                     (TYPE == 'PENTA6  ') .OR. (TYPE == 'PENTA15 ') .OR.                                                           &
-                     (TYPE == 'TETRA4  ') .OR. (TYPE == 'TETRA10 ')) THEN
+            ELSE IF ((CTX%TYPE == 'HEXA8   ') .OR. (CTX%TYPE == 'HEXA20  ') .OR.                                                           &
+                     (CTX%TYPE == 'PENTA6  ') .OR. (CTX%TYPE == 'PENTA15 ') .OR.                                                           &
+                     (CTX%TYPE == 'TETRA4  ') .OR. (CTX%TYPE == 'TETRA10 ')) THEN
 
                WRITE(BUG,*) '  ES material matrix, in local element coordinate system, for 3D solid elements'
                WRITE(BUG,*) '  -----------------------------------------------------------------------------'
                DO I=1,6
-                  WRITE(BUG,3006) (ES(I,J),J=1,6)
+                  WRITE(BUG,3006) (CTX%ES(I,J),J=1,6)
                ENDDO
                WRITE(BUG,*)
 
@@ -874,7 +870,7 @@
 
          WRITE(BUG,1000)
 
-         WRITE(BUG,1001) ELDT_BUG_P_T_BIT, TYPE, EID
+         WRITE(BUG,1001) ELDT_BUG_P_T_BIT, CTX%TYPE, CTX%EID
 
          IF (NTSUB > 0) THEN
 
@@ -893,21 +889,21 @@
             WRITE(BUG,*) '  ------------------------------------------------------------------------'
             DO J=1,NTSUB
                WRITE(BUG,1006) J, NTSUB
-               WRITE(BUG,3026) (DT(I,J),I=1,MDT)
+               WRITE(BUG,3026) (CTX%DT(I,J),I=1,MDT)
                WRITE(BUG,*)
             ENDDO
             WRITE(BUG,*)
 
             DO J=1,NTSUB
                WRITE(BUG,2001) SCNUM(TCASE2(J))
-               IF ((TYPE == 'BAR     ') .OR. (TYPE == 'BEAM    ') .OR. (TYPE == 'ROD     ')) THEN
+               IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR. (CTX%TYPE == 'ROD     ')) THEN
                   WRITE(BUG,1007)
                ELSE
-                  IF (CAN_ELEM_TYPE_OFFSET == 'Y') THEN
-                     WRITE(BUG,1003) (OFFSET(I),I=1,ELGP)
+                  IF (CTX%CAN_ELEM_TYPE_OFFSET == 'Y') THEN
+                     WRITE(BUG,1003) (CTX%OFFSET(I),I=1,CTX%ELGP)
                   ENDIF
                ENDIF
-               WRITE(BUG,3006) (PTE(I,J),I=1,ELDOF)
+               WRITE(BUG,3006) (CTX%PTE(I,J),I=1,CTX%ELDOF)
                WRITE(BUG,*)
             ENDDO
          ELSE
@@ -919,21 +915,21 @@
          WRITE(BUG,*) '  ----------------------------------------------------------------'
          DO J=1,NSUB
             WRITE(BUG,1006) J, NSUB
-            WRITE(BUG,3026) (PRESS(I,J),I=1,MPRESS)
+            WRITE(BUG,3026) (CTX%PRESS(I,J),I=1,MPRESS)
             WRITE(BUG,*)
          ENDDO
          WRITE(BUG,*)
 
          DO J=1,NSUB
             WRITE(BUG,2003) SCNUM(J)
-            IF ((TYPE == 'BAR     ') .OR. (TYPE == 'BEAM    ') .OR. (TYPE == 'ROD     ')) THEN
+            IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR. (CTX%TYPE == 'ROD     ')) THEN
                WRITE(BUG,1007)
             ELSE
-               IF (CAN_ELEM_TYPE_OFFSET == 'Y') THEN
-                  WRITE(BUG,1003) (OFFSET(I),I=1,ELGP)
+               IF (CTX%CAN_ELEM_TYPE_OFFSET == 'Y') THEN
+                  WRITE(BUG,1003) (CTX%OFFSET(I),I=1,CTX%ELGP)
                ENDIF
             ENDIF
-            WRITE(BUG,3006) (PPE(I,J),I=1,ELDOF)
+            WRITE(BUG,3006) (CTX%PPE(I,J),I=1,CTX%ELDOF)
             WRITE(BUG,*)
          ENDDO
          WRITE(BUG,*)
@@ -947,20 +943,20 @@
 
          WRITE(BUG,1000)
 
-         WRITE(BUG,1001) ELDT_BUG_ME_BIT, TYPE, EID
+         WRITE(BUG,1001) ELDT_BUG_ME_BIT, CTX%TYPE, CTX%EID
 
          WRITE(BUG,*) '  ME element mass matrix in local element coordinate system'
          WRITE(BUG,*) '  ---------------------------------------------------------'
-         IF ((TYPE == 'BAR     ') .OR. (TYPE == 'BEAM    ') .OR. (TYPE == 'ROD     ')) THEN
+         IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR. (CTX%TYPE == 'ROD     ')) THEN
             WRITE(BUG,1007)
          ELSE
-            IF (CAN_ELEM_TYPE_OFFSET == 'Y') THEN
-               WRITE(BUG,1003) (OFFSET(I),I=1,ELGP)
+            IF (CTX%CAN_ELEM_TYPE_OFFSET == 'Y') THEN
+               WRITE(BUG,1003) (CTX%OFFSET(I),I=1,CTX%ELGP)
             ENDIF
          ENDIF
-         DO I=1,ELDOF
+         DO I=1,CTX%ELDOF
             WRITE(BUG,*) '  Row',I
-            WRITE(BUG,3006) (ME(I,J),J=1,ELDOF)
+            WRITE(BUG,3006) (CTX%ME(I,J),J=1,CTX%ELDOF)
             WRITE(BUG,*)
          ENDDO
 
@@ -973,64 +969,64 @@
 
          WRITE(BUG,1000)
 
-         WRITE(BUG,1001) ELDT_BUG_KE_BIT, TYPE, EID
+         WRITE(BUG,1001) ELDT_BUG_KE_BIT, CTX%TYPE, CTX%EID
 
-         IF (TYPE(1:5) == 'TRIA3') THEN
-            SHELL_T_avg = 0.5*( SHELL_T(1,1) + SHELL_T(2,2) )
+         IF (CTX%TYPE(1:5) == 'TRIA3') THEN
+            SHELL_T_avg = 0.5*( CTX%SHELL_T(1,1) + CTX%SHELL_T(2,2) )
             WRITE(BUG,*) '  TRIA3 plate element parameters used in calculating transverse shear stiffness'
             WRITE(BUG,*) '  -----------------------------------------------------------------------------'
             NAME1 = '      CBMIN3                                             = ' ; WRITE(BUG,5007) NAME1, CBMIN3
             NAME1 = '      SHELL_T_avg = 0.5*[(SHELL_T(1,1) + SHELL_T(2,2)]   = ' ; WRITE(BUG,5007) NAME1, SHELL_T_avg
-            NAME1 = '      BENSUM                                             = ' ; WRITE(BUG,5007) NAME1, BENSUM
-            NAME1 = '      SHRSUM                                             = ' ; WRITE(BUG,5007) NAME1, SHRSUM
-            NAME1 = '      PSI_HAT = BENSUM/SHRSUM                            = ' ; WRITE(BUG,5007) NAME1, PSI_HAT
-            NAME1 = '      PHI_SQ  = CBMIN3*PSI_HAT/(1 + CBMIN3*PSI_HAT)      = ' ; WRITE(BUG,5007) NAME1, PHI_SQ
-            NAME1 = '      SHELL_T_avg*PHI_SQ                                 = ' ; WRITE(BUG,5007) NAME1, SHELL_T_avg*PHI_SQ
+            NAME1 = '      BENSUM                                             = ' ; WRITE(BUG,5007) NAME1, CTX%BENSUM
+            NAME1 = '      SHRSUM                                             = ' ; WRITE(BUG,5007) NAME1, CTX%SHRSUM
+            NAME1 = '      PSI_HAT = BENSUM/SHRSUM                            = ' ; WRITE(BUG,5007) NAME1, CTX%PSI_HAT
+            NAME1 = '      PHI_SQ  = CBMIN3*PSI_HAT/(1 + CBMIN3*PSI_HAT)      = ' ; WRITE(BUG,5007) NAME1, CTX%PHI_SQ
+            NAME1 = '      SHELL_T_avg*PHI_SQ                                 = ' ; WRITE(BUG,5007) NAME1, SHELL_T_avg*CTX%PHI_SQ
             WRITE(BUG,*)
          ENDIF
 
-         IF (TYPE(1:5) == 'QUAD4') THEN
-            SHELL_T_avg = 0.5*( SHELL_T(1,1) + SHELL_T(2,2) )
+         IF (CTX%TYPE(1:5) == 'QUAD4') THEN
+            SHELL_T_avg = 0.5*( CTX%SHELL_T(1,1) + CTX%SHELL_T(2,2) )
             WRITE(BUG,*) '  QUAD4 plate element parameters used in calculating transverse shear stiffness'
             WRITE(BUG,*) '  -----------------------------------------------------------------------------'
             NAME1 = '      CBMIN4                                             = ' ; WRITE(BUG,5007) NAME1, CBMIN4
             NAME1 = '      SHELL_T_avg = 0.5*[(SHELL_T(1,1) + SHELL_T(2,2)]   = ' ; WRITE(BUG,5007) NAME1, SHELL_T_avg
-            NAME1 = '      BENSUM                                             = ' ; WRITE(BUG,5007) NAME1, BENSUM
-            NAME1 = '      SHRSUM                                             = ' ; WRITE(BUG,5007) NAME1, SHRSUM
-            NAME1 = '      PSI_HAT = BENSUM/SHRSUM                            = ' ; WRITE(BUG,5007) NAME1, PSI_HAT
-            NAME1 = '      PHI_SQ  = CBMIN4*PSI_HAT/(1 + CBMIN4*PSI_HAT)      = ' ; WRITE(BUG,5007) NAME1, PHI_SQ
-            NAME1 = '      SHELL_T_avg*PHI_SQ                                 = ' ; WRITE(BUG,5007) NAME1, SHELL_T_avg*PHI_SQ
+            NAME1 = '      BENSUM                                             = ' ; WRITE(BUG,5007) NAME1, CTX%BENSUM
+            NAME1 = '      SHRSUM                                             = ' ; WRITE(BUG,5007) NAME1, CTX%SHRSUM
+            NAME1 = '      PSI_HAT = BENSUM/SHRSUM                            = ' ; WRITE(BUG,5007) NAME1, CTX%PSI_HAT
+            NAME1 = '      PHI_SQ  = CBMIN4*PSI_HAT/(1 + CBMIN4*PSI_HAT)      = ' ; WRITE(BUG,5007) NAME1, CTX%PHI_SQ
+            NAME1 = '      SHELL_T_avg*PHI_SQ                                 = ' ; WRITE(BUG,5007) NAME1, SHELL_T_avg*CTX%PHI_SQ
             WRITE(BUG,*)
          ENDIF
 
          IF ((SOL_NAME(1:8) == 'BUCKLING') .AND. (LOAD_ISTEP == 2)) THEN
             WRITE(BUG,*) '  KED element stiffness matrix in local element coordinate system'
             WRITE(BUG,*) '  ---------------------------------------------------------------'
-            IF ((TYPE == 'BAR     ') .OR. (TYPE == 'BEAM    ') .OR. (TYPE == 'ROD     ')) THEN
+            IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR. (CTX%TYPE == 'ROD     ')) THEN
                WRITE(BUG,1007)
             ELSE
-               IF (CAN_ELEM_TYPE_OFFSET == 'Y') THEN
-                  WRITE(BUG,1003) (OFFSET(I),I=1,ELGP)
+               IF (CTX%CAN_ELEM_TYPE_OFFSET == 'Y') THEN
+                  WRITE(BUG,1003) (CTX%OFFSET(I),I=1,CTX%ELGP)
                ENDIF
             ENDIF
-            DO I=1,ELDOF
+            DO I=1,CTX%ELDOF
                WRITE(BUG,*) '  Row',I
-               WRITE(BUG,3006) (KED(I,J),J=1,ELDOF)
+               WRITE(BUG,3006) (CTX%KED(I,J),J=1,CTX%ELDOF)
                WRITE(BUG,*)
             ENDDO
          ELSE
             WRITE(BUG,*) '  KE element stiffness matrix in local element coordinate system'
             WRITE(BUG,*) '  --------------------------------------------------------------'
-            IF ((TYPE == 'BAR     ') .OR. (TYPE == 'BEAM    ') .OR. (TYPE == 'ROD     ')) THEN
+            IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR. (CTX%TYPE == 'ROD     ')) THEN
                WRITE(BUG,1007)
             ELSE
-               IF (CAN_ELEM_TYPE_OFFSET == 'Y') THEN
-                  WRITE(BUG,1003) (OFFSET(I),I=1,ELGP)
+               IF (CTX%CAN_ELEM_TYPE_OFFSET == 'Y') THEN
+                  WRITE(BUG,1003) (CTX%OFFSET(I),I=1,CTX%ELGP)
                ENDIF
             ENDIF
-            DO I=1,ELDOF
+            DO I=1,CTX%ELDOF
                WRITE(BUG,*) '  Row',I
-               WRITE(BUG,3006) (KE(I,J),J=1,ELDOF)
+               WRITE(BUG,3006) (CTX%KE(I,J),J=1,CTX%ELDOF)
                WRITE(BUG,*)
             ENDDO
          ENDIF
@@ -1046,14 +1042,14 @@
 
 !zzzz    IF (PCOMP_PROPS == 'N') THEN
 
-            WRITE(BUG,1001) ELDT_BUG_SE_BIT, TYPE, EID
+            WRITE(BUG,1001) ELDT_BUG_SE_BIT, CTX%TYPE, CTX%EID
 
 !xx         IF ((TYPE(1:4) /= 'ELAS') .AND. (TYPE(1:5) /= 'TRIA3') .AND. (TYPE(1:5) /= 'QUAD4') .AND                               &
 !xx             (TYPE(1:4) /= 'HEXA') .AND. (TYPE(1:5) /= 'PENTA') .AND. (TYPE(1:5) /= 'TETRA')) THEN
 
-            IF ((TYPE == 'BAR     ') .OR. (TYPE == 'BEAM    ') .OR. (TYPE == 'ROD     ')) THEN
-               IF (CAN_ELEM_TYPE_OFFSET == 'Y') THEN
-                  WRITE(BUG,1003) (OFFSET(I),I=1,ELGP)
+            IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BEAM    ') .OR. (CTX%TYPE == 'ROD     ')) THEN
+               IF (CTX%CAN_ELEM_TYPE_OFFSET == 'Y') THEN
+                  WRITE(BUG,1003) (CTX%OFFSET(I),I=1,CTX%ELGP)
                ENDIF
             ELSE
                WRITE(BUG,*) '  SEi, STEi matrices do not include the effects of offsets (this is done later in the code)'
@@ -1062,14 +1058,14 @@
 
             NUM_STRESS_MATS = -1
             DO I=1,METYPE
-               IF (TYPE == ELMTYP(I)) THEN
+               IF (CTX%TYPE == ELMTYP(I)) THEN
                   NUM_STRESS_MATS = NUM_SEi(I)
                ENDIF
             ENDDO
             IF (NUM_STRESS_MATS < 0) THEN
                FATAL_ERR = FATAL_ERR + 1
-               WRITE(ERR,*) ' *ERROR  9991: UNKNOWN ELEMENT TYPE IN ', SUBR_NAME, ': ', TYPE
-               WRITE(F06,*) ' *ERROR  9991: UNKNOWN ELEMENT TYPE IN ', SUBR_NAME, ': ', TYPE
+               WRITE(ERR,*) ' *ERROR  9991: UNKNOWN ELEMENT TYPE IN ', SUBR_NAME, ': ', CTX%TYPE
+               WRITE(F06,*) ' *ERROR  9991: UNKNOWN ELEMENT TYPE IN ', SUBR_NAME, ': ', CTX%TYPE
                CALL OUTA_HERE ( 'Y' )
                RETURN
             ENDIF
@@ -1086,7 +1082,7 @@
                WRITE(BUG,*) '  ---------------------------------------------'
                DO I=1,3
                   WRITE(BUG,*) '  Row',I
-                  WRITE(BUG,3006) (SE1(I,J,K),J=1,ELDOF)
+                  WRITE(BUG,3006) (CTX%SE1(I,J,K),J=1,CTX%ELDOF)
                   WRITE(BUG,*)
                ENDDO
                WRITE(BUG,*)
@@ -1097,7 +1093,7 @@
                WRITE(BUG,*) '  ---------------------------------------------'
                DO I=1,3
                   WRITE(BUG,*) '  Row',I
-                  WRITE(BUG,3006) (SE2(I,J,K),J=1,ELDOF)
+                  WRITE(BUG,3006) (CTX%SE2(I,J,K),J=1,CTX%ELDOF)
                   WRITE(BUG,*)
                ENDDO
                WRITE(BUG,*)
@@ -1108,7 +1104,7 @@
                WRITE(BUG,*) '  ---------------------------------------------'
                DO I=1,3
                   WRITE(BUG,*) '  Row',I
-                  WRITE(BUG,3006) (SE3(I,J,K),J=1,ELDOF)
+                  WRITE(BUG,3006) (CTX%SE3(I,J,K),J=1,CTX%ELDOF)
                   WRITE(BUG,*)
                ENDDO
                WRITE(BUG,*)
@@ -1121,7 +1117,7 @@
                   WRITE(BUG,*) '  --------------------------------------------------------------------------------'
                   DO J=1,NTSUB
                      WRITE(BUG,*) '  Column',J
-                     WRITE(BUG,3003) (STE1(I,J,K),I=1,3)
+                     WRITE(BUG,3003) (CTX%STE1(I,J,K),I=1,3)
                      WRITE(BUG,*)
                   ENDDO
                   WRITE(BUG,*)
@@ -1132,7 +1128,7 @@
                   WRITE(BUG,*) '  --------------------------------------------------------------------------------'
                   DO J=1,NTSUB
                      WRITE(BUG,*) '  Column',J
-                     WRITE(BUG,3003) (STE2(I,J,K),I=1,3)
+                     WRITE(BUG,3003) (CTX%STE2(I,J,K),I=1,3)
                      WRITE(BUG,*)
                   ENDDO
                   WRITE(BUG,*)
@@ -1143,7 +1139,7 @@
                   WRITE(BUG,*) '  --------------------------------------------------------------------------------'
                   DO J=1,NTSUB
                      WRITE(BUG,*) '  Column',J
-                     WRITE(BUG,3003) (STE3(I,J,K),I=1,3)
+                     WRITE(BUG,3003) (CTX%STE3(I,J,K),I=1,3)
                      WRITE(BUG,*)
                   ENDDO
                   WRITE(BUG,*)
@@ -1153,22 +1149,22 @@
 
             WRITE(BUG,*) '  Factors that convert engineering stresses to enginering forces:'
             WRITE(BUG,*) '  --------------------------------------------------------------'
-            WRITE(BUG,'(A,1ES14.6)') '  Factor for membrane     stresses, FCONV(1) = ', FCONV(1)
-            WRITE(BUG,'(A,1ES14.6)') '  Factor for bending      stresses, FCONV(2) = ', FCONV(2)
-            WRITE(BUG,'(A,1ES14.6)') '  Factor for transv shear stresses, FCONV(3) = ', FCONV(3)
+            WRITE(BUG,'(A,1ES14.6)') '  Factor for membrane     stresses, FCONV(1) = ', CTX%FCONV(1)
+            WRITE(BUG,'(A,1ES14.6)') '  Factor for bending      stresses, FCONV(2) = ', CTX%FCONV(2)
+            WRITE(BUG,'(A,1ES14.6)') '  Factor for transv shear stresses, FCONV(3) = ', CTX%FCONV(3)
             WRITE(BUG,*)
             WRITE(BUG,*)
 
-            IF ((TYPE(1:4) == 'BUSH' ) .OR. (TYPE(1:5) == 'TRIA3') .OR. (TYPE(1:5) == 'QUAD4') .OR. (TYPE(1:6) == 'USERIN') .OR.   &
-                (TYPE(1:5) == 'TRIA6') .OR. (TYPE(1:5) == 'QUAD8') .OR.                                                             &
-                (TYPE(1:4) == 'HEXA' ) .OR. (TYPE(1:5) == 'PENTA') .OR. (TYPE(1:5) == 'TETRA')) THEN
+            IF ((CTX%TYPE(1:4) == 'BUSH' ) .OR. (CTX%TYPE(1:5) == 'TRIA3') .OR. (CTX%TYPE(1:5) == 'QUAD4') .OR. (CTX%TYPE(1:6) == 'USERIN') .OR.   &
+                (CTX%TYPE(1:5) == 'TRIA6') .OR. (CTX%TYPE(1:5) == 'QUAD8') .OR.                                                             &
+                (CTX%TYPE(1:4) == 'HEXA' ) .OR. (CTX%TYPE(1:5) == 'PENTA') .OR. (CTX%TYPE(1:5) == 'TETRA')) THEN
 
                DO K=1,NUM_STRESS_MATS
                   WRITE(BUG,*) '  BE1 matrix for strain data recovery point ',k
                   WRITE(BUG,*) '  ---------------------------------------------'
                   DO I=1,3
                      WRITE(BUG,*) '  Row',I
-                     WRITE(BUG,3006) (BE1(I,J,K),J=1,ELDOF)
+                     WRITE(BUG,3006) (CTX%BE1(I,J,K),J=1,CTX%ELDOF)
                      WRITE(BUG,*)
                   ENDDO
                   WRITE(BUG,*)
@@ -1179,7 +1175,7 @@
                   WRITE(BUG,*) '  ---------------------------------------------'
                   DO I=1,3
                      WRITE(BUG,*) '  Row',I
-                     WRITE(BUG,3006) (BE2(I,J,K),J=1,ELDOF)
+                     WRITE(BUG,3006) (CTX%BE2(I,J,K),J=1,CTX%ELDOF)
                      WRITE(BUG,*)
                   ENDDO
                   WRITE(BUG,*)
@@ -1190,7 +1186,7 @@
                   WRITE(BUG,*) '  ---------------------------------------------'
                   DO I=1,3
                      WRITE(BUG,*) '  Row',I
-                     WRITE(BUG,3006) (BE3(I,J,K),J=1,ELDOF)
+                     WRITE(BUG,3006) (CTX%BE3(I,J,K),J=1,CTX%ELDOF)
                      WRITE(BUG,*)
                   ENDDO
                   WRITE(BUG,*)
@@ -1209,34 +1205,34 @@
 
          WRITE(BUG,1000)
 
-         WRITE(BUG,1001) ELDT_BUG_U_P_BIT, TYPE, EID
+         WRITE(BUG,1001) ELDT_BUG_U_P_BIT, CTX%TYPE, CTX%EID
 
 !        IF     (ELFORCEN == 'LOCAL') THEN
 
             NAME2 = 'AGRID, UEL displs of ' ; NAME3 = ' local elem ' ; WRITE(BUG,2010) NAME2, NAME3, CASE_NUM
             I2 = 0
-            DO I=1,ELGP
+            DO I=1,CTX%ELGP
                OEL = ZERO
-               CALL GET_GRID_NUM_COMPS ( BGRID(I), NUM_COMPS, SUBR_NAME )
+               CALL GET_GRID_NUM_COMPS ( CTX%BGRID(I), NUM_COMPS, SUBR_NAME )
                DO J=1,NUM_COMPS
                   I2 = I2 + 1
-                  OEL(J) = UEL(I2)
+                  OEL(J) = CTX%UEL(I2)
                ENDDO
-               WRITE(BUG,3007) AGRID(I), (OEL(J),J=1,6)
+               WRITE(BUG,3007) CTX%AGRID(I), (OEL(J),J=1,6)
             ENDDO
             WRITE(BUG,*)
             WRITE(BUG,*)
 
             NAME2 = 'AGRID, PEL loads at  ' ; NAME3 = ' local elem ' ; WRITE(BUG,2010) NAME2, NAME3, CASE_NUM
             I2 = 0
-            DO I=1,ELGP
+            DO I=1,CTX%ELGP
                OEL = ZERO
-               CALL GET_GRID_NUM_COMPS ( BGRID(I), NUM_COMPS, SUBR_NAME )
+               CALL GET_GRID_NUM_COMPS ( CTX%BGRID(I), NUM_COMPS, SUBR_NAME )
                DO J=1,NUM_COMPS
                   I2 = I2 + 1
-                  OEL(J) = PEL(I2)
+                  OEL(J) = CTX%PEL(I2)
                ENDDO
-               WRITE(BUG,3007) AGRID(I), (OEL(J),J=1,6)
+               WRITE(BUG,3007) CTX%AGRID(I), (OEL(J),J=1,6)
             ENDDO
             WRITE(BUG,*)
             WRITE(BUG,*)
@@ -1245,28 +1241,28 @@
 
             NAME2 = 'AGRID, UEB displs of ' ; NAME3 = ' basic      ' ; WRITE(BUG,2010) NAME2, NAME3, CASE_NUM
             I2 = 0
-            DO I=1,ELGP
+            DO I=1,CTX%ELGP
                OEL = ZERO
-               CALL GET_GRID_NUM_COMPS ( BGRID(I), NUM_COMPS, SUBR_NAME )
+               CALL GET_GRID_NUM_COMPS ( CTX%BGRID(I), NUM_COMPS, SUBR_NAME )
                DO J=1,NUM_COMPS
                   I2 = I2 + 1
-                  OEL(J) = UEB(I2)
+                  OEL(J) = CTX%UEB(I2)
                ENDDO
-               WRITE(BUG,3007) AGRID(I), (OEL(J),J=1,6)
+               WRITE(BUG,3007) CTX%AGRID(I), (OEL(J),J=1,6)
             ENDDO
             WRITE(BUG,*)
             WRITE(BUG,*)
 
             NAME2 = 'AGRID, PEB loads at  ' ; NAME3 = ' basic      ' ; WRITE(BUG,2010) NAME2, NAME3, CASE_NUM
             I2 = 0
-            DO I=1,ELGP
+            DO I=1,CTX%ELGP
                OEL = ZERO
-               CALL GET_GRID_NUM_COMPS ( BGRID(I), NUM_COMPS, SUBR_NAME )
+               CALL GET_GRID_NUM_COMPS ( CTX%BGRID(I), NUM_COMPS, SUBR_NAME )
                DO J=1,NUM_COMPS
                   I2 = I2 + 1
-                  OEL(J) = PEB(I2)
+                  OEL(J) = CTX%PEB(I2)
                ENDDO
-               WRITE(BUG,3007) AGRID(I), (OEL(J),J=1,6)
+               WRITE(BUG,3007) CTX%AGRID(I), (OEL(J),J=1,6)
             ENDDO
             WRITE(BUG,*)
             WRITE(BUG,*)
@@ -1275,28 +1271,28 @@
 
             NAME2 = 'AGRID, UEG displs of ' ; NAME3 = ' global     ' ; WRITE(BUG,2010) NAME2, NAME3, CASE_NUM
             I2 = 0
-            DO I=1,ELGP
+            DO I=1,CTX%ELGP
                OEL = ZERO
-               CALL GET_GRID_NUM_COMPS ( BGRID(I), NUM_COMPS, SUBR_NAME )
+               CALL GET_GRID_NUM_COMPS ( CTX%BGRID(I), NUM_COMPS, SUBR_NAME )
                DO J=1,NUM_COMPS
                   I2 = I2 + 1
-                  OEL(J) = UEG(I2)
+                  OEL(J) = CTX%UEG(I2)
                ENDDO
-               WRITE(BUG,3007) AGRID(I), (OEL(J),J=1,6)
+               WRITE(BUG,3007) CTX%AGRID(I), (OEL(J),J=1,6)
             ENDDO
             WRITE(BUG,*)
             WRITE(BUG,*)
 
             NAME2 = 'AGRID, PEG loads at  ' ; NAME3 = ' global     ' ; WRITE(BUG,2010) NAME2, NAME3, CASE_NUM
             I2 = 0
-            DO I=1,ELGP
+            DO I=1,CTX%ELGP
                OEL = ZERO
-               CALL GET_GRID_NUM_COMPS ( BGRID(I), NUM_COMPS, SUBR_NAME )
+               CALL GET_GRID_NUM_COMPS ( CTX%BGRID(I), NUM_COMPS, SUBR_NAME )
                DO J=1,NUM_COMPS
                   I2 = I2 + 1
-                  OEL(J) = PEG(I2)
+                  OEL(J) = CTX%PEG(I2)
                ENDDO
-               WRITE(BUG,3007) AGRID(I), (OEL(J),J=1,6)
+               WRITE(BUG,3007) CTX%AGRID(I), (OEL(J),J=1,6)
             ENDDO
             WRITE(BUG,*)
             WRITE(BUG,*)
@@ -1384,7 +1380,8 @@
       END SUBROUTINE ELMOUT
 
 
-      SUBROUTINE ELMTLB ( OPT )
+      RECURSIVE SUBROUTINE ELMTLB ( CTX, OPT )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Transforms element matrices from local to basic coordinates. Matrices transformed are: ME, KE, KED, PTE, PPE, using elem coord
 ! transformation matrix TE
@@ -1393,15 +1390,15 @@
       USE IOUNT1, ONLY                :  f06
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, MELDOF, NSUB, NTSUB
       USE TIMDAT, ONLY                :  TSEC
-      USE MODEL_STUF, ONLY            :  ELDOF, ELGP, KE, KED, ME, PTE, PPE, TE
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
       USE MATERIAL_MATRIX_TRANSFER, ONLY:  MATGET, MATPUT
       USE FULL_MATRIX_ALGEBRA, ONLY   :  MATMULT_FFF, MATMULT_FFF_T
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'ELMTLB'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'ELMTLB'
       CHARACTER(1*BYTE), INTENT(IN)   :: OPT(6)
 
       INTEGER(LONG)                   :: BEG_COL           ! Beginning col of matrix to get partition from
@@ -1425,20 +1422,20 @@
       IF (OPT(1) == 'Y') THEN                              ! Transform ME to TE' x ME x TE
          NCOL  = 3
          NCOLB = 3
-         DO I=1,2*ELGP
+         DO I=1,2*CTX%ELGP
             BEG_ROW = 3*I - 2
-            DO J=I,2*ELGP
+            DO J=I,2*CTX%ELGP
                BEG_COL = 3*J - 2
-               CALL MATGET ( ME, MELDOF, MELDOF, BEG_ROW, BEG_COL, NROW, NCOL, DUM11 )
-               CALL MATMULT_FFF   ( DUM11, TE, NROWA, NCOLA, NCOLB, DUM12 )
-               CALL MATMULT_FFF_T ( TE, DUM12, NROWA, NCOLA, NCOLB, DUM11 )
-               CALL MATPUT ( DUM11, MELDOF, MELDOF, BEG_ROW, BEG_COL, NROW, NCOL, ME )
+               CALL MATGET ( CTX%ME, MELDOF, MELDOF, BEG_ROW, BEG_COL, NROW, NCOL, DUM11 )
+               CALL MATMULT_FFF   ( DUM11, CTX%TE, NROWA, NCOLA, NCOLB, DUM12 )
+               CALL MATMULT_FFF_T ( CTX%TE, DUM12, NROWA, NCOLA, NCOLB, DUM11 )
+               CALL MATPUT ( DUM11, MELDOF, MELDOF, BEG_ROW, BEG_COL, NROW, NCOL, CTX%ME )
             ENDDO
          ENDDO
 
-         DO I=1,ELDOF                                      ! Set lower portion of ME using symmetry.
+         DO I=1,CTX%ELDOF                                      ! Set lower portion of ME using symmetry.
             DO J=1,I-1
-               ME(I,J) = ME(J,I)
+               CTX%ME(I,J) = CTX%ME(J,I)
             ENDDO
          ENDDO
 
@@ -1447,34 +1444,34 @@
       IF ((OPT(2) == 'Y') .AND. (NTSUB > 0)) THEN          ! Transform PTE to TE' x PTE
          NCOL  = NTSUB
          NCOLB = NTSUB
-         DO I=1,2*ELGP
+         DO I=1,2*CTX%ELGP
             BEG_ROW = 3*I - 2
             BEG_COL = 1
-            CALL MATGET ( PTE, MELDOF, NTSUB, BEG_ROW, BEG_COL, NROW, NCOL, PDUM1 )
-            CALL MATMULT_FFF_T ( TE, PDUM1, NROWA, NCOLA, NCOLB, PDUM2 )
-            CALL MATPUT ( PDUM2, MELDOF, NTSUB, BEG_ROW, BEG_COL, NROW, NTSUB, PTE )
+            CALL MATGET ( CTX%PTE, MELDOF, NTSUB, BEG_ROW, BEG_COL, NROW, NCOL, PDUM1 )
+            CALL MATMULT_FFF_T ( CTX%TE, PDUM1, NROWA, NCOLA, NCOLB, PDUM2 )
+            CALL MATPUT ( PDUM2, MELDOF, NTSUB, BEG_ROW, BEG_COL, NROW, NTSUB, CTX%PTE )
          ENDDO
       ENDIF
 
       IF (OPT(4) == 'Y') THEN                              ! Transform KE to TE' x KE x TE
          NCOL  = 3
          NCOLB = 3
-         DO I=1,2*ELGP
+         DO I=1,2*CTX%ELGP
             BEG_ROW = 3*I - 2
-            DO J=I,2*ELGP
+            DO J=I,2*CTX%ELGP
                BEG_COL = 3*J - 2
-               CALL MATGET ( KE, MELDOF, MELDOF, BEG_ROW, BEG_COL, NROW, NCOL, DUM11 )
-               CALL MATMULT_FFF   ( DUM11, TE, NROWA, NCOLA, NCOLB, DUM12 )
-               CALL MATMULT_FFF_T ( TE, DUM12, NROWA, NCOLA, NCOLB, DUM11 )
-               CALL MATPUT ( DUM11, MELDOF, MELDOF, BEG_ROW, BEG_COL, NROW, NCOL, KE )
+               CALL MATGET ( CTX%KE, MELDOF, MELDOF, BEG_ROW, BEG_COL, NROW, NCOL, DUM11 )
+               CALL MATMULT_FFF   ( DUM11, CTX%TE, NROWA, NCOLA, NCOLB, DUM12 )
+               CALL MATMULT_FFF_T ( CTX%TE, DUM12, NROWA, NCOLA, NCOLB, DUM11 )
+               CALL MATPUT ( DUM11, MELDOF, MELDOF, BEG_ROW, BEG_COL, NROW, NCOL, CTX%KE )
             ENDDO
          ENDDO
 
 
 
-         DO I=1,ELDOF                                      ! Set lower portion of KE using symmetry.
+         DO I=1,CTX%ELDOF                                      ! Set lower portion of KE using symmetry.
             DO J=1,I-1
-               KE(I,J) = KE(J,I)
+               CTX%KE(I,J) = CTX%KE(J,I)
             ENDDO
          ENDDO
 
@@ -1483,32 +1480,32 @@
       IF (OPT(5) == 'Y') THEN                              ! Transform PPE to TE' x PPE
          NCOL  = NSUB
          NCOLB = NSUB
-         DO I=1,2*ELGP
+         DO I=1,2*CTX%ELGP
             BEG_ROW = 3*I - 2
             BEG_COL = 1
-            CALL MATGET ( PPE, MELDOF, NSUB, BEG_ROW, BEG_COL, NROW, NCOL, PDUM1 )
-            CALL MATMULT_FFF_T ( TE, PDUM1, NROWA, NCOLA, NCOLB, PDUM2 )
-            CALL MATPUT ( PDUM2, MELDOF, NSUB, BEG_ROW, BEG_COL, NROW, NSUB, PPE )
+            CALL MATGET ( CTX%PPE, MELDOF, NSUB, BEG_ROW, BEG_COL, NROW, NCOL, PDUM1 )
+            CALL MATMULT_FFF_T ( CTX%TE, PDUM1, NROWA, NCOLA, NCOLB, PDUM2 )
+            CALL MATPUT ( PDUM2, MELDOF, NSUB, BEG_ROW, BEG_COL, NROW, NSUB, CTX%PPE )
          ENDDO
       ENDIF
 
       IF (OPT(6) == 'Y') THEN                              ! Transform KED to TE' x KED x TE
          NCOL  = 3
          NCOLB = 3
-         DO I=1,2*ELGP
+         DO I=1,2*CTX%ELGP
             BEG_ROW = 3*I - 2
-            DO J=I,2*ELGP
+            DO J=I,2*CTX%ELGP
                BEG_COL = 3*J - 2
-               CALL MATGET ( KED, MELDOF, MELDOF, BEG_ROW, BEG_COL, NROW, NCOL, DUM11 )
-               CALL MATMULT_FFF   ( DUM11, TE, NROWA, NCOLA, NCOLB, DUM12 )
-               CALL MATMULT_FFF_T ( TE, DUM12, NROWA, NCOLA, NCOLB, DUM11 )
-               CALL MATPUT ( DUM11, MELDOF, MELDOF, BEG_ROW, BEG_COL, NROW, NCOL, KED )
+               CALL MATGET ( CTX%KED, MELDOF, MELDOF, BEG_ROW, BEG_COL, NROW, NCOL, DUM11 )
+               CALL MATMULT_FFF   ( DUM11, CTX%TE, NROWA, NCOLA, NCOLB, DUM12 )
+               CALL MATMULT_FFF_T ( CTX%TE, DUM12, NROWA, NCOLA, NCOLB, DUM11 )
+               CALL MATPUT ( DUM11, MELDOF, MELDOF, BEG_ROW, BEG_COL, NROW, NCOL, CTX%KED )
             ENDDO
          ENDDO
 
-         DO I=1,ELDOF                                      ! Set lower portion of KED using symmetry.
+         DO I=1,CTX%ELDOF                                      ! Set lower portion of KED using symmetry.
             DO J=1,I-1
-               KED(I,J) = KED(J,I)
+               CTX%KED(I,J) = CTX%KED(J,I)
             ENDDO
          ENDDO
 

@@ -34,7 +34,8 @@
 
    CONTAINS
 
-      SUBROUTINE ORDER_GAUSS ( KORDER, SSS, HHH )
+      RECURSIVE SUBROUTINE ORDER_GAUSS ( CTX, KORDER, SSS, HHH )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calculates abscissa and weight coefficients for Gaussian integration of order KORDER = 1 to 10.
 
@@ -44,13 +45,13 @@
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, TWO
       USE CONSTANTS_GAUSS, ONLY       :  HHV, SSV
-      USE MODEL_STUF, ONLY            :  EMG_IFE, ERR_SUB_NAM, NUM_EMG_FATAL_ERRS
 
       USE FILE_LIFECYCLE, ONLY   :  OUTA_HERE
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'ORDER_GAUSS'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'ORDER_GAUSS'
 
       INTEGER(LONG), INTENT(IN)       :: KORDER               ! Gaussian integration order to use
       INTEGER(LONG)                   :: I                    ! DO loop index
@@ -60,7 +61,7 @@
       INTEGER(LONG)                   :: LL                   ! A computed index into SSS, HHH arrays
       INTEGER(LONG)                   :: MM                   ! A computed index into SSS, HHH arrays
       INTEGER(LONG)                   :: NN                   ! A term in a computed index into SSS, HHH arrays
-      INTEGER(LONG)                   :: IBEGIN(11) = (/0, 1, 2, 4, 6, 9,12,16,20,25,30/)
+      INTEGER(LONG), PARAMETER :: IBEGIN(11) = (/0, 1, 2, 4, 6, 9,12,16,20,25,30/)
 
 
       REAL(DOUBLE) ,INTENT(OUT)       :: SSS(MAX_ORDER_GAUSS) ! Gauss abscissa's
@@ -110,16 +111,16 @@
 
       ELSE
 
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
             WRITE(ERR,1931) SUBR_NAME, MAX_ORDER_GAUSS, KORDER
             WRITE(F06,1931) SUBR_NAME, MAX_ORDER_GAUSS, KORDER
          ELSE
-            IF (NUM_EMG_FATAL_ERRS <= MEFE) THEN
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1)   = 1931
-               EMG_IFE(NUM_EMG_FATAL_ERRS,2)   = KORDER
+            IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1)   = 1931
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,2)   = KORDER
             ENDIF
          ENDIF
          CALL OUTA_HERE ( 'Y' )                            ! Coding error, so quit
@@ -139,7 +140,7 @@
       END SUBROUTINE ORDER_GAUSS
 
 
-      SUBROUTINE ORDER_TRIA ( KORDER, SS_I, SS_J, HH_IJ )
+      RECURSIVE SUBROUTINE ORDER_TRIA ( KORDER, SS_I, SS_J, HH_IJ )
 
 ! Calculates abscissa and weight coefficients for triangular integration for the PENTA element
 
@@ -152,7 +153,7 @@
       USE FILE_LIFECYCLE, ONLY   :  OUTA_HERE
       IMPLICIT NONE
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'ORDER_TRIA'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'ORDER_TRIA'
 
       INTEGER(LONG), INTENT(IN)       :: KORDER                ! Triangular integration order to use
       INTEGER(LONG)                   :: I                     ! DO loop index
@@ -220,7 +221,7 @@
       END SUBROUTINE ORDER_TRIA
 
 
-      SUBROUTINE ORDER_TETRA ( KORDER, SSS_I, SSS_J, SSS_K, HHH_IJK )
+      RECURSIVE SUBROUTINE ORDER_TETRA ( KORDER, SSS_I, SSS_J, SSS_K, HHH_IJK )
 
 ! Calculates abscissa and weight coefficients for triangular integration for the TETRA element
 
@@ -233,7 +234,7 @@
       USE FILE_LIFECYCLE, ONLY   :  OUTA_HERE
       IMPLICIT NONE
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'ORDER_TETRA'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'ORDER_TETRA'
 
       INTEGER(LONG), INTENT(IN)       :: KORDER                   ! Triangular integration order to use
       INTEGER(LONG)                   :: I                        ! DO loop index

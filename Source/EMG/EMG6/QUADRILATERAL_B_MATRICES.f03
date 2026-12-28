@@ -34,24 +34,25 @@
 
    CONTAINS
 
-      SUBROUTINE BMQMEM ( DPSHX, IGAUS, JGAUS, MESSAG, WRT_BUG_THIS_TIME, BM )
+      RECURSIVE SUBROUTINE BMQMEM ( CTX, DPSHX, IGAUS, JGAUS, MESSAG, WRT_BUG_THIS_TIME, BM )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calculate BM strain/displ matrix for 4 node membrane isoparametric element (quadratic). Called by subrs QMEM1, QSHEAR
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  BUG, WRT_BUG
+      USE IOUNT1, ONLY            :  BUG
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, ELDT_BUG_BMAT_BIT, ELDT_BUG_BCHK_BIT
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
-      USE MODEL_STUF, ONLY            :  BMEANT, EID, HBAR, MXWARP, TYPE, XEB, XEL
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
       USE FULL_MATRIX_ALGEBRA, ONLY   :  MATMULT_FFF
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'BMQMEM'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'BMQMEM'
       CHARACTER(LEN=*), INTENT(IN)    :: MESSAG            ! Messag to print out if BCHECK is run
       CHARACTER( 1*BYTE), INTENT(IN)  :: WRT_BUG_THIS_TIME ! If 'Y' then write to BUG file if WRT_BUG array says to
 
@@ -118,9 +119,9 @@
 
       ENDDO
 
-      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (WRT_BUG(8) > 0)) THEN
+      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (CTX%WRT_BUG(8) > 0)) THEN
 
-         WRITE(BUG,1101) ELDT_BUG_BMAT_BIT, TYPE, EID
+         WRITE(BUG,1101) ELDT_BUG_BMAT_BIT, CTX%TYPE, CTX%EID
          WRITE(BUG,8901) IGAUS, JGAUS, SUBR_NAME
          DO I=1,3
             WRITE(BUG,8902) I,(BM(I,J),J=1,8)
@@ -130,26 +131,26 @@
 
       ENDIF
 
-      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (WRT_BUG(9) > 0)) THEN
+      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (CTX%WRT_BUG(9) > 0)) THEN
         IF (DEBUG(202) > 0) THEN
          DO I=1,4
             DO J=1,3
-               XB(I,J) = XEB(I,J)
-               XL(I,J) = XEL(I,J)
+               XB(I,J) = CTX%XEB(I,J)
+               XL(I,J) = CTX%XEL(I,J)
             ENDDO
          ENDDO
 
-         WRITE(BUG,1101) ELDT_BUG_BCHK_BIT, TYPE, EID
+         WRITE(BUG,1101) ELDT_BUG_BCHK_BIT, CTX%TYPE, CTX%EID
          WRITE(BUG,9100)
          WRITE(BUG,9101) MESSAG, IGAUS, JGAUS
          WRITE(BUG,9102)
          WRITE(BUG,9103)
          WRITE(BUG,9104)
-         IF ((DABS(HBAR) > MXWARP) .AND. (DEBUG(4) ==  0)) THEN
-            CALL MATMULT_FFF (BM, BMEANT, 3, 8, 12, BM_BMEANT )
-            CALL BCHECK_2D ( BM_BMEANT, 'M', ID2, 3, 12, 4, XL, XB, BW )
+         IF ((DABS(CTX%HBAR) > CTX%MXWARP) .AND. (DEBUG(4) ==  0)) THEN
+            CALL MATMULT_FFF (BM, CTX%BMEANT, 3, 8, 12, BM_BMEANT )
+            CALL BCHECK_2D ( CTX, BM_BMEANT, 'M', ID2, 3, 12, 4, XL, XB, BW )
          ELSE
-            CALL BCHECK_2D ( BM, 'M', ID1, 3, 8, 4, XB, XL, BW )
+            CALL BCHECK_2D ( CTX, BM, 'M', ID1, 3, 8, 4, XB, XL, BW )
          ENDIF
         ENDIF
       ENDIF
@@ -185,23 +186,24 @@
       END SUBROUTINE BMQMEM
 
 
-      SUBROUTINE BBDKQ ( DPSHX, XSD, YSD, SLN, IGAUS, JGAUS, MESSAG, WRT_BUG_THIS_TIME, BB )
+      RECURSIVE SUBROUTINE BBDKQ ( CTX, DPSHX, XSD, YSD, SLN, IGAUS, JGAUS, MESSAG, WRT_BUG_THIS_TIME, BB )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calculate BB strain/displacement matrix for DKQ bending quadrilateral element. Called by subr QPLT1
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  BUG, WRT_BUG
+      USE IOUNT1, ONLY            :  BUG
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, ELDT_BUG_BMAT_BIT, ELDT_BUG_BCHK_BIT
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, TWO, THREE, FOUR
-      USE MODEL_STUF, ONLY            :  EID, TYPE, XEB, XEL
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'BBDKQ'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'BBDKQ'
       CHARACTER(LEN=*), INTENT(IN)    :: MESSAG            ! Messag to print out if BCHECK is run
       CHARACTER( 1*BYTE), INTENT(IN)  :: WRT_BUG_THIS_TIME ! If 'Y' then write to BUG file if WRT_BUG array says to
 
@@ -328,9 +330,9 @@
          BB(3,J) = DHXSHX(2,J) + DHYSHX(1,J)
       ENDDO
 
-      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (WRT_BUG(8) > 0)) THEN
+      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (CTX%WRT_BUG(8) > 0)) THEN
 
-         WRITE(BUG,1101) ELDT_BUG_BMAT_BIT, TYPE, EID
+         WRITE(BUG,1101) ELDT_BUG_BMAT_BIT, CTX%TYPE, CTX%EID
          WRITE(BUG,8901) IGAUS, JGAUS, SUBR_NAME
          DO I=1,3
             WRITE(BUG,8902) I,(BB(I,J),J=1,12)
@@ -340,7 +342,7 @@
 
       ENDIF
 
-      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (WRT_BUG(9) > 0)) THEN
+      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (CTX%WRT_BUG(9) > 0)) THEN
         IF (DEBUG(202) > 0) THEN
          ID( 1) =  3
          ID( 2) =  4
@@ -357,18 +359,18 @@
 
          DO I=1,4
             DO J=1,3
-               XB(I,J) = XEB(I,J)
-               XL(I,J) = XEL(I,J)
+               XB(I,J) = CTX%XEB(I,J)
+               XL(I,J) = CTX%XEL(I,J)
             ENDDO
          ENDDO
 
-         WRITE(BUG,1101) ELDT_BUG_BCHK_BIT, TYPE, EID
+         WRITE(BUG,1101) ELDT_BUG_BCHK_BIT, CTX%TYPE, CTX%EID
          WRITE(BUG,9100)
          WRITE(BUG,9101) MESSAG, IGAUS, JGAUS
          WRITE(BUG,9102)
          WRITE(BUG,9103)
          WRITE(BUG,9104)
-         CALL BCHECK_2D ( BB, 'B', ID, NR, NC, 4, XB, XL, BW )
+         CALL BCHECK_2D ( CTX, BB, 'B', ID, NR, NC, 4, XB, XL, BW )
         ENDIF
       ENDIF
 
@@ -403,7 +405,8 @@
       END SUBROUTINE BBDKQ
 
 
-      SUBROUTINE BCHECK_2D ( B, BTYPE, ID, NROWB, NCOLB, NUM_GRIDS, XB, XL, BW )
+      RECURSIVE SUBROUTINE BCHECK_2D ( CTX, B, BTYPE, ID, NROWB, NCOLB, NUM_GRIDS, XB, XL, BW )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Checks strain-displacement matrices for rigid body motion and constant strain for 2-D shell elements
 ! (6 DOF per grid point and up to 4 grid points)
@@ -413,15 +416,15 @@
       USE SCONTR, ONLY                :  BLNK_SUB_NAM
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, TWO
-      USE MODEL_STUF, ONLY            :  ELDOF, NELGP, TE
-      USE MODEL_STUF, ONLY            :  AGRID, ELGP
+      USE MODEL_STUF, ONLY            :  NELGP
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
       USE VECTOR_GEOMETRY, ONLY       :  RIGID_BODY_DISP_MAT
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'BCHECK_2D'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'BCHECK_2D'
       CHARACTER(LEN=*), INTENT(IN)    :: BTYPE             ! Type of B matrix ('M' for membrane, 'B' for bending, 'S' for shear)
       CHARACTER(45*BYTE)              :: MESSAG(14)        ! Output messages for the 14 modes of deformation (6 RB + 8 const strain)
 

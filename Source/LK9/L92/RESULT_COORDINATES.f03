@@ -34,7 +34,8 @@
 
    CONTAINS
 
-      SUBROUTINE ELMDIS
+      RECURSIVE SUBROUTINE ELMDIS ( CTX )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Get displs for one element, one subcase from list of all displ's (in UG_COL). Transform them to local elem coords.
 
@@ -44,11 +45,9 @@
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO
       USE DOF_TABLES, ONLY            :  TDOF, TDOF_ROW_START
-      USE MODEL_STUF, ONLY            :  AGRID, CAN_ELEM_TYPE_OFFSET, GRID, CORD, BGRID, ELGP, ELDOF, GRID_ID, OFFSET, OFFDIS,     &
-                                         SCNUM, TE, TYPE, UEB, UEG, UEL, UGG
+      USE MODEL_STUF, ONLY            :  GRID, CORD, GRID_ID, SCNUM
       USE COL_VECS, ONLY              :  UG_COL
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
-      USE MODEL_STUF, ONLY            :  EID, AGRID
 
       USE DOF_ARRAY_INDEXING, ONLY    :  GET_ARRAY_ROW_NUM, GET_GRID_NUM_COMPS
       USE DOF_NUMBERING, ONLY         :  TDOF_COL_NUM
@@ -57,6 +56,7 @@
       USE FULL_MATRIX_ALGEBRA, ONLY   :  MATMULT_FFF
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'ELMDIS'
 
@@ -92,10 +92,10 @@
 ! Initialize
 
       DO I=1,MELDOF
-         UEL(I) = ZERO
-         UEB(I) = ZERO
-         UEG(I) = ZERO
-         UGG(I) = ZERO
+         CTX%UEL(I) = ZERO
+         CTX%UEB(I) = ZERO
+         CTX%UEG(I) = ZERO
+         CTX%UGG(I) = ZERO
       ENDDO
 
 ! Get displs for the grid points for this elem. AGRID(i) contains the actual grid point no's and BGRID(i) contains
@@ -104,57 +104,57 @@
 ! This elems grid point displ's in global coord's, UGG, are gotten from UG_COL.
 
       I2 = 0
-      DO I=1,ELGP
+      DO I=1,CTX%ELGP
 !        CALL CALC_TDOF_ROW_NUM ( AGRID(I), ROW_NUM_START, 'N' )
-         CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, AGRID(I), IGRID )
+         CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, CTX%AGRID(I), IGRID )
          ROW_NUM_START = TDOF_ROW_START(IGRID)
-         CALL GET_GRID_NUM_COMPS ( BGRID(I), NUM_COMPS, SUBR_NAME )
+         CALL GET_GRID_NUM_COMPS ( CTX%BGRID(I), NUM_COMPS, SUBR_NAME )
          DO J=1,NUM_COMPS
             CALL TDOF_COL_NUM ( 'G ', G_SET_COL )
             TDOF_ROW = ROW_NUM_START + J - 1               ! TDOF has rows in grid point numerical order
             GDOF = TDOF(TDOF_ROW,G_SET_COL)                ! This is the G-set DOF for BGRID(I), component J
             I2 = I2 + 1
-            UGG(I2) = UG_COL(GDOF)
+            CTX%UGG(I2) = UG_COL(GDOF)
          ENDDO
       ENDDO
 
       IF (DEBUG(56) > 0) THEN
          WRITE(F06,5000)
-         WRITE(F06,5001) TRIM(TYPE), EID, SCNUM(INT_SC_NUM)
+         WRITE(F06,5001) TRIM(CTX%TYPE), CTX%EID, SCNUM(INT_SC_NUM)
          WRITE(F06,*)
          WRITE(F06,5101)
-         WRITE(F06,5002) ' UGG FOR G.P. ', AGRID(1), ':       ', (UGG(I),I=1, 6)
-         WRITE(F06,5002) ' UGG FOR G.P. ', AGRID(2), ':       ', (UGG(I),I=7,12)
+         WRITE(F06,5002) ' UGG FOR G.P. ', CTX%AGRID(1), ':       ', (CTX%UGG(I),I=1, 6)
+         WRITE(F06,5002) ' UGG FOR G.P. ', CTX%AGRID(2), ':       ', (CTX%UGG(I),I=7,12)
          WRITE(F06,*)
       ENDIF
                                                            ! For all but ELAS, USERIN there is a 3 step process to get UEL from UGG
-      IF ((TYPE(1:4) /= 'ELAS') .AND. (TYPE /= 'USERIN  ')) THEN
+      IF ((CTX%TYPE(1:4) /= 'ELAS') .AND. (CTX%TYPE /= 'USERIN  ')) THEN
 
 !        ---------------------------------------------------------------------------------------------------------------------------
          I2 = 0                                            ! (1) Transform global displs at grids to global displs at elem nodes
-         DO I=1,ELGP                                          ! First assume no offset at this node
-            CALL GET_GRID_NUM_COMPS ( BGRID(I), NUM_COMPS, SUBR_NAME )
+         DO I=1,CTX%ELGP                                          ! First assume no offset at this node
+            CALL GET_GRID_NUM_COMPS ( CTX%BGRID(I), NUM_COMPS, SUBR_NAME )
             DO J=1,NUM_COMPS
                I2 = I2 + 1
-               UEG(I2) = UGG(I2)
+               CTX%UEG(I2) = CTX%UGG(I2)
             ENDDO
-            IF (CAN_ELEM_TYPE_OFFSET == 'Y') THEN
-               IF ((TYPE /= 'BUSH    ') .AND. (TYPE(1:5) /= 'TRIA3') .AND. (TYPE(1:5) /= 'QUAD4') .AND. (TYPE(1:5) /= 'TRIA6') .AND.      &
-                   (TYPE(1:5) /= 'QUAD8')) THEN
+            IF (CTX%CAN_ELEM_TYPE_OFFSET == 'Y') THEN
+               IF ((CTX%TYPE /= 'BUSH    ') .AND. (CTX%TYPE(1:5) /= 'TRIA3') .AND. (CTX%TYPE(1:5) /= 'QUAD4') .AND. (CTX%TYPE(1:5) /= 'TRIA6') .AND.      &
+                   (CTX%TYPE(1:5) /= 'QUAD8')) THEN
                                                            !     BUSH local axes are et the grids, not at the BUSH location.
                                                            !     TRIA3/QUAD4 offsets (ZOFFS) are along the element normal, in
                                                            !     local element coords: they are applied in step (4) below
-                  IF (OFFSET(I) == 'Y') THEN               !     Elem is offset at this node so transform UGG to UEG
-                     DXI = OFFDIS(I,1)
-                     DYI = OFFDIS(I,2)
-                     DZI = OFFDIS(I,3)
+                  IF (CTX%OFFSET(I) == 'Y') THEN               !     Elem is offset at this node so transform UGG to UEG
+                     DXI = CTX%OFFDIS(I,1)
+                     DYI = CTX%OFFDIS(I,2)
+                     DZI = CTX%OFFDIS(I,3)
                      PROW = 6*(I-1) + 1
-                     UEG(PROW)   = UGG(PROW)                     + DZI*UGG(PROW+4) - DYI*UGG(PROW+5)
-                     UEG(PROW+1) = UGG(PROW+1) - DZI*UGG(PROW+3)                   + DXI*UGG(PROW+5)
-                     UEG(PROW+2) = UGG(PROW+2) + DYI*UGG(PROW+3) - DXI*UGG(PROW+4)
-                     UEG(PROW+3) = UGG(PROW+3)
-                     UEG(PROW+4) = UGG(PROW+4)
-                     UEG(PROW+5) = UGG(PROW+5)
+                     CTX%UEG(PROW)   = CTX%UGG(PROW)                     + DZI*CTX%UGG(PROW+4) - DYI*CTX%UGG(PROW+5)
+                     CTX%UEG(PROW+1) = CTX%UGG(PROW+1) - DZI*CTX%UGG(PROW+3)                   + DXI*CTX%UGG(PROW+5)
+                     CTX%UEG(PROW+2) = CTX%UGG(PROW+2) + DYI*CTX%UGG(PROW+3) - DXI*CTX%UGG(PROW+4)
+                     CTX%UEG(PROW+3) = CTX%UGG(PROW+3)
+                     CTX%UEG(PROW+4) = CTX%UGG(PROW+4)
+                     CTX%UEG(PROW+5) = CTX%UGG(PROW+5)
                   ENDIF
                ENDIF
             ENDIF
@@ -162,15 +162,15 @@
 
          IF (DEBUG(56) > 0) THEN
             WRITE(F06,5102)
-            WRITE(F06,5002) ' UEG for G.P. ', AGRID(1), ':       ', (UEG(I),I=1, 6)
-            WRITE(F06,5002) ' UEG for G.P. ', AGRID(2), ':       ', (UEG(I),I=7,12)
+            WRITE(F06,5002) ' UEG for G.P. ', CTX%AGRID(1), ':       ', (CTX%UEG(I),I=1, 6)
+            WRITE(F06,5002) ' UEG for G.P. ', CTX%AGRID(2), ':       ', (CTX%UEG(I),I=7,12)
             WRITE(F06,*)
          ENDIF
 
 !        ---------------------------------------------------------------------------------------------------------------------------
          I2 = 0                                            ! (2) Transform from global (UEG) to basic (UEB) coords at elem nodes
-         DO I=1,ELGP
-            GLOBAL_CID = GRID(BGRID(I),3)                  !     GLOBAL_CID local coord sys exists. It was checked in CORD_PROC
+         DO I=1,CTX%ELGP
+            GLOBAL_CID = GRID(CTX%BGRID(I),3)                  !     GLOBAL_CID local coord sys exists. It was checked in CORD_PROC
             IF (GLOBAL_CID /= 0) THEN                      !     If global is not basic, do coord transformation
                DO J=1,NCORD
                   IF (CORD(J,2) == GLOBAL_CID) THEN
@@ -178,52 +178,52 @@
                      EXIT
                   ENDIF
                ENDDO
-               CALL GEN_T0L ( BGRID(I), ICORD, THETAD, PHID, T0G )
+               CALL GEN_T0L ( CTX%BGRID(I), ICORD, THETAD, PHID, T0G )
                DO J=1,2
                   PROW = 6*(I-1) + 1 + 3*(J-1)
-                  CALL MATGET ( UEG,  6*MELGP, 1, PROW, PCOL, NROW, NCOL, DUM1 )
+                  CALL MATGET ( CTX%UEG,  6*MELGP, 1, PROW, PCOL, NROW, NCOL, DUM1 )
                   CALL MATMULT_FFF ( T0G, DUM1, NROWA, NCOLA, NCOLB, DUM2 )
-                  CALL MATPUT ( DUM2, 6*MELGP, 1, PROW, PCOL, NROW, NCOL, UEB )
+                  CALL MATPUT ( DUM2, 6*MELGP, 1, PROW, PCOL, NROW, NCOL, CTX%UEB )
                ENDDO
                I2 = I2 + NUM_COMPS
             ELSE                                           ! If global is basic, get UEB terms directly from UEG
-               CALL GET_GRID_NUM_COMPS ( BGRID(I), NUM_COMPS, SUBR_NAME )
+               CALL GET_GRID_NUM_COMPS ( CTX%BGRID(I), NUM_COMPS, SUBR_NAME )
                DO J=1,NUM_COMPS
                   I2 = I2 + 1
-                  UEB(I2) = UEG(I2)
+                  CTX%UEB(I2) = CTX%UEG(I2)
                ENDDO
             ENDIF
          ENDDO
 
          IF (DEBUG(56) > 0) THEN
             WRITE(F06,5103)
-            WRITE(F06,5002) ' UEB for G.P. ', AGRID(1), ':       ', (UEB(I),I=1, 6)
-            WRITE(F06,5002) ' UEB for G.P. ', AGRID(2), ':       ', (UEB(I),I=7,12)
+            WRITE(F06,5002) ' UEB for G.P. ', CTX%AGRID(1), ':       ', (CTX%UEB(I),I=1, 6)
+            WRITE(F06,5002) ' UEB for G.P. ', CTX%AGRID(2), ':       ', (CTX%UEB(I),I=7,12)
             WRITE(F06,*)
          ENDIF
 
 !        ---------------------------------------------------------------------------------------------------------------------------
-         DO I=1,2*ELGP                                     ! (3) Transform from basic (UEB) to local (UEL) elem coords at elem nodes
+         DO I=1,2*CTX%ELGP                                     ! (3) Transform from basic (UEB) to local (UEL) elem coords at elem nodes
             I1 = 3*I - 2
-            UEL(I1)   = TE(1,1)*UEB(I1)+ TE(1,2)*UEB(I1+1)+ TE(1,3)*UEB(I1+2)
-            UEL(I1+1) = TE(2,1)*UEB(I1)+ TE(2,2)*UEB(I1+1)+ TE(2,3)*UEB(I1+2)
-            UEL(I1+2) = TE(3,1)*UEB(I1)+ TE(3,2)*UEB(I1+1)+ TE(3,3)*UEB(I1+2)
+            CTX%UEL(I1)   = CTX%TE(1,1)*CTX%UEB(I1)+ CTX%TE(1,2)*CTX%UEB(I1+1)+ CTX%TE(1,3)*CTX%UEB(I1+2)
+            CTX%UEL(I1+1) = CTX%TE(2,1)*CTX%UEB(I1)+ CTX%TE(2,2)*CTX%UEB(I1+1)+ CTX%TE(2,3)*CTX%UEB(I1+2)
+            CTX%UEL(I1+2) = CTX%TE(3,1)*CTX%UEB(I1)+ CTX%TE(3,2)*CTX%UEB(I1+1)+ CTX%TE(3,3)*CTX%UEB(I1+2)
          ENDDO
 
-         IF ((TYPE(1:5) == 'TRIA3') .OR. (TYPE(1:5) == 'QUAD4') .OR. (TYPE(1:5) == 'TRIA6') .OR. (TYPE(1:5) == 'QUAD8')) THEN
-            IF (CAN_ELEM_TYPE_OFFSET == 'Y') THEN          ! (4) Plate offsets: OFFDIS is in local element coords (ZOFFS along
-               DO I=1,ELGP                                 !     the element normal), so offset UEL in local coords
-                  IF (OFFSET(I) == 'Y') THEN
-                     DXI = OFFDIS(I,1)
-                     DYI = OFFDIS(I,2)
-                     DZI = OFFDIS(I,3)
+         IF ((CTX%TYPE(1:5) == 'TRIA3') .OR. (CTX%TYPE(1:5) == 'QUAD4') .OR. (CTX%TYPE(1:5) == 'TRIA6') .OR. (CTX%TYPE(1:5) == 'QUAD8')) THEN
+            IF (CTX%CAN_ELEM_TYPE_OFFSET == 'Y') THEN          ! (4) Plate offsets: OFFDIS is in local element coords (ZOFFS along
+               DO I=1,CTX%ELGP                                 !     the element normal), so offset UEL in local coords
+                  IF (CTX%OFFSET(I) == 'Y') THEN
+                     DXI = CTX%OFFDIS(I,1)
+                     DYI = CTX%OFFDIS(I,2)
+                     DZI = CTX%OFFDIS(I,3)
                      PROW = 6*(I-1) + 1
-                     U_OFF(1) = UEL(PROW)   + DZI*UEL(PROW+4) - DYI*UEL(PROW+5)
-                     U_OFF(2) = UEL(PROW+1) - DZI*UEL(PROW+3) + DXI*UEL(PROW+5)
-                     U_OFF(3) = UEL(PROW+2) + DYI*UEL(PROW+3) - DXI*UEL(PROW+4)
-                     UEL(PROW)   = U_OFF(1)
-                     UEL(PROW+1) = U_OFF(2)
-                     UEL(PROW+2) = U_OFF(3)
+                     U_OFF(1) = CTX%UEL(PROW)   + DZI*CTX%UEL(PROW+4) - DYI*CTX%UEL(PROW+5)
+                     U_OFF(2) = CTX%UEL(PROW+1) - DZI*CTX%UEL(PROW+3) + DXI*CTX%UEL(PROW+5)
+                     U_OFF(3) = CTX%UEL(PROW+2) + DYI*CTX%UEL(PROW+3) - DXI*CTX%UEL(PROW+4)
+                     CTX%UEL(PROW)   = U_OFF(1)
+                     CTX%UEL(PROW+1) = U_OFF(2)
+                     CTX%UEL(PROW+2) = U_OFF(3)
                   ENDIF
                ENDDO
             ENDIF
@@ -231,18 +231,18 @@
 
          IF (DEBUG(56) > 0) THEN
             WRITE(F06,5104)
-            WRITE(F06,5002) ' UEL for G.P. ', AGRID(1), ':       ', (UEL(I),I=1, 6)
-            WRITE(F06,5002) ' UEL for G.P. ', AGRID(2), ':       ', (UEL(I),I=7,12)
+            WRITE(F06,5002) ' UEL for G.P. ', CTX%AGRID(1), ':       ', (CTX%UEL(I),I=1, 6)
+            WRITE(F06,5002) ' UEL for G.P. ', CTX%AGRID(2), ':       ', (CTX%UEL(I),I=7,12)
             WRITE(F06,*)
             WRITE(F06,5000)
          ENDIF
 
       ELSE                                                 ! ELAS, USERIN have stiff, etc, in global coords so UEL = UGG
 
-         DO I=1,ELDOF
-            UEG(I) = UGG(I)
-            UEB(I) = UGG(I)
-            UEL(I) = UGG(I)
+         DO I=1,CTX%ELDOF
+            CTX%UEG(I) = CTX%UGG(I)
+            CTX%UEB(I) = CTX%UGG(I)
+            CTX%UEL(I) = CTX%UGG(I)
          ENDDO
 
       ENDIF
@@ -278,16 +278,16 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE DEBUG_ELMDIS
+      RECURSIVE SUBROUTINE DEBUG_ELMDIS
 
       IMPLICIT NONE
 
 ! **********************************************************************************************************************************
 
       I2 = 0
-      DO I=1,ELGP
+      DO I=1,CTX%ELGP
          ROW_NUM_START = TDOF_ROW_START(IGRID)
-         CALL GET_GRID_NUM_COMPS ( BGRID(I), NUM_COMPS, SUBR_NAME )
+         CALL GET_GRID_NUM_COMPS ( CTX%BGRID(I), NUM_COMPS, SUBR_NAME )
          DO J=1,NUM_COMPS
             CALL TDOF_COL_NUM ( 'G ', G_SET_COL )
             TDOF_ROW = ROW_NUM_START + J - 1
@@ -297,24 +297,24 @@
       ENDDO
 
       I2 = 0
-      DO I=1,ELGP
-         CALL GET_GRID_NUM_COMPS ( BGRID(I), NUM_COMPS, SUBR_NAME )
+      DO I=1,CTX%ELGP
+         CALL GET_GRID_NUM_COMPS ( CTX%BGRID(I), NUM_COMPS, SUBR_NAME )
          DO J=1,NUM_COMPS
             I2 = I2 + 1
          ENDDO
       ENDDO
 
       I2 = 0
-      DO I=1,ELGP
-         CALL GET_GRID_NUM_COMPS ( BGRID(I), NUM_COMPS, SUBR_NAME )
+      DO I=1,CTX%ELGP
+         CALL GET_GRID_NUM_COMPS ( CTX%BGRID(I), NUM_COMPS, SUBR_NAME )
          DO J=1,NUM_COMPS
             I2 = I2 + 1
          ENDDO
       ENDDO
 
       I2 = 0
-      DO I=1,ELGP
-         CALL GET_GRID_NUM_COMPS ( BGRID(I), NUM_COMPS, SUBR_NAME )
+      DO I=1,CTX%ELGP
+         CALL GET_GRID_NUM_COMPS ( CTX%BGRID(I), NUM_COMPS, SUBR_NAME )
          DO J=1,NUM_COMPS
             I2 = I2 + 1
          ENDDO
@@ -336,7 +336,8 @@
       END SUBROUTINE ELMDIS
 
 
-      SUBROUTINE ELMDIS_PLY
+      RECURSIVE SUBROUTINE ELMDIS_PLY ( CTX )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Get displs for one ply, or lamina, of a multi-ply element given the UG displs for the overall element (i.e. at the mid plane of
 ! the laminate). Result goes back into UEL
@@ -346,31 +347,31 @@
       USE SCONTR, ONLY                :  BLNK_SUB_NAM
       USE CONSTANTS_1, ONLY           :  CONV_DEG_RAD
       USE TIMDAT, ONLY                :  TSEC
-      USE MODEL_STUF, ONLY            :  ELGP, ELDOF, UEL, ZPLY
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'ELMDIS_PLY'
 
       INTEGER(LONG)                   :: I,j               ! DO loop index
 
 
-      REAL(DOUBLE)                    :: DUM(6*ELGP)       ! Intermediate variable in the calculation of UEL for the ply
+      REAL(DOUBLE)                    :: DUM(6*CTX%ELGP)       ! Intermediate variable in the calculation of UEL for the ply
 
 
 
 ! **********************************************************************************************************************************
-      DO I=1,ELGP
-         DUM(6*(I-1)+1) = UEL(6*(I-1)+1) + ZPLY*UEL(6*(I-1)+5)
-         DUM(6*(I-1)+2) = UEL(6*(I-1)+2) - ZPLY*UEL(6*(I-1)+4)
-         DUM(6*(I-1)+3) = UEL(6*(I-1)+3)
-         DUM(6*(I-1)+4) = UEL(6*(I-1)+4)
-         DUM(6*(I-1)+5) = UEL(6*(I-1)+5)
-         DUM(6*(I-1)+6) = UEL(6*(I-1)+6)
+      DO I=1,CTX%ELGP
+         DUM(6*(I-1)+1) = CTX%UEL(6*(I-1)+1) + CTX%ZPLY*CTX%UEL(6*(I-1)+5)
+         DUM(6*(I-1)+2) = CTX%UEL(6*(I-1)+2) - CTX%ZPLY*CTX%UEL(6*(I-1)+4)
+         DUM(6*(I-1)+3) = CTX%UEL(6*(I-1)+3)
+         DUM(6*(I-1)+4) = CTX%UEL(6*(I-1)+4)
+         DUM(6*(I-1)+5) = CTX%UEL(6*(I-1)+5)
+         DUM(6*(I-1)+6) = CTX%UEL(6*(I-1)+6)
       ENDDO
 
-      DO I=1,ELDOF
-         UEL(I) = DUM(I)
+      DO I=1,CTX%ELDOF
+         CTX%UEL(I) = DUM(I)
       ENDDO
 
 
@@ -386,6 +387,7 @@
 
 
       SUBROUTINE TRANSFORM_NODE_FORCES ( COORD_SYS )
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Converts node forces for all elements from local to global or local to basic coords. The local to basic transformation is done
 ! every time this subr is called since that transformation must be done if either basic global is the final system anyway.
@@ -395,8 +397,7 @@
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, MELGP, NCORD
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO
-      USE MODEL_STUF, ONLY            :  CAN_ELEM_TYPE_OFFSET, GRID, CORD, BGRID, ELDOF, ELGP, OFFDIS, OFFSET, PEB, PEG, PEL, TE,  &
-                                         TYPE
+      USE MODEL_STUF, ONLY            :  GRID, CORD
 
       USE VECTOR_GEOMETRY, ONLY       :  GEN_T0L
       USE MATERIAL_MATRIX_TRANSFER, ONLY:  MATGET, MATPUT
@@ -427,32 +428,32 @@
       REAL(DOUBLE)                    :: T0G(3,3)          ! Coord transformation matrix - basic to global
       REAL(DOUBLE)                    :: DUM1(3)           ! Dummy arrays needed in transforming from global to basic coords
       REAL(DOUBLE)                    :: DUM2(3)           ! Dummy arrays needed in transforming from global to basic coords
-      REAL(DOUBLE)                    :: DUM3(ELDOF)       ! Dummy arrays needed in transforming from global to basic coords
+      REAL(DOUBLE)                    :: DUM3(SERIAL_ELEMENT%ELDOF)       ! Dummy arrays needed in transforming from global to basic coords
       REAL(DOUBLE)                    :: THETAD,PHID       ! Returns from subr GEN_T0L (not used here)
 
 
 
 ! **********************************************************************************************************************************
-      NROWS = ELDOF
+      NROWS = SERIAL_ELEMENT%ELDOF
 
       DO I=1,NROWS
-         PEB(I) = ZERO
-         PEG(I) = ZERO
+         SERIAL_ELEMENT%PEB(I) = ZERO
+         SERIAL_ELEMENT%PEG(I) = ZERO
       ENDDO
 
-      IF ((TYPE(1:4) /= 'ELAS') .AND. (TYPE /= 'USERIN  ')) THEN
+      IF ((SERIAL_ELEMENT%TYPE(1:4) /= 'ELAS') .AND. (SERIAL_ELEMENT%TYPE /= 'USERIN  ')) THEN
                                                            ! (1) Transform from local to basic. Use TE transpose to get PEB from PEL
-         DO I=1,2*ELGP
+         DO I=1,2*SERIAL_ELEMENT%ELGP
             I1 = 3*I - 2
-            PEB(I1)   = TE(1,1)*PEL(I1)+ TE(2,1)*PEL(I1+1)+ TE(3,1)*PEL(I1+2)
-            PEB(I1+1) = TE(1,2)*PEL(I1)+ TE(2,2)*PEL(I1+1)+ TE(3,2)*PEL(I1+2)
-            PEB(I1+2) = TE(1,3)*PEL(I1)+ TE(2,3)*PEL(I1+1)+ TE(3,3)*PEL(I1+2)
+            SERIAL_ELEMENT%PEB(I1)   = SERIAL_ELEMENT%TE(1,1)*SERIAL_ELEMENT%PEL(I1)+ SERIAL_ELEMENT%TE(2,1)*SERIAL_ELEMENT%PEL(I1+1)+ SERIAL_ELEMENT%TE(3,1)*SERIAL_ELEMENT%PEL(I1+2)
+            SERIAL_ELEMENT%PEB(I1+1) = SERIAL_ELEMENT%TE(1,2)*SERIAL_ELEMENT%PEL(I1)+ SERIAL_ELEMENT%TE(2,2)*SERIAL_ELEMENT%PEL(I1+1)+ SERIAL_ELEMENT%TE(3,2)*SERIAL_ELEMENT%PEL(I1+2)
+            SERIAL_ELEMENT%PEB(I1+2) = SERIAL_ELEMENT%TE(1,3)*SERIAL_ELEMENT%PEL(I1)+ SERIAL_ELEMENT%TE(2,3)*SERIAL_ELEMENT%PEL(I1+1)+ SERIAL_ELEMENT%TE(3,3)*SERIAL_ELEMENT%PEL(I1+2)
          ENDDO
 
          IF (COORD_SYS == 'G') THEN                        ! (2) Transform from basic to global if output is to be in global
 
-            DO I=1,ELGP
-               GLOBAL_CID = GRID(BGRID(I),3)               !     GLOBAL_CID local coord system exists. It was checked in CORD_PROC.
+            DO I=1,SERIAL_ELEMENT%ELGP
+               GLOBAL_CID = GRID(SERIAL_ELEMENT%BGRID(I),3)               !     GLOBAL_CID local coord system exists. It was checked in CORD_PROC.
                IF (GLOBAL_CID /= 0) THEN                   !     If global is not basic, do coord transformation
                   DO J=1,NCORD
                      IF (CORD(J,2) == GLOBAL_CID) THEN
@@ -460,17 +461,17 @@
                         EXIT
                      ENDIF
                   ENDDO
-                  CALL GEN_T0L ( BGRID(I), ICORD, THETAD, PHID, T0G )
+                  CALL GEN_T0L ( SERIAL_ELEMENT%BGRID(I), ICORD, THETAD, PHID, T0G )
                   DO J=1,2
                      PROW = 6*(I-1) + 1 + 3*(J-1)
-                     CALL MATGET ( PEB,  6*MELGP, 1, PROW, PCOL, NROW, NCOL, DUM1 )
+                     CALL MATGET ( SERIAL_ELEMENT%PEB,  6*MELGP, 1, PROW, PCOL, NROW, NCOL, DUM1 )
                      CALL MATMULT_FFF_T ( T0G, DUM1, NROWA, NCOLA, NCOLB, DUM2 )
-                     CALL MATPUT ( DUM2, 6*MELGP, 1, PROW, PCOL, NROW, NCOL, PEG )
+                     CALL MATPUT ( DUM2, 6*MELGP, 1, PROW, PCOL, NROW, NCOL, SERIAL_ELEMENT%PEG )
                   ENDDO
                ELSE                                        !     If global is basic, get PEB terms directly from PEG
                   PROW = 6*(I-1) + 1
                   DO J=1,6
-                     PEG(PROW+J-1) = PEB(PROW+J-1)
+                     SERIAL_ELEMENT%PEG(PROW+J-1) = SERIAL_ELEMENT%PEB(PROW+J-1)
                   ENDDO
                ENDIF
             ENDDO
@@ -479,9 +480,9 @@
 
       ELSE
 
-         DO I=1,ELDOF
-            PEG(I) = PEL(I)
-            PEB(I) = PEL(I)
+         DO I=1,SERIAL_ELEMENT%ELDOF
+            SERIAL_ELEMENT%PEG(I) = SERIAL_ELEMENT%PEL(I)
+            SERIAL_ELEMENT%PEB(I) = SERIAL_ELEMENT%PEL(I)
          ENDDO
 
       ENDIF
@@ -489,30 +490,30 @@
 ! Transform element loads at element ends to grids for BAR and ROD. Only need to do this if there are any offsets.
 ! Still use PEG to denote element forces (but now at grids, not elem ends)
 
-      IF ((TYPE == 'BAR     ') .OR. (TYPE == 'ROD     ')) THEN
-         DO I=1,ELGP
+      IF ((SERIAL_ELEMENT%TYPE == 'BAR     ') .OR. (SERIAL_ELEMENT%TYPE == 'ROD     ')) THEN
+         DO I=1,SERIAL_ELEMENT%ELGP
             PROW = 6*(I-1) + 1
             DO J=1,6
-               DUM3(PROW+J-1) = PEG(PROW+J-1)
+               DUM3(PROW+J-1) = SERIAL_ELEMENT%PEG(PROW+J-1)
             ENDDO
-            IF (CAN_ELEM_TYPE_OFFSET == 'Y') THEN
-               IF (OFFSET(I) == 'Y') THEN                     ! Elem is offset at this node so transform PEG (using DUM3)
-                  DXI = OFFDIS(I,1)
-                  DYI = OFFDIS(I,2)
-                  DZI = OFFDIS(I,3)
+            IF (SERIAL_ELEMENT%CAN_ELEM_TYPE_OFFSET == 'Y') THEN
+               IF (SERIAL_ELEMENT%OFFSET(I) == 'Y') THEN                     ! Elem is offset at this node so transform PEG (using DUM3)
+                  DXI = SERIAL_ELEMENT%OFFDIS(I,1)
+                  DYI = SERIAL_ELEMENT%OFFDIS(I,2)
+                  DZI = SERIAL_ELEMENT%OFFDIS(I,3)
                   PROW = 6*(I-1) + 1
-                  DUM3(PROW)   = PEG(PROW)
-                  DUM3(PROW+1) = PEG(PROW+1)
-                  DUM3(PROW+2) = PEG(PROW+2)
-                  DUM3(PROW+3) = PEG(PROW+3)                   - DZI*PEG(PROW+1) + DYI*PEG(PROW+2)
-                  DUM3(PROW+4) = PEG(PROW+4) + DZI*PEG(PROW)                     - DXI*PEG(PROW+2)
-                  DUM3(PROW+5) = PEG(PROW+5) - DYI*PEG(PROW)   + DXI*PEG(PROW+1)
+                  DUM3(PROW)   = SERIAL_ELEMENT%PEG(PROW)
+                  DUM3(PROW+1) = SERIAL_ELEMENT%PEG(PROW+1)
+                  DUM3(PROW+2) = SERIAL_ELEMENT%PEG(PROW+2)
+                  DUM3(PROW+3) = SERIAL_ELEMENT%PEG(PROW+3)                   - DZI*SERIAL_ELEMENT%PEG(PROW+1) + DYI*SERIAL_ELEMENT%PEG(PROW+2)
+                  DUM3(PROW+4) = SERIAL_ELEMENT%PEG(PROW+4) + DZI*SERIAL_ELEMENT%PEG(PROW)                     - DXI*SERIAL_ELEMENT%PEG(PROW+2)
+                  DUM3(PROW+5) = SERIAL_ELEMENT%PEG(PROW+5) - DYI*SERIAL_ELEMENT%PEG(PROW)   + DXI*SERIAL_ELEMENT%PEG(PROW+1)
                ENDIF
             ENDIF
          ENDDO
 
-         DO I=1,ELDOF                                      ! PEG is now at grids, not elem ends
-            PEG(I) = DUM3(I)
+         DO I=1,SERIAL_ELEMENT%ELDOF                                      ! PEG is now at grids, not elem ends
+            SERIAL_ELEMENT%PEG(I) = DUM3(I)
          ENDDO
 
       ENDIF
@@ -584,7 +585,8 @@
       END SUBROUTINE TRANSFORM_SHELL_STR
 
 
-      SUBROUTINE STR_TENSOR_TRANSFORM ( STRESS_TENSOR, STRESS_CORD_SYS )
+      RECURSIVE SUBROUTINE STR_TENSOR_TRANSFORM ( CTX, STRESS_TENSOR, STRESS_CORD_SYS )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Transforms an input stress or strain tensor in input local elem coord sys to an output coord sys whose actual coord sys ID is
 ! STRESS_CORD_SYS (0 = basic). For strains, tensor shear strains (engineering shear / 2) must be used.
@@ -624,11 +626,12 @@
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, NCORD
       USE IOUNT1, ONLY                :  ERR, F06
       USE TIMDAT, ONLY                :  TSEC
-      USE MODEL_STUF, ONLY            :  CORD, RCORD, TE
+      USE MODEL_STUF, ONLY            :  CORD, RCORD
 
       USE FULL_MATRIX_ALGEBRA, ONLY   :  MATMULT_FFF
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'STR_TENSOR_TRANSFORM'
 
@@ -689,7 +692,7 @@
 ! **********************************************************************************************************************************
 
 
-      CALL MATMULT_FFF ( TE , T0S  , 3, 3, 3, TES )        ! Calc TES then transform to get TSE
+      CALL MATMULT_FFF ( CTX%TE , T0S  , 3, 3, 3, TES )        ! Calc TES then transform to get TSE
       DO I=1,3
         DO J=1,3
           TSE(I,J) = TES(J,I)

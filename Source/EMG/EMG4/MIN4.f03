@@ -34,7 +34,8 @@
 
    CONTAINS
 
-      SUBROUTINE QPLT2 ( OPT, AREA, XSD, YSD, BIG_BB )
+      RECURSIVE SUBROUTINE QPLT2 ( CTX, OPT, AREA, XSD, YSD, BIG_BB )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! MIN4 quadrilateral thick (Mindlin) plate bending plate element. This element is based on the following work:
 
@@ -55,9 +56,6 @@
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, HALF, ONE, FOUR
       USE PARAMS, ONLY                :  EPSIL, IORQ2B, IORQ2T
-      USE MODEL_STUF, ONLY            :  ALPVEC, BE2, BE3, BENSUM, DT, EID, ELDOF, EB, ET,                                         &
-                                         ERR_SUB_NAM, FCONV, KE, INTL_MID, PCOMP_LAM, PCOMP_PROPS, PHI_SQ, PPE,                    &
-                                         PRESS, PTE, SE2, SE3, SHELL_D, SHELL_DALP, SHELL_T, SHRSUM, STE2, TYPE
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
@@ -69,8 +67,9 @@
       USE SHELL_ROTATION_SUPPORT, ONLY:  CALC_PHI_SQ
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'QPLT2'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'QPLT2'
       CHARACTER(46*BYTE)              :: IORD_MSG          ! Character name of the integration order (used for debug output)
       CHARACTER(1*BYTE), INTENT(IN)   :: OPT(6)            ! 'Y'/'N' flags for whether to calc certain elem matrices
 
@@ -113,7 +112,7 @@
       REAL(DOUBLE) , INTENT(IN)       :: AREA              ! Element area
       REAL(DOUBLE) , INTENT(IN)       :: XSD(4)            ! Diffs in x coords of quad sides in local coords
       REAL(DOUBLE) , INTENT(IN)       :: YSD(4)            ! Diffs in y coords of quad sides in local coords
-      REAL(DOUBLE) , INTENT(OUT)      :: BIG_BB(3,ELDOF,IORQ2B*IORQ2B)
+      REAL(DOUBLE) , INTENT(OUT)      :: BIG_BB(3,CTX%ELDOF,IORQ2B*IORQ2B)
                                                            ! Strain-displ matrix for bending for all Gauss points and all DOF's
 
       REAL(DOUBLE)                    :: ALP(3)            ! Part of a col of SHELL_DALP
@@ -160,7 +159,7 @@
 
       IF (OPT(2) == 'Y') THEN
 
-         CALL ORDER_GAUSS ( IORQ2B, SSS, HHH )
+         CALL ORDER_GAUSS ( CTX, IORQ2B, SSS, HHH )
 
          DO I=1,8
             DUM7(I) = ZERO
@@ -173,11 +172,11 @@
                GAUSS_PT = GAUSS_PT + 1
                SSI  = SSS(I)
                SSJ  = SSS(J)
-               CALL SHP2DQ ( I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORQ2B, SSI, SSJ, 'N', PSH, DPSHG )
-               CALL JAC2D ( SSI, SSJ, XSD, YSD, 'N', JAC, JACI, DETJ )
+               CALL SHP2DQ ( CTX, I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORQ2B, SSI, SSJ, 'N', PSH, DPSHG )
+               CALL JAC2D ( CTX, SSI, SSJ, XSD, YSD, 'N', JAC, JACI, DETJ )
                CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 4, DPSHX )
-               CALL BBMIN4 ( DPSHX, I, J, 'bending strains', 'N', BB )
-               CALL MATMULT_FFF_T ( BB, SHELL_DALP, 3, 8, 1, DUM6 )
+               CALL BBMIN4 ( CTX, DPSHX, I, J, 'bending strains', 'N', BB )
+               CALL MATMULT_FFF_T ( BB, CTX%SHELL_DALP, 3, 8, 1, DUM6 )
                INTFAC = DETJ*HHH(I)*HHH(J)
                DO K=1,8
                   DUM7(K) = DUM7(K) + INTFAC*DUM6(K)
@@ -187,7 +186,7 @@
 
          DO I=1,8
             DO J=1,NTSUB
-               PTE(IDB(I),J) = DUM7(I)*DT(5,J)
+               CTX%PTE(IDB(I),J) = DUM7(I)*CTX%DT(5,J)
             ENDDO
          ENDDO
 
@@ -200,7 +199,7 @@
 
          IF (DEBUG(16) == 0) THEN                          ! Generate PPE as work equilavent loads
 
-            CALL ORDER_GAUSS ( IORQ2B, SSS, HHH )
+            CALL ORDER_GAUSS ( CTX, IORQ2B, SSS, HHH )
 
             DO I=1,12
                DUM9(I) = ZERO
@@ -213,9 +212,9 @@
                   SSI = SSS(I)
                   SSJ = SSS(J)
                   GAUSS_PT = GAUSS_PT + 1
-                  CALL SHP2DQ ( I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORQ2B, SSI, SSJ, 'N', PSH, DPSHG )
-                  CALL MIN4SH ( SSI, SSJ, XSD, YSD, 'N', NXSH, NYSH, DNXSHG, DNYSHG )
-                  CALL JAC2D ( SSI, SSJ, XSD, YSD, 'N', JAC,  JACI, DETJ )
+                  CALL SHP2DQ ( CTX, I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORQ2B, SSI, SSJ, 'N', PSH, DPSHG )
+                  CALL MIN4SH ( CTX, SSI, SSJ, XSD, YSD, 'N', NXSH, NYSH, DNXSHG, DNYSHG )
+                  CALL JAC2D ( CTX, SSI, SSJ, XSD, YSD, 'N', JAC,  JACI, DETJ )
                   DUM8( 1) =  PSH(1)
                   DUM8( 2) = -NXSH(1)
                   DUM8( 3) =  NYSH(1)
@@ -240,17 +239,17 @@
 
             DO I=1,12
                DO J=1,NSUB
-                  PPE(IDS(I),J) = DUM9(I)*PRESS(3,J)
+                  CTX%PPE(IDS(I),J) = DUM9(I)*CTX%PRESS(3,J)
                ENDDO
             ENDDO
 
          ELSE                                              ! Generate PPE as static equilavent loads
 
             DO J=1,NSUB
-               PPE( 3,J) = AREA*PRESS(3,J)/FOUR
-               PPE( 9,J) = AREA*PRESS(3,J)/FOUR
-               PPE(15,J) = AREA*PRESS(3,J)/FOUR
-               PPE(21,J) = AREA*PRESS(3,J)/FOUR
+               CTX%PPE( 3,J) = AREA*CTX%PRESS(3,J)/FOUR
+               CTX%PPE( 9,J) = AREA*CTX%PRESS(3,J)/FOUR
+               CTX%PPE(15,J) = AREA*CTX%PRESS(3,J)/FOUR
+               CTX%PPE(21,J) = AREA*CTX%PRESS(3,J)/FOUR
             ENDDO
 
          ENDIF
@@ -265,7 +264,7 @@
 
 ! Bending stiffness terms:
 
-         CALL ORDER_GAUSS ( IORQ2B, SSS, HHH )
+         CALL ORDER_GAUSS ( CTX, IORQ2B, SSS, HHH )
 
          DO I=1,8
             DO J=1,8
@@ -281,11 +280,11 @@
                SSI = SSS(I)
                SSJ = SSS(J)
                GAUSS_PT = GAUSS_PT + 1
-               CALL SHP2DQ ( I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORQ2B, SSI, SSJ, 'Y', PSH, DPSHG )
-               CALL JAC2D ( SSI, SSJ, XSD, YSD, 'Y', JAC, JACI, DETJ )
+               CALL SHP2DQ ( CTX, I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORQ2B, SSI, SSJ, 'Y', PSH, DPSHG )
+               CALL JAC2D ( CTX, SSI, SSJ, XSD, YSD, 'Y', JAC, JACI, DETJ )
                CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 4, DPSHX )
-               CALL BBMIN4 ( DPSHX, I, J, 'bending strains', 'Y', BB )
-               CALL MATMULT_FFF ( SHELL_D, BB, 3, 3, 8, DUM1 )
+               CALL BBMIN4 ( CTX, DPSHX, I, J, 'bending strains', 'Y', BB )
+               CALL MATMULT_FFF ( CTX%SHELL_D, BB, 3, 3, 8, DUM1 )
                CALL MATMULT_FFF_T ( BB, DUM1, 3, 8, 8, DUM2 )
                INTFAC = DETJ*HHH(I)*HHH(J)
                DO K=1,8
@@ -296,9 +295,9 @@
             ENDDO
          ENDDO
 
-         BENSUM = ZERO                                     ! Add all diag terms from KB
+         CTX%BENSUM = ZERO                                     ! Add all diag terms from KB
          DO I=1,8
-            BENSUM = BENSUM + KB(I,I)
+            CTX%BENSUM = CTX%BENSUM + KB(I,I)
          ENDDO
 
 ! Shear stiffness terms. If IORQ2T is positive, then normal Gaussian integration of order IORQ2T is performed.
@@ -309,7 +308,7 @@
          ELSE
             IORDXX = -IORQ2T
          ENDIF
-         CALL ORDER_GAUSS ( IORDXX, SSS, HHH )
+         CALL ORDER_GAUSS ( CTX, IORDXX, SSS, HHH )
 
          DO I=1,12
             DO J=1,12
@@ -325,14 +324,14 @@
                   SSI = SSS(I)
                   SSJ = SSS(J)
                   GAUSS_PT = GAUSS_PT + 1
-                  CALL SHP2DQ ( I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORQ2T, SSI, SSJ, 'Y', PSH, DPSHG )
-                  CALL MIN4SH ( SSI, SSJ, XSD, YSD, 'Y', NXSH, NYSH, DNXSHG, DNYSHG )
-                  CALL JAC2D ( SSI, SSJ, XSD, YSD, 'Y', JAC, JACI, DETJ )
+                  CALL SHP2DQ ( CTX, I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORQ2T, SSI, SSJ, 'Y', PSH, DPSHG )
+                  CALL MIN4SH ( CTX, SSI, SSJ, XSD, YSD, 'Y', NXSH, NYSH, DNXSHG, DNYSHG )
+                  CALL JAC2D ( CTX, SSI, SSJ, XSD, YSD, 'Y', JAC, JACI, DETJ )
                   CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 4, DPSHX )
                   CALL MATMULT_FFF ( JACI, DNXSHG, 2, 2, 4, DNXSHX )
                   CALL MATMULT_FFF ( JACI, DNYSHG, 2, 2, 4, DNYSHX )
-                  CALL BSMIN4 ( PSH, DPSHX, DNXSHX, DNYSHX, I, J, 'transverse shear strains', 'Y', BS )
-                  CALL MATMULT_FFF ( SHELL_T, BS, 2, 2, 12, DUM3 )
+                  CALL BSMIN4 ( CTX, PSH, DPSHX, DNXSHX, DNYSHX, I, J, 'transverse shear strains', 'Y', BS )
+                  CALL MATMULT_FFF ( CTX%SHELL_T, BS, 2, 2, 12, DUM3 )
                   CALL MATMULT_FFF_T ( BS, DUM3, 2, 12, 12, DUM4 )
                   INTFAC = DETJ*HHH(I)*HHH(J)
                   DO K=1,12
@@ -358,14 +357,14 @@
                   SSI = SSS(I)
                   SSJ = SSS(J)
                   GAUSS_PT = GAUSS_PT + 1
-                  CALL SHP2DQ ( I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORQ2T, SSI, SSJ, 'Y', PSH, DPSHG )
-                  CALL MIN4SH ( SSI, SSJ, XSD, YSD, 'Y', NXSH, NYSH, DNXSHG, DNYSHG )
-                  CALL JAC2D ( SSI, SSJ, XSD, YSD, 'Y', JAC, JACI, DETJ )
+                  CALL SHP2DQ ( CTX, I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORQ2T, SSI, SSJ, 'Y', PSH, DPSHG )
+                  CALL MIN4SH ( CTX, SSI, SSJ, XSD, YSD, 'Y', NXSH, NYSH, DNXSHG, DNYSHG )
+                  CALL JAC2D ( CTX, SSI, SSJ, XSD, YSD, 'Y', JAC, JACI, DETJ )
                   SDETJ = SDETJ + DETJ
                   CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 4, DPSHX )
                   CALL MATMULT_FFF ( JACI, DNXSHG, 2, 2, 4, DNXSHX )
                   CALL MATMULT_FFF ( JACI, DNYSHG, 2, 2, 4, DNYSHX )
-                  CALL BSMIN4 ( PSH, DPSHX, DNXSHX, DNYSHX, I, J, 'transverse shear strains', 'Y', DUM3 )
+                  CALL BSMIN4 ( CTX, PSH, DPSHX, DNXSHX, DNYSHX, I, J, 'transverse shear strains', 'Y', DUM3 )
                   DO K=1,2
                      DO L=1,12
                         BS(K,L) = BS(K,L) + DETJ*DUM3(K,L)
@@ -384,8 +383,8 @@
                DO J=1,IORDXX
                   SSI = SSS(I)
                   SSJ = SSS(J)
-                  CALL JAC2D ( SSI, SSJ, XSD, YSD, 'N', JAC, JACI, DETJ )
-                  CALL MATMULT_FFF ( SHELL_T, BS, 2, 2, 12, DUM3 )
+                  CALL JAC2D ( CTX, SSI, SSJ, XSD, YSD, 'N', JAC, JACI, DETJ )
+                  CALL MATMULT_FFF ( CTX%SHELL_T, BS, 2, 2, 12, DUM3 )
                   CALL MATMULT_FFF_T ( BS, DUM3, 2, 12, 12, DUM4 )
                   INTFAC = DETJ*HHH(I)*HHH(J)
                   DO K=1,12
@@ -398,11 +397,11 @@
 
          ENDIF
                                                         ! Add all diagonal terms from KS for rotational DOF's to get SHRSUM
-         SHRSUM = KS(2,2) + KS(3,3) + KS(5,5) + KS(6,6) + KS(8,8) + KS(9,9) + KS(11,11) + KS(12,12)
+         CTX%SHRSUM = KS(2,2) + KS(3,3) + KS(5,5) + KS(6,6) + KS(8,8) + KS(9,9) + KS(11,11) + KS(12,12)
 
 ! Now calculate the finite elem shear factor, PHI_SQ
 
-         CALL CALC_PHI_SQ ( IERROR )
+         CALL CALC_PHI_SQ ( CTX, IERROR )
 
 ! Return if IERROR > 0
 
@@ -410,13 +409,13 @@
 
          DO I=1,8
             DO J=I,8
-               KE(IDB(I),IDB(J)) = KE(IDB(I),IDB(J)) + KB(I,J)
+               CTX%KE(IDB(I),IDB(J)) = CTX%KE(IDB(I),IDB(J)) + KB(I,J)
             ENDDO
          ENDDO
 
          DO I=1,12
             DO J=I,12
-               KE(IDS(I),IDS(J)) = KE(IDS(I),IDS(J)) + PHI_SQ*KS(I,J)
+               CTX%KE(IDS(I),IDS(J)) = CTX%KE(IDS(I),IDS(J)) + CTX%PHI_SQ*KS(I,J)
             ENDDO
          ENDDO
 
@@ -424,7 +423,7 @@
 
          DO I=2,24
             DO J=1,I-1
-               KE(I,J) = KE(J,I)
+               CTX%KE(I,J) = CTX%KE(J,I)
             ENDDO
          ENDDO
 
@@ -443,40 +442,40 @@
          SSJ = ZERO
          GAUSS_PT = 1
          IORD_MSG = 'for plate bending strains,                  = '
-         CALL SHP2DQ ( 1, 1, NUM_NODES, SUBR_NAME, IORD_MSG, 1, SSI, SSJ, 'N', PSH, DPSHG )
-         CALL JAC2D ( SSI, SSJ, XSD, YSD, 'N', JAC, JACI, DETJ )
+         CALL SHP2DQ ( CTX, 1, 1, NUM_NODES, SUBR_NAME, IORD_MSG, 1, SSI, SSJ, 'N', PSH, DPSHG )
+         CALL JAC2D ( CTX, SSI, SSJ, XSD, YSD, 'N', JAC, JACI, DETJ )
          CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 4, DPSHX )
-         CALL BBMIN4 ( DPSHX, 1, 1, 'bending strains', 'N', BB )
+         CALL BBMIN4 ( CTX, DPSHX, 1, 1, 'bending strains', 'N', BB )
 
          DO I=1,3                                          ! Bending strain-displ matrix
             DO J=1,8
-               BE2(I,IDB(J),1) = BB(I,J)
+               CTX%BE2(I,IDB(J),1) = BB(I,J)
             ENDDO
          ENDDO
 
 ! SE2, STE2 generated in elem coords. Then, in LINK9 the stresses, calc'd in elem coords, will be transformed to ply coords
 
-         CALL MATMULT_FFF ( EB, BB, 3, 3, 8, DUM1 )        ! Generate SE2 in element coords (at this point EB is elem coords)
+         CALL MATMULT_FFF ( CTX%EB, BB, 3, 3, 8, DUM1 )        ! Generate SE2 in element coords (at this point EB is elem coords)
          DO I=1,3
             DO J=1,8
-               SE2(I,IDB(J),1) = DUM1(I,J)
+               CTX%SE2(I,IDB(J),1) = DUM1(I,J)
             ENDDO
          ENDDO
 
-         ALP(1) = ALPVEC(1,1)
-         ALP(2) = ALPVEC(2,1)
-         ALP(3) = ALPVEC(3,1)
+         ALP(1) = CTX%ALPVEC(1,1)
+         ALP(2) = CTX%ALPVEC(2,1)
+         ALP(3) = CTX%ALPVEC(3,1)
 
-         CALL MATMULT_FFF ( EB, ALP, 3, 3, 1, EALP )
+         CALL MATMULT_FFF ( CTX%EB, ALP, 3, 3, 1, EALP )
          DO J=1,NTSUB
             DO I=1,3
-               STE2(I,J,1) = EALP(I)*DT(5,J)
+               CTX%STE2(I,J,1) = EALP(I)*CTX%DT(5,J)
             ENDDO
          ENDDO
 
 ! Generate BE2, SE2 at Gauss points
 
-         CALL ORDER_GAUSS ( IORQ2B, SSS, HHH )
+         CALL ORDER_GAUSS ( CTX, IORQ2B, SSS, HHH )
 
          GAUSS_PT = 0
          DO I=1,IORD_STRESS_Q4
@@ -485,21 +484,21 @@
 
                GAUSS_PT = GAUSS_PT + 1
                IORD_MSG = 'for plate bending strains,   IORD_STRESS_Q4 = '
-               CALL SHP2DQ ( I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORD_STRESS_Q4, SSS(I), SSS(J), 'N', PSH, DPSHG )
-               CALL JAC2D ( SSS(I), SSS(J), XSD, YSD, 'N', JAC, JACI, DETJ )
+               CALL SHP2DQ ( CTX, I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORD_STRESS_Q4, SSS(I), SSS(J), 'N', PSH, DPSHG )
+               CALL JAC2D ( CTX, SSS(I), SSS(J), XSD, YSD, 'N', JAC, JACI, DETJ )
                CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 4, DPSHX )
-               CALL BBMIN4 ( DPSHX, I, J, 'bending strains', 'N', BB )
+               CALL BBMIN4 ( CTX, DPSHX, I, J, 'bending strains', 'N', BB )
 
                DO L=1,3
                   DO M=1,8
-                     BE2(L,IDB(M),GAUSS_PT+1) = BB(L,M)
+                     CTX%BE2(L,IDB(M),GAUSS_PT+1) = BB(L,M)
                   ENDDO
                ENDDO
 
-               CALL MATMULT_FFF ( EB, BB, 3, 3, 8, DUM1 )  ! Generate SE2 in element coords (at this point EM is elem coords)
+               CALL MATMULT_FFF ( CTX%EB, BB, 3, 3, 8, DUM1 )  ! Generate SE2 in element coords (at this point EM is elem coords)
                DO L=1,3
                   DO M=1,8
-                     SE2(L,IDB(M),GAUSS_PT+1) = DUM1(L,M)
+                     CTX%SE2(L,IDB(M),GAUSS_PT+1) = DUM1(L,M)
                   ENDDO
                ENDDO
 
@@ -510,7 +509,7 @@
 ! Transverse shear terms. Calculate one set based on average at four Gauss points and 4 others at the Gauss points.
 
          IORDXX = 2
-         CALL ORDER_GAUSS ( IORDXX, SSS, HHH )
+         CALL ORDER_GAUSS ( CTX, IORDXX, SSS, HHH )
 
          GAUSS_PT = 0
          DO I=1,2
@@ -520,39 +519,39 @@
                SSJ = SSS(J)
                GAUSS_PT = GAUSS_PT + 1
                IORD_MSG = 'for transverse shear strains,               = '
-               CALL SHP2DQ ( I, J, NUM_NODES, SUBR_NAME, IORD_MSG, 2, SSI, SSJ, 'N', PSH, DPSHG )
-               CALL MIN4SH ( SSI, SSJ, XSD, YSD, 'N', NXSH, NYSH, DNXSHG, DNYSHG )
-               CALL JAC2D ( SSI, SSJ, XSD, YSD, 'N', JAC, JACI, DETJ )
+               CALL SHP2DQ ( CTX, I, J, NUM_NODES, SUBR_NAME, IORD_MSG, 2, SSI, SSJ, 'N', PSH, DPSHG )
+               CALL MIN4SH ( CTX, SSI, SSJ, XSD, YSD, 'N', NXSH, NYSH, DNXSHG, DNYSHG )
+               CALL JAC2D ( CTX, SSI, SSJ, XSD, YSD, 'N', JAC, JACI, DETJ )
                CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 4, DPSHX )
                CALL MATMULT_FFF ( JACI, DNXSHG, 2, 2, 4, DNXSHX )
                CALL MATMULT_FFF ( JACI, DNYSHG, 2, 2, 4, DNYSHX )
-               CALL BSMIN4 ( PSH, DPSHX, DNXSHX, DNYSHX, I, J, 'transverse shear strains', 'N', BS )
+               CALL BSMIN4 ( CTX, PSH, DPSHX, DNXSHX, DNYSHX, I, J, 'transverse shear strains', 'N', BS )
 
                DO K=1,2                                    ! Transverse shear strain-displ terms - avg of 4 Gauss points
                   DO L=1,12
-                     BE3(K,IDS(L),1) = BE3(K,IDS(L),1) + BS(K,L)/FOUR
+                     CTX%BE3(K,IDS(L),1) = CTX%BE3(K,IDS(L),1) + BS(K,L)/FOUR
                   ENDDO
                ENDDO
 
                DO K=1,2                                    ! Transverse shear strain-displ terms - one for each Gauss point
                   DO L=1,12
-                     BE3(K,IDS(L),GAUSS_PT+1) = BS(K,L)
+                     CTX%BE3(K,IDS(L),GAUSS_PT+1) = BS(K,L)
                   ENDDO
                ENDDO
 
 ! SE3 generated in elem coords. Then, in LINK9, the stresses calc'd in elem coords, will be transformed to ply coords
 
-               CALL MATMULT_FFF ( ET, BS, 2, 2, 12, DUM3 ) ! Transverse shear stress-displ terms
+               CALL MATMULT_FFF ( CTX%ET, BS, 2, 2, 12, DUM3 ) ! Transverse shear stress-displ terms
 
                DO K=1,2
                   DO L=1,12
-                     SE3(K,IDS(L),1) = SE3(K,IDS(L),1) + PHI_SQ*DUM3(K,L)/FOUR
+                     CTX%SE3(K,IDS(L),1) = CTX%SE3(K,IDS(L),1) + CTX%PHI_SQ*DUM3(K,L)/FOUR
                   ENDDO
                ENDDO
 
                DO K=1,2
                   DO L=1,12
-                     SE3(K,IDS(L),GAUSS_PT+1) = PHI_SQ*DUM3(K,L)
+                     CTX%SE3(K,IDS(L),GAUSS_PT+1) = CTX%PHI_SQ*DUM3(K,L)
                   ENDDO
                ENDDO
 
@@ -565,15 +564,15 @@
 ! If element is a composite and if it is a nonsym layup we need to calc BIG_BB for later use
 
       DO K=1,3
-         DO L=1,ELDOF
+         DO L=1,CTX%ELDOF
             DO M=1,IORQ2B*IORQ2B
                BIG_BB(K,L,M) = ZERO
             ENDDO
          ENDDO
       ENDDO
 
-      IF ((PCOMP_PROPS == 'Y') .AND. (PCOMP_LAM == 'NON')) THEN
-         CALL ORDER_GAUSS ( IORQ2B, SSS, HHH )
+      IF ((CTX%PCOMP_PROPS == 'Y') .AND. (CTX%PCOMP_LAM == 'NON')) THEN
+         CALL ORDER_GAUSS ( CTX, IORQ2B, SSS, HHH )
          GAUSS_PT = 0
          IORD_MSG = 'for plate bending strains,           IORQ2B = '
          DO I=1,IORQ2B
@@ -581,10 +580,10 @@
                SSI = SSS(I)
                SSJ = SSS(J)
                GAUSS_PT = GAUSS_PT + 1
-               CALL SHP2DQ ( I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORQ2B, SSI, SSJ, 'N', PSH, DPSHG )
-               CALL JAC2D ( SSI, SSJ, XSD, YSD, 'Y', JAC, JACI, DETJ )
+               CALL SHP2DQ ( CTX, I, J, NUM_NODES, SUBR_NAME, IORD_MSG, IORQ2B, SSI, SSJ, 'N', PSH, DPSHG )
+               CALL JAC2D ( CTX, SSI, SSJ, XSD, YSD, 'Y', JAC, JACI, DETJ )
                CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 4, DPSHX )
-               CALL BBMIN4 ( DPSHX, I, J, 'bending strains', 'N', BB )
+               CALL BBMIN4 ( CTX, DPSHX, I, J, 'bending strains', 'N', BB )
                DO L=1,3
                   DO M=1,8
                      BIG_BB(L,IDB(M),GAUSS_PT) = BB(L,M)
@@ -604,13 +603,14 @@
       END SUBROUTINE QPLT2
 
 
-      SUBROUTINE MIN4SH ( SSI, SSJ, XSD, YSD, WRT_BUG_THIS_TIME, NXSH, NYSH, DNXSHG, DNYSHG )
+      RECURSIVE SUBROUTINE MIN4SH ( CTX, SSI, SSJ, XSD, YSD, WRT_BUG_THIS_TIME, NXSH, NYSH, DNXSHG, DNYSHG )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Generates constrained shapes for use with MIN4 plate element for transverse shear. This is based on the paper referenced in subr
 ! QPLT2.
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  BUG, F06, WRT_BUG
+      USE IOUNT1, ONLY            :  BUG, F06
       USE SCONTR, ONLY                :  BLNK_SUB_NAM
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, ONE, TWO, EIGHT
@@ -618,8 +618,9 @@
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'MIN4SH'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'MIN4SH'
       CHARACTER(17*BYTE)              :: NAME(2)           ! Used for BUG output annotation
       CHARACTER( 1*BYTE), INTENT(IN)  :: WRT_BUG_THIS_TIME ! If 'Y' then write to BUG file if WRT_BUG array says to
 
@@ -747,7 +748,7 @@
 ! **********************************************************************************************************************************
 ! Debug output:
 
-      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (WRT_BUG(7) > 0)) THEN
+      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (CTX%WRT_BUG(7) > 0)) THEN
 
          NAME(1) = 'Nodes  1 thru  4:'
          NAME(2) = 'Nodes  5 thru  8:'

@@ -2247,6 +2247,7 @@ grid_do: DO I=1,NGRID
 ! ##################################################################################################################################
 
       SUBROUTINE CALC_GRID_SNORM
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Automatic grid point normals for CQUAD4/CTRIA3 (PARAM SNORM), following MSC Nastran. Checked against the normals MSC Nastran
 ! 2025.2 punches with PARAM,SNORMPRT (MITC Set 8: two-element folds of 5-40 deg, curved and warped patches), which this rule
@@ -2268,7 +2269,7 @@ grid_do: DO I=1,NGRID
       USE SCONTR, ONLY                :  NELE, NGRID
       USE PARAMS, ONLY                :  SNORM_ANGLE, SNORMPRT
       USE CONSTANTS_1, ONLY           :  ZERO, ONE, CONV_DEG_RAD
-      USE MODEL_STUF, ONLY            :  GRID_SNORM, GRID_ID, RGRID, BGRID, ELGP, TYPE
+      USE MODEL_STUF, ONLY            :  GRID_SNORM, GRID_ID, RGRID
 
       USE ELEMENT_LOOKUPS, ONLY       :  GET_ELEM_AGRID_BGRID
 
@@ -2302,15 +2303,15 @@ grid_do: DO I=1,NGRID
 ! Pass 1: SUM(n n') of the corner normals at each grid
 
          DO I=1,NELE
-            CALL GET_ELEM_AGRID_BGRID ( I, 'N' )
-            IF ((TYPE(1:5) /= 'QUAD4') .AND. (TYPE(1:5) /= 'TRIA3')) CYCLE
-            DO K=1,ELGP
-               XC(K,1:3) = RGRID(BGRID(K),1:3)
+            CALL GET_ELEM_AGRID_BGRID ( SERIAL_ELEMENT, I, 'N' )
+            IF ((SERIAL_ELEMENT%TYPE(1:5) /= 'QUAD4') .AND. (SERIAL_ELEMENT%TYPE(1:5) /= 'TRIA3')) CYCLE
+            DO K=1,SERIAL_ELEMENT%ELGP
+               XC(K,1:3) = RGRID(SERIAL_ELEMENT%BGRID(K),1:3)
             ENDDO
-            DO K=1,ELGP
+            DO K=1,SERIAL_ELEMENT%ELGP
                CALL CORNER_NORMAL ( K, CN )
                IF (ALL(CN == ZERO)) CYCLE
-               G = BGRID(K)
+               G = SERIAL_ELEMENT%BGRID(K)
                SNN(G,1) = SNN(G,1) + CN(1)*CN(1)  ;  SNN(G,2) = SNN(G,2) + CN(2)*CN(2)  ;  SNN(G,3) = SNN(G,3) + CN(3)*CN(3)
                SNN(G,4) = SNN(G,4) + CN(1)*CN(2)  ;  SNN(G,5) = SNN(G,5) + CN(1)*CN(3)  ;  SNN(G,6) = SNN(G,6) + CN(2)*CN(3)
                IF (DOT_PRODUCT(SREF(G,:), CN) < ZERO) THEN    ! Orientation reference that is insensitive to flipped elements
@@ -2336,13 +2337,13 @@ grid_do: DO I=1,NGRID
 ! Pass 2: angle limit. A grid where any corner normal is SNORM degrees or more from the grid normal gets no normal.
 
          DO I=1,NELE
-            CALL GET_ELEM_AGRID_BGRID ( I, 'N' )
-            IF ((TYPE(1:5) /= 'QUAD4') .AND. (TYPE(1:5) /= 'TRIA3')) CYCLE
-            DO K=1,ELGP
-               XC(K,1:3) = RGRID(BGRID(K),1:3)
+            CALL GET_ELEM_AGRID_BGRID ( SERIAL_ELEMENT, I, 'N' )
+            IF ((SERIAL_ELEMENT%TYPE(1:5) /= 'QUAD4') .AND. (SERIAL_ELEMENT%TYPE(1:5) /= 'TRIA3')) CYCLE
+            DO K=1,SERIAL_ELEMENT%ELGP
+               XC(K,1:3) = RGRID(SERIAL_ELEMENT%BGRID(K),1:3)
             ENDDO
-            DO K=1,ELGP
-               G = BGRID(K)
+            DO K=1,SERIAL_ELEMENT%ELGP
+               G = SERIAL_ELEMENT%BGRID(K)
                IF (NINT(GRID_SNORM(G,4)) /= 2) CYCLE
                CALL CORNER_NORMAL ( K, CN )
                IF (ALL(CN == ZERO)) CYCLE
@@ -2400,14 +2401,14 @@ grid_do: DO I=1,NGRID
       INTEGER(LONG), INTENT(IN)       :: KC
       REAL(DOUBLE), INTENT(OUT)       :: N(3)
 
-      NXT = KC + 1  ;  IF (NXT > ELGP) NXT = 1
-      PRV = KC - 1  ;  IF (PRV < 1   ) PRV = ELGP
+      NXT = KC + 1  ;  IF (NXT > SERIAL_ELEMENT%ELGP) NXT = 1
+      PRV = KC - 1  ;  IF (PRV < 1   ) PRV = SERIAL_ELEMENT%ELGP
       A = XC(NXT,:) - XC(KC,:)
       B = XC(PRV,:) - XC(KC,:)
       N(1) = A(2)*B(3) - A(3)*B(2)  ;  N(2) = A(3)*B(1) - A(1)*B(3)  ;  N(3) = A(1)*B(2) - A(2)*B(1)
       MAG = SQRT(DOT_PRODUCT(N,N))
       IF (MAG <= 1.0D-12*SQRT(DOT_PRODUCT(A,A)*DOT_PRODUCT(B,B))) THEN
-         IF (ELGP == 4) THEN
+         IF (SERIAL_ELEMENT%ELGP == 4) THEN
             A = XC(3,:) - XC(1,:)
             B = XC(4,:) - XC(2,:)
          ELSE

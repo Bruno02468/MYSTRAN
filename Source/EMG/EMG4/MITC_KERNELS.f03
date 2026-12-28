@@ -33,7 +33,7 @@
    PUBLIC :: MITC_ADD_TO_B, MITC_CONTRAVARIANT_BASIS, MITC_COVARIANT_BASIS, MITC_COVARIANT_STRAIN_DIRECT_INTERPOLATION, MITC_DETJ, MITC_ELASTICITY, MITC_INITIALIZE, MITC_SHAPE_FUNCTIONS, MITC_TRANSFORM_B, MITC_TRANSFORM_CONTRAVARIANT_TO_LOCAL, MITC4_CARTESIAN_LOCAL_BASIS
 
    CONTAINS
-      SUBROUTINE MITC_ADD_TO_B ( B, POINT, COL, SCALAR, TENSOR )
+      RECURSIVE SUBROUTINE MITC_ADD_TO_B ( B, POINT, COL, SCALAR, TENSOR )
 
 ! Add the UT of the 3x3 tensor times the scalar to a column of the B for sampling point POINT.
 
@@ -64,7 +64,7 @@
 
       END SUBROUTINE MITC_ADD_TO_B
 
-      SUBROUTINE MITC_CONTRAVARIANT_BASIS ( G, G_CONTRA )
+      RECURSIVE SUBROUTINE MITC_CONTRAVARIANT_BASIS ( G, G_CONTRA )
 
 ! Calculates the contravariant basis vectors g^1, g^2, g^3 to the specified covariant basis vectors
 ! g_r, g_s, g_t. This is the inverse Jacobian matrix where g_r/s/t are the columns of the Jacobian matrix.
@@ -102,7 +102,8 @@
 
       END SUBROUTINE MITC_CONTRAVARIANT_BASIS
 
-      SUBROUTINE MITC_COVARIANT_BASIS ( R, S, T, G )
+      RECURSIVE SUBROUTINE MITC_COVARIANT_BASIS ( CTX, R, S, T, G )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calculates g_r, g_s, g_t in XEL element coordinates.
 ! These are also the columns of the Jacobian matrix.
@@ -111,34 +112,33 @@
 ! Ref [3] SesamX blog https://www.sesamx.io/blog/shell_finite_element/
 
       USE PENTIUM_II_KIND, ONLY       :  LONG, DOUBLE
-      USE MODEL_STUF, ONLY            :  ELGP, XEL
       USE CONSTANTS_1, ONLY           :  ZERO, TWO
-      USE MITC_STUF, ONLY             :  DIRECTOR, DIR_THICKNESS
 
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       INTEGER(LONG)                   :: GP                ! Element grid point number
 
       REAL(DOUBLE) , INTENT(IN)       :: R, S, T           ! Isoparametric coordinates
       REAL(DOUBLE) , INTENT(OUT)      :: G(3,3)            ! basis vector in basic coordinates
-      REAL(DOUBLE)                    :: PSH(ELGP)
-      REAL(DOUBLE)                    :: DPSHG(2,ELGP)     ! Derivatives of shape functions with respect to xi and eta.
+      REAL(DOUBLE)                    :: PSH(CTX%ELGP)
+      REAL(DOUBLE)                    :: DPSHG(2,CTX%ELGP)     ! Derivatives of shape functions with respect to xi and eta.
 
 ! **********************************************************************************************************************************
 
-      CALL MITC_SHAPE_FUNCTIONS(R, S, PSH, DPSHG)
+      CALL MITC_SHAPE_FUNCTIONS(CTX, R, S, PSH, DPSHG)
 
       G(:,:) = ZERO
 
       ! Interpolate from the values at nodes
-      DO GP=1,ELGP
+      DO GP=1,CTX%ELGP
          ! g_r(r, s, t) = dX/dr = d/dr X + t/2 * d/dr (hv)
          !     = sum over nodes[ dN/dr X + t/2 * dN/dr (hv) ]
-         G(:,1) = G(:,1) + XEL(GP,:) * DPSHG(1,GP) + DIRECTOR(:,GP) * T/TWO * DPSHG(1,GP) * DIR_THICKNESS(GP)
-         G(:,2) = G(:,2) + XEL(GP,:) * DPSHG(2,GP) + DIRECTOR(:,GP) * T/TWO * DPSHG(2,GP) * DIR_THICKNESS(GP)
+         G(:,1) = G(:,1) + CTX%XEL(GP,:) * DPSHG(1,GP) + CTX%DIRECTOR(:,GP) * T/TWO * DPSHG(1,GP) * CTX%DIR_THICKNESS(GP)
+         G(:,2) = G(:,2) + CTX%XEL(GP,:) * DPSHG(2,GP) + CTX%DIRECTOR(:,GP) * T/TWO * DPSHG(2,GP) * CTX%DIR_THICKNESS(GP)
          ! Interpolate director vector * thickness.
-         G(:,3) = G(:,3) + DIRECTOR(:,GP) * DIR_THICKNESS(GP) / TWO * PSH(GP)
+         G(:,3) = G(:,3) + CTX%DIRECTOR(:,GP) * CTX%DIR_THICKNESS(GP) / TWO * PSH(GP)
       ENDDO
 
       RETURN
@@ -148,7 +148,8 @@
 
       END SUBROUTINE MITC_COVARIANT_BASIS
 
-      SUBROUTINE MITC_COVARIANT_STRAIN_DIRECT_INTERPOLATION ( R, S, T, ROW_FROM, ROW_TO, B )
+      RECURSIVE SUBROUTINE MITC_COVARIANT_STRAIN_DIRECT_INTERPOLATION ( CTX, R, S, T, ROW_FROM, ROW_TO, B )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Covariant strain-displacement components at point (R,S,T) directly evaluated from the displacement and rotation interpolations
 !
@@ -163,18 +164,17 @@
 
 
       USE PENTIUM_II_KIND, ONLY       :  LONG, DOUBLE
-      USE MODEL_STUF, ONLY            :  ELGP, TYPE
       USE CONSTANTS_1, ONLY           :  ZERO, TWO, FOUR
-      USE MITC_STUF, ONLY             :  DIRECTOR, DIR_THICKNESS
 
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       REAL(DOUBLE) , INTENT(IN)       :: R,S,T             ! Isparametric coordinates
-      REAL(DOUBLE) , INTENT(OUT)      :: B(6, 6*ELGP)      ! Strain-displacement matrix.
-      REAL(DOUBLE)                    :: PSH(ELGP)         ! Shape functions
-      REAL(DOUBLE)                    :: DPSHG(2,ELGP)     ! Derivatives of shape functions with respect to R and S.
-      REAL(DOUBLE)                    :: DPSHG3(3,ELGP)    ! Derivatives of shape functions with respect to R, S, T.
+      REAL(DOUBLE) , INTENT(OUT)      :: B(6, 6*CTX%ELGP)      ! Strain-displacement matrix.
+      REAL(DOUBLE)                    :: PSH(CTX%ELGP)         ! Shape functions
+      REAL(DOUBLE)                    :: DPSHG(2,CTX%ELGP)     ! Derivatives of shape functions with respect to R and S.
+      REAL(DOUBLE)                    :: DPSHG3(3,CTX%ELGP)    ! Derivatives of shape functions with respect to R, S, T.
       REAL(DOUBLE)                    :: G(3,3)            ! Covariant basis vectors (Jacobian matrix) in basic coordinates
 
       INTEGER(LONG), INTENT(IN)       :: ROW_FROM          ! First row of B to generate. Strain component index 1-6.
@@ -190,11 +190,11 @@
 !     by Dvorkin and Bathe
 
                                                            ! Shape function derivatives at R,S
-      CALL MITC_SHAPE_FUNCTIONS(R, S, PSH, DPSHG)
+      CALL MITC_SHAPE_FUNCTIONS(CTX, R, S, PSH, DPSHG)
 
                                                            ! Extend shape function derivates to include
                                                            ! thickness direction (0) for convenience.
-      DO GP=1,ELGP
+      DO GP=1,CTX%ELGP
         DO J=1,2
           DPSHG3(J,GP) = DPSHG(J,GP)
         ENDDO
@@ -203,14 +203,14 @@
 
 
 ! Jacobian matrix
-      CALL MITC_COVARIANT_BASIS( R, S, T, G )
+      CALL MITC_COVARIANT_BASIS( CTX, R, S, T, G )
 
 ! Build strain-displacement matrix
 ! From "A continuum mechanics based four-node shell element for general nonlinear analysis" by Dvorkin and Bathe
 ! equations (21a), (22a), (23a), (24a)
 
       DO ROW=1,6
-        DO GP=1,ELGP
+        DO GP=1,CTX%ELGP
 
           K = (GP-1) * 6
 
@@ -230,25 +230,25 @@
             B(ROW, K+2) = (DPSHG3(I,GP) * G(2,J) + DPSHG3(J,GP) * G(2,I)) / TWO
             B(ROW, K+3) = (DPSHG3(I,GP) * G(3,J) + DPSHG3(J,GP) * G(3,I)) / TWO
                                                            !... 1/4 d/di (t h phi) dot g_j  + ...
-            B(ROW, K+4) = DIR_THICKNESS(GP) * T * DPSHG3(I,GP) * (G(3,J) * DIRECTOR(2,GP) - G(2,J) * DIRECTOR(3,GP)) / FOUR
-            B(ROW, K+5) = DIR_THICKNESS(GP) * T * DPSHG3(I,GP) * (G(1,J) * DIRECTOR(3,GP) - G(3,J) * DIRECTOR(1,GP)) / FOUR
-            B(ROW, K+6) = DIR_THICKNESS(GP) * T * DPSHG3(I,GP) * (G(2,J) * DIRECTOR(1,GP) - G(1,J) * DIRECTOR(2,GP)) / FOUR
+            B(ROW, K+4) = CTX%DIR_THICKNESS(GP) * T * DPSHG3(I,GP) * (G(3,J) * CTX%DIRECTOR(2,GP) - G(2,J) * CTX%DIRECTOR(3,GP)) / FOUR
+            B(ROW, K+5) = CTX%DIR_THICKNESS(GP) * T * DPSHG3(I,GP) * (G(1,J) * CTX%DIRECTOR(3,GP) - G(3,J) * CTX%DIRECTOR(1,GP)) / FOUR
+            B(ROW, K+6) = CTX%DIR_THICKNESS(GP) * T * DPSHG3(I,GP) * (G(2,J) * CTX%DIRECTOR(1,GP) - G(1,J) * CTX%DIRECTOR(2,GP)) / FOUR
                                                            !... 1/4 d/dj (t h phi) dot g_i  ]
             IF (J == 3) THEN
                                                            ! Transverse shear rows are special. Eqn. (23a), (24a)
                                                            ! 1/4 d/dt (t h phi) = 1/4 h phi
-              B(ROW, K+4) = B(ROW, K+4) + DIR_THICKNESS(GP) * PSH(GP) * (G(3,I) * DIRECTOR(2,GP) - G(2,I) * DIRECTOR(3,GP)) / FOUR
-              B(ROW, K+5) = B(ROW, K+5) + DIR_THICKNESS(GP) * PSH(GP) * (G(1,I) * DIRECTOR(3,GP) - G(3,I) * DIRECTOR(1,GP)) / FOUR
-              B(ROW, K+6) = B(ROW, K+6) + DIR_THICKNESS(GP) * PSH(GP) * (G(2,I) * DIRECTOR(1,GP) - G(1,I) * DIRECTOR(2,GP)) / FOUR
+              B(ROW, K+4) = B(ROW, K+4) + CTX%DIR_THICKNESS(GP) * PSH(GP) * (G(3,I) * CTX%DIRECTOR(2,GP) - G(2,I) * CTX%DIRECTOR(3,GP)) / FOUR
+              B(ROW, K+5) = B(ROW, K+5) + CTX%DIR_THICKNESS(GP) * PSH(GP) * (G(1,I) * CTX%DIRECTOR(3,GP) - G(3,I) * CTX%DIRECTOR(1,GP)) / FOUR
+              B(ROW, K+6) = B(ROW, K+6) + CTX%DIR_THICKNESS(GP) * PSH(GP) * (G(2,I) * CTX%DIRECTOR(1,GP) - G(1,I) * CTX%DIRECTOR(2,GP)) / FOUR
             ELSE
                                                            ! 1/4 d/dr (t h phi) = 1/4 t h dN/dr phi
                                                            ! 1/4 d/ds (t h phi) = 1/4 t h dN/ds phi
               B(ROW, K+4) = B(ROW, K+4) +                                                                                          &
-                DIR_THICKNESS(GP) * T * DPSHG3(J,GP) * (G(3,I) * DIRECTOR(2,GP) - G(2,I) * DIRECTOR(3,GP)) / FOUR
+                CTX%DIR_THICKNESS(GP) * T * DPSHG3(J,GP) * (G(3,I) * CTX%DIRECTOR(2,GP) - G(2,I) * CTX%DIRECTOR(3,GP)) / FOUR
               B(ROW, K+5) = B(ROW, K+5) +                                                                                          &
-                DIR_THICKNESS(GP) * T * DPSHG3(J,GP) * (G(1,I) * DIRECTOR(3,GP) - G(3,I) * DIRECTOR(1,GP)) / FOUR
+                CTX%DIR_THICKNESS(GP) * T * DPSHG3(J,GP) * (G(1,I) * CTX%DIRECTOR(3,GP) - G(3,I) * CTX%DIRECTOR(1,GP)) / FOUR
               B(ROW, K+6) = B(ROW, K+6) +                                                                                          &
-                DIR_THICKNESS(GP) * T * DPSHG3(J,GP) * (G(2,I) * DIRECTOR(1,GP) - G(1,I) * DIRECTOR(2,GP)) / FOUR
+                CTX%DIR_THICKNESS(GP) * T * DPSHG3(J,GP) * (G(2,I) * CTX%DIRECTOR(1,GP) - G(1,I) * CTX%DIRECTOR(2,GP)) / FOUR
             ENDIF
 
 
@@ -272,7 +272,8 @@
 
       END SUBROUTINE MITC_COVARIANT_STRAIN_DIRECT_INTERPOLATION
 
-      FUNCTION MITC_DETJ ( R, S, T )
+      RECURSIVE FUNCTION MITC_DETJ ( CTX, R, S, T )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calculates the Jacobian determinant in basic coordinates at a point in isoparametric coordinates.
 
@@ -281,6 +282,7 @@
       USE VECTOR_GEOMETRY, ONLY       :  CROSS
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       REAL(DOUBLE)                    :: MITC_DETJ
       REAL(DOUBLE) , INTENT(IN)       :: R
@@ -291,7 +293,7 @@
 
 ! **********************************************************************************************************************************
 
-      CALL MITC_COVARIANT_BASIS( R, S, T, G )
+      CALL MITC_COVARIANT_BASIS( CTX, R, S, T, G )
 
       !DET(J) = G_R . (G_S x G_T)
       CALL CROSS(G(:,2), G(:,3), DUM1)
@@ -304,17 +306,18 @@
 
       END FUNCTION MITC_DETJ
 
-      FUNCTION MITC_ELASTICITY ()
+      RECURSIVE FUNCTION MITC_ELASTICITY ( CTX)
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Returns the 6x6 elasticity matrix.
 ! In the element coordinate system for QUAD4.
 ! In the material coordinate system for QUAD8.
 
       USE PENTIUM_II_KIND, ONLY       :  LONG, DOUBLE
-      USE MODEL_STUF, ONLY            :  EM, ET, EPROP
       USE CONSTANTS_1, ONLY           :  ZERO
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       INTEGER(LONG)                   :: I,J               ! DO loop indices
 
@@ -330,15 +333,15 @@
 
                                                            ! Convert 2D material elasticity matrices to 3D.
       MITC_ELASTICITY(:,:) = ZERO
-      MITC_ELASTICITY(1,1) = EM(1,1)
-      MITC_ELASTICITY(1,2) = EM(1,2)
-      MITC_ELASTICITY(1,4) = EM(1,3)
-      MITC_ELASTICITY(2,2) = EM(2,2)
-      MITC_ELASTICITY(2,4) = EM(2,3)
-      MITC_ELASTICITY(4,4) = EM(3,3)
-      MITC_ELASTICITY(5,5) = ET(2,2) * EPROP(3)
-      MITC_ELASTICITY(5,6) = ET(2,1) * EPROP(3)
-      MITC_ELASTICITY(6,6) = ET(1,1) * EPROP(3)
+      MITC_ELASTICITY(1,1) = CTX%EM(1,1)
+      MITC_ELASTICITY(1,2) = CTX%EM(1,2)
+      MITC_ELASTICITY(1,4) = CTX%EM(1,3)
+      MITC_ELASTICITY(2,2) = CTX%EM(2,2)
+      MITC_ELASTICITY(2,4) = CTX%EM(2,3)
+      MITC_ELASTICITY(4,4) = CTX%EM(3,3)
+      MITC_ELASTICITY(5,5) = CTX%ET(2,2) * CTX%EPROP(3)
+      MITC_ELASTICITY(5,6) = CTX%ET(2,1) * CTX%EPROP(3)
+      MITC_ELASTICITY(6,6) = CTX%ET(1,1) * CTX%EPROP(3)
 
       DO I=2,6                                             ! Copy UT to LT because it's symmetric.
          DO J=1,I-1
@@ -352,14 +355,14 @@
 
       END FUNCTION MITC_ELASTICITY
 
-      SUBROUTINE MITC_INITIALIZE ()
+      RECURSIVE SUBROUTINE MITC_INITIALIZE ( CTX)
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Initialize element variables in MITC_STUF.
 
       USE PENTIUM_II_KIND, ONLY       :  LONG, DOUBLE
-      USE MODEL_STUF, ONLY            :  ELGP, EPROP, XEL, BGRID, GRID_SNORM, TYPE, TE
+      USE MODEL_STUF, ONLY            :  GRID_SNORM
       USE CONSTANTS_1, ONLY           :  ZERO, ONE
-      USE MITC_STUF, ONLY             :  DIRECTOR, DIR_THICKNESS, GP_RS
       USE IOUNT1, ONLY                :  ERR, F06
       USE SCONTR, ONLY                :  FATAL_ERR
 
@@ -368,18 +371,19 @@
       USE VECTOR_GEOMETRY, ONLY       :  CROSS
       USE FILE_LIFECYCLE, ONLY   :  OUTA_HERE
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       INTEGER(LONG)                   :: GP                ! Element grid point number
       INTEGER(LONG)                   :: I,J               ! DO loop indices
 
-      REAL(DOUBLE)                    :: PSH(ELGP)
-      REAL(DOUBLE)                    :: DPSHG(2,ELGP)     ! Derivatives of shape functions with respect to R and S.
+      REAL(DOUBLE)                    :: PSH(CTX%ELGP)
+      REAL(DOUBLE)                    :: DPSHG(2,CTX%ELGP)     ! Derivatives of shape functions with respect to R and S.
       REAL(DOUBLE)                    :: TANGENT_R(3)
       REAL(DOUBLE)                    :: TANGENT_S(3)
       REAL(DOUBLE)                    :: NORMAL(3)         ! Intermediate value of some normal.
 
                                                            ! Normal defined by node positions at each node
-      REAL(DOUBLE)                    :: MIDSURFACE_NORMAL(3,ELGP)
+      REAL(DOUBLE)                    :: MIDSURFACE_NORMAL(3,CTX%ELGP)
       REAL(DOUBLE)                    :: THICKNESS_FACTOR
 
 ! **********************************************************************************************************************************
@@ -387,43 +391,43 @@
 ! ----------------------------------------------------------------------------------------------------------------------------------
 ! R, S coordiantes of each node
 
-      IF (TYPE(1:5) == 'QUAD4') THEN
+      IF (CTX%TYPE(1:5) == 'QUAD4') THEN
 
          ! Bathe's node numbering relationship to R,S coordinates.
-         GP_RS(1,1) =  ONE
-         GP_RS(1,2) = -ONE
-         GP_RS(1,3) = -ONE
-         GP_RS(1,4) =  ONE
+         CTX%GP_RS(1,1) =  ONE
+         CTX%GP_RS(1,2) = -ONE
+         CTX%GP_RS(1,3) = -ONE
+         CTX%GP_RS(1,4) =  ONE
 
-         GP_RS(2,1) =  ONE
-         GP_RS(2,2) =  ONE
-         GP_RS(2,3) = -ONE
-         GP_RS(2,4) = -ONE
+         CTX%GP_RS(2,1) =  ONE
+         CTX%GP_RS(2,2) =  ONE
+         CTX%GP_RS(2,3) = -ONE
+         CTX%GP_RS(2,4) = -ONE
 
-      ELSEIF (TYPE(1:5) == 'QUAD8') THEN
+      ELSEIF (CTX%TYPE(1:5) == 'QUAD8') THEN
 
-         GP_RS(1,1) = -ONE
-         GP_RS(1,2) =  ONE
-         GP_RS(1,3) =  ONE
-         GP_RS(1,4) = -ONE
-         GP_RS(1,5) =  ZERO
-         GP_RS(1,6) =  ONE
-         GP_RS(1,7) =  ZERO
-         GP_RS(1,8) = -ONE
+         CTX%GP_RS(1,1) = -ONE
+         CTX%GP_RS(1,2) =  ONE
+         CTX%GP_RS(1,3) =  ONE
+         CTX%GP_RS(1,4) = -ONE
+         CTX%GP_RS(1,5) =  ZERO
+         CTX%GP_RS(1,6) =  ONE
+         CTX%GP_RS(1,7) =  ZERO
+         CTX%GP_RS(1,8) = -ONE
 
-         GP_RS(2,1) = -ONE
-         GP_RS(2,2) = -ONE
-         GP_RS(2,3) =  ONE
-         GP_RS(2,4) =  ONE
-         GP_RS(2,5) = -ONE
-         GP_RS(2,6) =  ZERO
-         GP_RS(2,7) =  ONE
-         GP_RS(2,8) =  ZERO
+         CTX%GP_RS(2,1) = -ONE
+         CTX%GP_RS(2,2) = -ONE
+         CTX%GP_RS(2,3) =  ONE
+         CTX%GP_RS(2,4) =  ONE
+         CTX%GP_RS(2,5) = -ONE
+         CTX%GP_RS(2,6) =  ZERO
+         CTX%GP_RS(2,7) =  ONE
+         CTX%GP_RS(2,8) =  ZERO
 
       ELSE
 
-         WRITE(ERR,*) ' *ERROR: INCORRECT ELEMENT TYPE ', TYPE
-         WRITE(F06,*) ' *ERROR: INCORRECT ELEMENT TYPE ', TYPE
+         WRITE(ERR,*) ' *ERROR: INCORRECT ELEMENT TYPE ', CTX%TYPE
+         WRITE(F06,*) ' *ERROR: INCORRECT ELEMENT TYPE ', CTX%TYPE
          FATAL_ERR = FATAL_ERR + 1
          CALL OUTA_HERE ( 'Y' )
 
@@ -433,19 +437,19 @@
 ! ----------------------------------------------------------------------------------------------------------------------------------
 ! Director vector at each node
 
-      DO GP=1,ELGP
+      DO GP=1,CTX%ELGP
 
-         CALL MITC_SHAPE_FUNCTIONS(GP_RS(1,GP), GP_RS(2,GP), PSH, DPSHG)
+         CALL MITC_SHAPE_FUNCTIONS(CTX, CTX%GP_RS(1,GP), CTX%GP_RS(2,GP), PSH, DPSHG)
 
          TANGENT_R(:)=ZERO
          TANGENT_S(:)=ZERO
 
          ! TANGENT_R(r, s) = dX/dR = d/dR X = sum over nodes[ dN/dR X ]
          ! TANGENT_S(r, s) = dX/dS = d/dS X = sum over nodes[ dN/dS X ]
-         DO I=1,ELGP
+         DO I=1,CTX%ELGP
             DO J=1,3
-               TANGENT_R(J) = TANGENT_R(J) + XEL(I,J) * DPSHG(1,I)
-               TANGENT_S(J) = TANGENT_S(J) + XEL(I,J) * DPSHG(2,I)
+               TANGENT_R(J) = TANGENT_R(J) + CTX%XEL(I,J) * DPSHG(1,I)
+               TANGENT_S(J) = TANGENT_S(J) + CTX%XEL(I,J) * DPSHG(2,I)
             ENDDO
          ENDDO
 
@@ -453,13 +457,13 @@
                                                            ! A corner with a 180 degree interior angle (3 collinear grids) has
                                                            ! g_r x g_s = 0 there: use the normal at the element center instead.
          IF (DOT_PRODUCT(NORMAL, NORMAL) <= 1.0D-24*DOT_PRODUCT(TANGENT_R, TANGENT_R)*DOT_PRODUCT(TANGENT_S, TANGENT_S)) THEN
-            CALL MITC_SHAPE_FUNCTIONS(ZERO, ZERO, PSH, DPSHG)
+            CALL MITC_SHAPE_FUNCTIONS(CTX, ZERO, ZERO, PSH, DPSHG)
             TANGENT_R(:)=ZERO
             TANGENT_S(:)=ZERO
-            DO I=1,ELGP
+            DO I=1,CTX%ELGP
                DO J=1,3
-                  TANGENT_R(J) = TANGENT_R(J) + XEL(I,J) * DPSHG(1,I)
-                  TANGENT_S(J) = TANGENT_S(J) + XEL(I,J) * DPSHG(2,I)
+                  TANGENT_R(J) = TANGENT_R(J) + CTX%XEL(I,J) * DPSHG(1,I)
+                  TANGENT_S(J) = TANGENT_S(J) + CTX%XEL(I,J) * DPSHG(2,I)
                ENDDO
             ENDDO
             CALL CROSS(TANGENT_R, TANGENT_S, NORMAL)
@@ -470,18 +474,18 @@
          MIDSURFACE_NORMAL(:,GP) = NORMAL
 
          NORMAL = ZERO                                     ! Director from the grid point normal: SNORM Bulk Data entry (GRID_SNORM
-         IF (NINT(GRID_SNORM(BGRID(GP),4)) >= 1)  NORMAL = GRID_SNORM(BGRID(GP),1:3)  ! column 4 = 1) or generated (column 4 = 2)
+         IF (NINT(GRID_SNORM(CTX%BGRID(GP),4)) >= 1)  NORMAL = GRID_SNORM(CTX%BGRID(GP),1:3)  ! column 4 = 1) or generated (column 4 = 2)
 
                                                            ! Use the midsurface normal unless SNORM exists and it's
                                                            ! a linear element.
-         IF (ANY(NORMAL /= ZERO) .AND. (TYPE(1:5) == 'QUAD4')) THEN
+         IF (ANY(NORMAL /= ZERO) .AND. (CTX%TYPE(1:5) == 'QUAD4')) THEN
                                                            ! Transform SNORM from basic to XEL element coordinates.
-            CALL MATMULT_FFF(TE, NORMAL, 3, 3, 1, DIRECTOR(:,GP))
-            IF (DOT_PRODUCT(DIRECTOR(:,GP), MIDSURFACE_NORMAL(:,GP)) < ZERO) THEN
-               DIRECTOR(:,GP) = -DIRECTOR(:,GP)            ! Grid point normal may point either way
+            CALL MATMULT_FFF(CTX%TE, NORMAL, 3, 3, 1, CTX%DIRECTOR(:,GP))
+            IF (DOT_PRODUCT(CTX%DIRECTOR(:,GP), MIDSURFACE_NORMAL(:,GP)) < ZERO) THEN
+               CTX%DIRECTOR(:,GP) = -CTX%DIRECTOR(:,GP)            ! Grid point normal may point either way
             ENDIF
          ELSE
-            DIRECTOR(:,GP) = MIDSURFACE_NORMAL(:,GP)
+            CTX%DIRECTOR(:,GP) = MIDSURFACE_NORMAL(:,GP)
          ENDIF
 
       ENDDO
@@ -491,11 +495,11 @@
 
       ! Thickness is treated as uniform.
       ! To allow grid point thicknesses, this should be interpolated to midside nodes.
-      DO GP=1,ELGP
+      DO GP=1,CTX%ELGP
 
          ! If SNORM is used, the director vector may be different from the midsurface normal where thickness is defined
          ! by the user. Scale the thickness to make it in the direction of the director vector.
-         THICKNESS_FACTOR = DOT_PRODUCT(DIRECTOR(:,GP), MIDSURFACE_NORMAL(:,GP))
+         THICKNESS_FACTOR = DOT_PRODUCT(CTX%DIRECTOR(:,GP), MIDSURFACE_NORMAL(:,GP))
 
                                                            ! Error if the angle betwen them is greater than ~=89 degrees.
                                                            ! 90 degrees would divide by zero and >90 degrees would be
@@ -507,7 +511,7 @@
             CALL OUTA_HERE ( 'Y' )
          ENDIF
 
-         DIR_THICKNESS(GP)   = EPROP(1) / THICKNESS_FACTOR
+         CTX%DIR_THICKNESS(GP)   = CTX%EPROP(1) / THICKNESS_FACTOR
 
       ENDDO
 
@@ -520,11 +524,11 @@
 
       END SUBROUTINE MITC_INITIALIZE
 
-      SUBROUTINE MITC_SHAPE_FUNCTIONS ( R, S, PSH, DPSHG )
+      RECURSIVE SUBROUTINE MITC_SHAPE_FUNCTIONS ( CTX, R, S, PSH, DPSHG )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 
       USE PENTIUM_II_KIND, ONLY       :  DOUBLE
-      USE MODEL_STUF, ONLY            :  ELGP, TYPE
       USE IOUNT1, ONLY                :  ERR, F06
       USE SCONTR, ONLY                :  FATAL_ERR
 
@@ -532,23 +536,24 @@
       USE FILE_LIFECYCLE, ONLY   :  OUTA_HERE
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       REAL(DOUBLE) , INTENT(IN)       :: R,S               ! Isoparametric coordinates
-      REAL(DOUBLE) , INTENT(OUT)      :: PSH(ELGP)         ! Shape functions
-      REAL(DOUBLE) , INTENT(OUT)      :: DPSHG(2,ELGP)     ! Derivatives of shape functions with respect to R and S.
-      REAL(DOUBLE)                    :: DUM(2,ELGP)
-      REAL(DOUBLE)                    :: DUM2(ELGP)
+      REAL(DOUBLE) , INTENT(OUT)      :: PSH(CTX%ELGP)         ! Shape functions
+      REAL(DOUBLE) , INTENT(OUT)      :: DPSHG(2,CTX%ELGP)     ! Derivatives of shape functions with respect to R and S.
+      REAL(DOUBLE)                    :: DUM(2,CTX%ELGP)
+      REAL(DOUBLE)                    :: DUM2(CTX%ELGP)
 
 
 ! **********************************************************************************************************************************
 
                                                            ! Shape function derivatives at R,S
-      IF ((TYPE(1:5) == 'QUAD4') .OR. (TYPE(1:5) == 'QUAD8')) THEN
+      IF ((CTX%TYPE(1:5) == 'QUAD4') .OR. (CTX%TYPE(1:5) == 'QUAD8')) THEN
 
-         CALL SHP2DQ ( 0, 0, ELGP, 'MITC_SHAPE_FUNCTIONS', '', 0, R, S, 'N', PSH, DPSHG )
+         CALL SHP2DQ ( CTX, 0, 0, CTX%ELGP, 'MITC_SHAPE_FUNCTIONS', '', 0, R, S, 'N', PSH, DPSHG )
 
                                                            ! Change node numbering to match Bathe's MITC4+ paper.
-         IF (TYPE(1:5) == 'QUAD4') THEN
+         IF (CTX%TYPE(1:5) == 'QUAD4') THEN
             DUM = DPSHG
             DPSHG(:,1) = DUM(:,3)
             DPSHG(:,2) = DUM(:,4)
@@ -563,8 +568,8 @@
 
       ELSE
 
-        WRITE(ERR,*) ' *ERROR: INCORRECT ELEMENT TYPE ', TYPE
-        WRITE(F06,*) ' *ERROR: INCORRECT ELEMENT TYPE ', TYPE
+        WRITE(ERR,*) ' *ERROR: INCORRECT ELEMENT TYPE ', CTX%TYPE
+        WRITE(F06,*) ' *ERROR: INCORRECT ELEMENT TYPE ', CTX%TYPE
         FATAL_ERR = FATAL_ERR + 1
         CALL OUTA_HERE ( 'Y' )
 
@@ -579,21 +584,22 @@
 
       END SUBROUTINE MITC_SHAPE_FUNCTIONS
 
-      SUBROUTINE MITC_TRANSFORM_B ( TRANSFORM, B )
+      RECURSIVE SUBROUTINE MITC_TRANSFORM_B ( CTX, TRANSFORM, B )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Transform the strain-displacement matrix (tensor components) to a different basis.
 ! Equivalent to the sum
 !    B_kl = A_ki Alj B~_ij
 
       USE PENTIUM_II_KIND, ONLY       :  LONG, DOUBLE
-      USE MODEL_STUF, ONLY            :  ELGP
       USE CONSTANTS_1, ONLY           :  ZERO
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      REAL(DOUBLE),  INTENT(INOUT)    :: B(6,6*ELGP)
+      REAL(DOUBLE),  INTENT(INOUT)    :: B(6,6*CTX%ELGP)
       REAL(DOUBLE),  INTENT(IN)       :: TRANSFORM(3,3)
-      REAL(DOUBLE)                    :: B_TRANSFORMED(6,6*ELGP)
+      REAL(DOUBLE)                    :: B_TRANSFORMED(6,6*CTX%ELGP)
 
       INTEGER(LONG)                   :: I,J,K,L           ! Tensor indices
       INTEGER(LONG)                   :: INDEX1(6)         ! Mapping of 6x1 vector index to 3x3 tensor first index.
@@ -634,22 +640,23 @@
 
       END SUBROUTINE MITC_TRANSFORM_B
 
-      SUBROUTINE MITC_TRANSFORM_CONTRAVARIANT_TO_LOCAL ( R, S, T, B )
+      RECURSIVE SUBROUTINE MITC_TRANSFORM_CONTRAVARIANT_TO_LOCAL ( CTX, R, S, T, B )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Transform covariant strain components from the contravariant basis to the cartesian local basis.
 !   ε_kl = ε~_ij (g^i dot e_k)(g^j dot e_l)
 
       USE PENTIUM_II_KIND, ONLY       :  LONG, DOUBLE
-      USE MODEL_STUF, ONLY            :  ELGP
       USE CONSTANTS_1, ONLY           :  ZERO, QUARTER, ONE, TWO, THREE
 
       USE FULL_MATRIX_ALGEBRA, ONLY   :  MATMULT_FFF_T
 
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       REAL(DOUBLE) , INTENT(IN)       :: R, S, T           ! Isoparametric coordinates
-      REAL(DOUBLE) , INTENT(OUT)      :: B(6, 6*ELGP)      ! Strain-displacement matrix
+      REAL(DOUBLE) , INTENT(OUT)      :: B(6, 6*CTX%ELGP)      ! Strain-displacement matrix
       REAL(DOUBLE)                    :: TRANSFORM(3,3)    ! Transformation matrix
       REAL(DOUBLE)                    :: G(3,3)            ! Array of 3 covariant basis vectors in basic coordinates
       REAL(DOUBLE)                    :: G_CONTRA(3,3)     ! Array of 3 contravariant basis vectors in basic coordinates
@@ -658,16 +665,16 @@
 ! **********************************************************************************************************************************
 
 
-      CALL MITC_COVARIANT_BASIS( R, S, T, G )
+      CALL MITC_COVARIANT_BASIS( CTX, R, S, T, G )
       CALL MITC_CONTRAVARIANT_BASIS( G, G_CONTRA )
-      E = MITC4_CARTESIAN_LOCAL_BASIS(R, S, T)
+      E = MITC4_CARTESIAN_LOCAL_BASIS(CTX, R, S, T)
 
       ! The 3x3 transformation matrix A is defined by
       !    A_xy = g^y dot e_x
       ! or two transformation matrices multiplied
       CALL MATMULT_FFF_T (E, G_CONTRA, 3, 3, 3, TRANSFORM)
 
-      CALL MITC_TRANSFORM_B( TRANSFORM, B)
+      CALL MITC_TRANSFORM_B( CTX, TRANSFORM, B)
 
 
       RETURN
@@ -676,7 +683,8 @@
 
       END SUBROUTINE MITC_TRANSFORM_CONTRAVARIANT_TO_LOCAL
 
-      FUNCTION MITC4_CARTESIAN_LOCAL_BASIS ( R, S, T )
+      RECURSIVE FUNCTION MITC4_CARTESIAN_LOCAL_BASIS ( CTX, R, S, T )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Reference [2]:
 !  MITC4 paper "A continuum mechanics based four-node shell element for general nonlinear analysis"
@@ -690,6 +698,7 @@
       USE VECTOR_GEOMETRY, ONLY       :  CROSS
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       REAL(DOUBLE)                    :: MITC4_CARTESIAN_LOCAL_BASIS(3,3)
       REAL(DOUBLE) , INTENT(IN)       :: R
@@ -702,7 +711,7 @@
 
 ! **********************************************************************************************************************************
 
-      CALL MITC_COVARIANT_BASIS( R, S, T, G )
+      CALL MITC_COVARIANT_BASIS( CTX, R, S, T, G )
 
       Z = G(:,3)
       Z = Z / DSQRT(DOT_PRODUCT(Z, Z))

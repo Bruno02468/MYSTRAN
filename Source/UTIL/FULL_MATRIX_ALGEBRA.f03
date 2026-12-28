@@ -34,7 +34,7 @@
 
    CONTAINS
 
-      SUBROUTINE CHECK_MAT_INVERSE ( MAT_NAME, A, AI, NSIZE )
+      RECURSIVE SUBROUTINE CHECK_MAT_INVERSE ( MAT_NAME, A, AI, NSIZE )
 
 ! Checks whether a matrix (A) times its calculated inverse (AI) is the identity matrix
 
@@ -183,7 +183,7 @@
 
 
 
-      SUBROUTINE INVERT_FF_MAT ( CALLING_SUBR, MAT_A_NAME, A, NROWS, INFO )
+      RECURSIVE SUBROUTINE INVERT_FF_MAT ( CALLING_SUBR, MAT_A_NAME, A, NROWS, INFO )
 
 ! Invert symmetric matrix A which is stored in full format. The return has the inverse of the matrix in array A
 
@@ -262,7 +262,7 @@
 
 
 
-      SUBROUTINE MATADD_FFF ( A, B, NROW, NCOL, ALPHA, BETA, ITRNSPB, C)
+      RECURSIVE SUBROUTINE MATADD_FFF ( A, B, NROW, NCOL, ALPHA, BETA, ITRNSPB, C)
 
 ! Adds two matrices: A + B (if ITRNSPB = 0), or A + B' (if ITRNSPB = 1 and A and B are square).
 ! Returns result, matrix C. All matrices are in full format
@@ -363,7 +363,7 @@
       END SUBROUTINE MATADD_FFF
 
 
-      SUBROUTINE MATMULT_FFF ( A, B, NROWA, NCOLA, NCOLB, C )
+      RECURSIVE SUBROUTINE MATMULT_FFF ( A, B, NROWA, NCOLA, NCOLB, C )
 
 ! Multiplies two matrices: A x B. Returns result, matrix C. All matrices are in full format
 ! NOTE: User is responsible for making sure that A and B are conformable
@@ -421,7 +421,7 @@
       END SUBROUTINE MATMULT_FFF
 
 
-      SUBROUTINE MATMULT_FFF_T ( A, B, NROWA, NCOLA, NCOLB, C )
+      RECURSIVE SUBROUTINE MATMULT_FFF_T ( A, B, NROWA, NCOLA, NCOLB, C )
 
 ! Multiplies two matrices: A' x B (A is transposed). Returns result, matrix C. All matrices are in full format
 ! NOTE: User is responsible for making sure that A(t) and B are conformable

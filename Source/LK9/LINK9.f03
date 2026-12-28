@@ -35,11 +35,12 @@
    CONTAINS
 
       SUBROUTINE LINK9 ( LK9_PROC_NUM )
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Main driver for calculating outputs requested in Case Control once the G-set unknowns have been solved for in prior LINK's
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  WRT_BUG, WRT_ERR
+      USE IOUNT1, ONLY            :  WRT_ERR
 
       USE IOUNT1, ONLY                :  ERR, F06, F25, L1E, L1M, L1R, L2A, L2B, L2C, L2D, L2I, L2J, L2R, L2S,                     &
                                          L5A, L5B, NEU, OT4, OU4, SC1
@@ -213,7 +214,7 @@
 
       ! Initialize WRT_BUG
       DO I=0,MBUG-1
-         WRT_BUG(I) = 0
+         SERIAL_ELEMENT%WRT_BUG(I) = 0
       ENDDO
 
       ! Get date and time, write to screen
@@ -2744,6 +2745,7 @@ j_do: DO JVEC=1,NUM_SOLNS
 
 
       SUBROUTINE MAXREQ_OGEL
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Count number of output requests to determine required leading dimension of array OGEL so memory can be allocated to it
 
@@ -2752,8 +2754,7 @@ j_do: DO JVEC=1,NUM_SOLNS
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, IBIT, LSUB, NDOFG, NELE, NGRID, METYPE, SOL_NAME
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO
-      USE MODEL_STUF, ONLY            :  ELMTYP, ELOUT, ESORT2, ETYPE, GROUT, MEFFMASS_CALC, MPFACTOR_CALC, NELGP, NUM_PLIES,      &
-                                         PCOMP_PROPS, SCNUM, TYPE
+      USE MODEL_STUF, ONLY            :  ELMTYP, ELOUT, ESORT2, ETYPE, GROUT, MEFFMASS_CALC, MPFACTOR_CALC, NELGP, SCNUM
       USE CC_OUTPUT_DESCRIBERS, ONLY  :  STRN_LOC, STRE_LOC, FORC_LOC
       USE LINK9_STUFF, ONLY           :  MAXREQ
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
@@ -2873,8 +2874,8 @@ j_do: DO JVEC=1,NUM_SOLNS
             DO J=1,NELE
                INT_ELEM_ID = ESORT2(J)
                DO K=0,15
-                  TYPE = ETYPE(INT_ELEM_ID)
-                  IF (TYPE == ELMTYP(L)) THEN
+                  SERIAL_ELEMENT%TYPE = ETYPE(INT_ELEM_ID)
+                  IF (SERIAL_ELEMENT%TYPE == ELMTYP(L)) THEN
                      IB = IAND(ELOUT(INT_ELEM_ID,I),IBIT(K))
                      IF (IB > 0) THEN
                         CALL GET_NUM_ROWS_OUTPUT( L )      ! Determines the num rows of output for this element and request type
@@ -2953,11 +2954,11 @@ j_do: DO JVEC=1,NUM_SOLNS
 !                                                            -----
          NUMBER_ROWS(K) = 1
 
-         IF ((TYPE(1:5) == 'QUAD8') .OR. (TYPE(1:5) == 'TRIA6')) THEN
+         IF ((SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6')) THEN
             NUMBER_ROWS(K) = NUM_SEi(LETYPE)            !    CQUAD8, CTRIA6 force output is always at the centre and corners
          ENDIF
 
-         IF (TYPE(1:5) == 'QUAD4') THEN
+         IF (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD4') THEN
             IF (FORC_LOC == 'CENTER  ') THEN            !    PSHELL requires 2 rows of output/elem for FORC_LOC = 'CENTER'
                NUMBER_ROWS(K) = 1
             ELSE                                        !    PSHELL requires more lines of output for other FORC_LOC
@@ -2969,16 +2970,16 @@ j_do: DO JVEC=1,NUM_SOLNS
 !                                                            -----
          NUMBER_ROWS(K) = 1                                !    1 row of stress output/elem unless elem is BAR or shell
 
-         CALL IS_ELEM_PCOMP_PROPS ( INT_ELEM_ID )          !    See if this is a PCOMP elem and get NUM_PLIES
-         IF (PCOMP_PROPS == 'Y') THEN
-            CALL GET_ELEM_NUM_PLIES ( INT_ELEM_ID )
+         CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, INT_ELEM_ID )          !    See if this is a PCOMP elem and get NUM_PLIES
+         IF (SERIAL_ELEMENT%PCOMP_PROPS == 'Y') THEN
+            CALL GET_ELEM_NUM_PLIES ( SERIAL_ELEMENT, INT_ELEM_ID )
          ENDIF
 
-         IF       (TYPE(1:3) == 'BAR  ') THEN
+         IF       (SERIAL_ELEMENT%TYPE(1:3) == 'BAR  ') THEN
                NUMBER_ROWS(K) = 2                          !    BAR stresses require 2 rows of output/elem
-         ELSE IF ((TYPE(1:5) == 'TRIA3' ) .OR. (TYPE(1:5) == 'QUAD4')) THEN
-            IF (PCOMP_PROPS == 'Y') THEN
-               NUMBER_ROWS(K) = NUM_PLIES                  !    PCOMP requires NUM_PLIES rows of output/elem
+         ELSE IF ((SERIAL_ELEMENT%TYPE(1:5) == 'TRIA3' ) .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD4')) THEN
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'Y') THEN
+               NUMBER_ROWS(K) = SERIAL_ELEMENT%NUM_PLIES                  !    PCOMP requires NUM_PLIES rows of output/elem
             ELSE
                IF (STRE_LOC == 'CENTER  ') THEN            !    PSHELL requires 2 rows of output/elem for STRE_LOC = 'CENTER'
                   NUMBER_ROWS(K) = 2
@@ -2986,13 +2987,13 @@ j_do: DO JVEC=1,NUM_SOLNS
                   NUMBER_ROWS(K) = 2*NUM_SEi(LETYPE)
                ENDIF
             ENDIF
-         ELSE IF ((TYPE(1:5) == 'QUAD8' ) .OR. (TYPE(1:5) == 'TRIA6')) THEN
-            IF (PCOMP_PROPS == 'Y') THEN
-               NUMBER_ROWS(K) = NUM_PLIES                  !    PCOMP requires NUM_PLIES rows of output/elem
+         ELSE IF ((SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8' ) .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6')) THEN
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'Y') THEN
+               NUMBER_ROWS(K) = SERIAL_ELEMENT%NUM_PLIES                  !    PCOMP requires NUM_PLIES rows of output/elem
             ELSE
                NUMBER_ROWS(K) = 2*NUM_SEi(LETYPE)          !    CQUAD8, CTRIA6 stress output is CORNER even if CENTER is specified.
             ENDIF
-         ELSE IF ((TYPE(1:4) == 'HEXA' ) .OR. (TYPE(1:5) == 'PENTA') .OR. (TYPE(1:5) == 'TETRA')) THEN
+         ELSE IF ((SERIAL_ELEMENT%TYPE(1:4) == 'HEXA' ) .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'PENTA') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TETRA')) THEN
             NUMBER_ROWS(K) = NUM_SEi(LETYPE)
          ENDIF
 
@@ -3000,16 +3001,16 @@ j_do: DO JVEC=1,NUM_SOLNS
 !                                                            -----
          NUMBER_ROWS(K) = 1                                !    1 row of strain output/elem unless elem is BAR or shell
 
-         CALL IS_ELEM_PCOMP_PROPS ( INT_ELEM_ID )          !    See if this is a PCOMP elem and get NUM_PLIES
-         IF (PCOMP_PROPS == 'Y') THEN
-            CALL GET_ELEM_NUM_PLIES ( INT_ELEM_ID )
+         CALL IS_ELEM_PCOMP_PROPS ( SERIAL_ELEMENT, INT_ELEM_ID )          !    See if this is a PCOMP elem and get NUM_PLIES
+         IF (SERIAL_ELEMENT%PCOMP_PROPS == 'Y') THEN
+            CALL GET_ELEM_NUM_PLIES ( SERIAL_ELEMENT, INT_ELEM_ID )
          ENDIF
 
-         IF ((TYPE(1:5) == 'TRIA3' ) .OR. (TYPE(1:5) == 'QUAD4') .OR. (TYPE(1:5) == 'SHEAR') .OR. (TYPE(1:5) == 'TRIA6') .OR.   &
-             (TYPE(1:5) == 'QUAD8')) THEN
-            IF (PCOMP_PROPS == 'Y') THEN
-               NUMBER_ROWS(K) = NUM_PLIES                  !    PCOMP requires NUM_PLIES rows of output/elem
-            ELSE IF ((TYPE(1:5) == 'TRIA6') .OR. (TYPE(1:5) == 'QUAD8')) THEN
+         IF ((SERIAL_ELEMENT%TYPE(1:5) == 'TRIA3' ) .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD4') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'SHEAR') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6') .OR.   &
+             (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8')) THEN
+            IF (SERIAL_ELEMENT%PCOMP_PROPS == 'Y') THEN
+               NUMBER_ROWS(K) = SERIAL_ELEMENT%NUM_PLIES                  !    PCOMP requires NUM_PLIES rows of output/elem
+            ELSE IF ((SERIAL_ELEMENT%TYPE(1:5) == 'TRIA6') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'QUAD8')) THEN
                NUMBER_ROWS(K) = 2*NUM_SEi(LETYPE)          !    CTRIA6/CQUAD8 strain output is at the centre and corners
             ELSE
                IF (STRN_LOC == 'CENTER  ') THEN            !    PSHELL requires 2 rows of output/elem for STRN_LOC = 'CENTER'
@@ -3018,7 +3019,7 @@ j_do: DO JVEC=1,NUM_SOLNS
                   NUMBER_ROWS(K) = 2*NUM_SEi(LETYPE)
                ENDIF
             ENDIF
-         ELSE IF ((TYPE(1:4) == 'HEXA' ) .OR. (TYPE(1:5) == 'PENTA') .OR. (TYPE(1:5) == 'TETRA')) THEN
+         ELSE IF ((SERIAL_ELEMENT%TYPE(1:4) == 'HEXA' ) .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'PENTA') .OR. (SERIAL_ELEMENT%TYPE(1:5) == 'TETRA')) THEN
             NUMBER_ROWS(K) = NUM_SEi(LETYPE)
          ENDIF
 

@@ -35,7 +35,8 @@
    PUBLIC :: MITC4
 
    CONTAINS
-      SUBROUTINE MITC4 ( OPT, INT_ELEM_ID )
+      RECURSIVE SUBROUTINE MITC4 ( CTX, OPT, INT_ELEM_ID )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calculates, or calls subr's to calculate, quadrilateral element matrices:
 
@@ -50,12 +51,8 @@
       USE IOUNT1, ONLY                :  ERR, F06
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, FATAL_ERR, MAX_ORDER_GAUSS, MAX_STRESS_POINTS, NTSUB, NSUB
       USE NONLINEAR_PARAMS, ONLY      :  LOAD_ISTEP
-      USE MODEL_STUF, ONLY            :  NUM_EMG_FATAL_ERRS, PCOMP_PROPS, ELGP, ES, KE, EM, EB, ET, BE1, BE2, BE3, PHI_SQ,         &
-                                         FCONV, EPROP, PTE, ALPVEC, TREF, DT, PPE, PRESS, MASS_PER_UNIT_AREA,                      &
-                                         NUM_PLIES, PCOMP_LAM, PLY_NUM, TPLY, STRESS, KED,                                         &
-                                         SHELL_A, SHELL_B, SHELL_D, SHELL_T, SHELL_AALP, SHELL_BALP, SHELL_DALP, SHELL_TALP
       USE CONSTANTS_1, ONLY           :  ZERO, HALF, ONE, TWO, FOUR, QUARTER
-      USE MITC_STUF, ONLY             :  THERM_KAPPA, MSTRPT
+      USE MITC_STUF, ONLY            :  MSTRPT
       USE RESULT_COORDINATES, ONLY     :  ELMDIS, ELMDIS_PLY
       USE ELEMENT_RECOVERY_SUPPORT, ONLY:  ELEM_STRE_STRN_ARRAYS
 
@@ -68,8 +65,9 @@
 
       USE COMPOSITE_SHELL_PREPARATION, ONLY:  GET_ELEM_NUM_PLIES, SHELL_ABD_MATRICES
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'MITC4'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'MITC4'
       CHARACTER(1*BYTE), INTENT(IN)   :: OPT(6)            ! 'Y'/'N' flags for whether to calc certain elem matrices
 
       INTEGER(LONG), INTENT(IN)       :: INT_ELEM_ID       ! Internal element ID
@@ -85,10 +83,10 @@
       REAL(DOUBLE)                    :: HH_K(MAX_ORDER_GAUSS)  ! Gauss weights for integration in thickness direction
       REAL(DOUBLE)                    :: SS_K(MAX_ORDER_GAUSS)  ! Gauss abscissa's for integration in thickness direction
       REAL(DOUBLE)                    :: R, S, T                ! Isoparametric coordinates of a point
-      REAL(DOUBLE)                    :: BI(6,6*ELGP)      ! Strain-displ matrix for this element for one Gauss point
-      REAL(DOUBLE)                    :: DUM1(6,6*ELGP)    ! Intermediate matrix
-      REAL(DOUBLE)                    :: DUM2(6*ELGP,6*ELGP)    ! Intermediate matrix
-      REAL(DOUBLE)                    :: DUM3(6*ELGP,6)    ! Intermediate matrix
+      REAL(DOUBLE)                    :: BI(6,6*CTX%ELGP)      ! Strain-displ matrix for this element for one Gauss point
+      REAL(DOUBLE)                    :: DUM1(6,6*CTX%ELGP)    ! Intermediate matrix
+      REAL(DOUBLE)                    :: DUM2(6*CTX%ELGP,6*CTX%ELGP)    ! Intermediate matrix
+      REAL(DOUBLE)                    :: DUM3(6*CTX%ELGP,6)    ! Intermediate matrix
       REAL(DOUBLE)                    :: DUM4(3)           ! Intermediate matrix
       REAL(DOUBLE)                    :: INTFAC            ! An integration factor (constant multiplier for the Gauss integration)
       INTEGER(LONG)                   :: JSUB              ! Subcase index for the pressure load
@@ -108,31 +106,31 @@
       REAL(DOUBLE)                    :: CTE(6)            ! Coefficient of thermal expansion vector
       REAL(DOUBLE)                    :: THERMAL_STRAIN(6) ! Thermal strain vector
       REAL(DOUBLE)                    :: TBAR              ! Average elem temperature
-      REAL(DOUBLE)                    :: UNIT_PTE(6*ELGP)  ! Thermal load vector for unit temperature change.
-      REAL(DOUBLE)                    :: UNIT_PTE_G(6*ELGP)! Thermal load vector for unit through-thickness temperature gradient.
+      REAL(DOUBLE)                    :: UNIT_PTE(6*CTX%ELGP)  ! Thermal load vector for unit temperature change.
+      REAL(DOUBLE)                    :: UNIT_PTE_G(6*CTX%ELGP)! Thermal load vector for unit through-thickness temperature gradient.
       REAL(DOUBLE)                    :: THERM_B_KAP(3), THERM_D_KAP(3)
-      REAL(DOUBLE)                    :: THERM_MEM(6*ELGP), THERM_BEND(6*ELGP)
-      REAL(DOUBLE)                    :: UNIT_PPE(6*ELGP)  ! Pressure load vector for unit pressure.
-      REAL(DOUBLE)                    :: PSH(ELGP)
-      REAL(DOUBLE)                    :: DPSHG(2,ELGP)     ! Derivatives of shape functions with respect to R and S.
+      REAL(DOUBLE)                    :: THERM_MEM(6*CTX%ELGP), THERM_BEND(6*CTX%ELGP)
+      REAL(DOUBLE)                    :: UNIT_PPE(6*CTX%ELGP)  ! Pressure load vector for unit pressure.
+      REAL(DOUBLE)                    :: PSH(CTX%ELGP)
+      REAL(DOUBLE)                    :: DPSHG(2,CTX%ELGP)     ! Derivatives of shape functions with respect to R and S.
       REAL(DOUBLE)                    :: G(3,3)
       REAL(DOUBLE)                    :: NORMAL(3)
 
-      REAL(DOUBLE)                    :: BMI(6,6*ELGP)     ! Strain-displ matrix for membrane for one Gauss point
-      REAL(DOUBLE)                    :: BBI(6,6*ELGP)     ! Strain-displ matrix for bending for one Gauss point
-      REAL(DOUBLE)                    :: BSI(6,6*ELGP)     ! Strain-displ matrix for shear for one Gauss point
-      REAL(DOUBLE)                    :: BMI3(3,6*ELGP)    ! Mid-surface membrane strain-disp operator (MITC4_BMBS)
-      REAL(DOUBLE)                    :: BBI3(3,6*ELGP)    ! Mid-surface curvature strain-disp operator (MITC4_BMBS)
-      REAL(DOUBLE)                    :: BSI2(2,6*ELGP)    ! Mid-surface trans shear strain-disp operator (MITC4_BMBS)
-      REAL(DOUBLE)                    :: DUM1_3(3,6*ELGP)  ! Intermediate matrix for 3-row (membrane/bending) matmults
-      REAL(DOUBLE)                    :: DUM1_2(2,6*ELGP)  ! Intermediate matrix for 2-row (transverse shear) matmults
-      REAL(DOUBLE)                    :: M_1DOF(ELGP,ELGP) ! Consistent mass matrix with 1 DOF per node.
+      REAL(DOUBLE)                    :: BMI(6,6*CTX%ELGP)     ! Strain-displ matrix for membrane for one Gauss point
+      REAL(DOUBLE)                    :: BBI(6,6*CTX%ELGP)     ! Strain-displ matrix for bending for one Gauss point
+      REAL(DOUBLE)                    :: BSI(6,6*CTX%ELGP)     ! Strain-displ matrix for shear for one Gauss point
+      REAL(DOUBLE)                    :: BMI3(3,6*CTX%ELGP)    ! Mid-surface membrane strain-disp operator (MITC4_BMBS)
+      REAL(DOUBLE)                    :: BBI3(3,6*CTX%ELGP)    ! Mid-surface curvature strain-disp operator (MITC4_BMBS)
+      REAL(DOUBLE)                    :: BSI2(2,6*CTX%ELGP)    ! Mid-surface trans shear strain-disp operator (MITC4_BMBS)
+      REAL(DOUBLE)                    :: DUM1_3(3,6*CTX%ELGP)  ! Intermediate matrix for 3-row (membrane/bending) matmults
+      REAL(DOUBLE)                    :: DUM1_2(2,6*CTX%ELGP)  ! Intermediate matrix for 2-row (transverse shear) matmults
+      REAL(DOUBLE)                    :: M_1DOF(CTX%ELGP,CTX%ELGP) ! Consistent mass matrix with 1 DOF per node.
       REAL(DOUBLE)                    :: DENSITY
       REAL(DOUBLE)                    :: FORCEx(IORD_STRESS_Q4*IORD_STRESS_Q4) ! Engineering force in the elem x direction at Gauss points
       REAL(DOUBLE)                    :: FORCEy(IORD_STRESS_Q4*IORD_STRESS_Q4) ! Engineering force in the elem x direction at Gauss points
       REAL(DOUBLE)                    :: FORCExy(IORD_STRESS_Q4*IORD_STRESS_Q4)! Engineering force in the elem xy direction at Gauss points
-      REAL(DOUBLE)                    :: KS(ELGP,ELGP)     ! KED matrix for one DOF
-      REAL(DOUBLE)                    :: DUM12(ELGP,2)     ! Intermediate matrix used in solving for KED matrices
+      REAL(DOUBLE)                    :: KS(CTX%ELGP,CTX%ELGP)     ! KED matrix for one DOF
+      REAL(DOUBLE)                    :: DUM12(CTX%ELGP,2)     ! Intermediate matrix used in solving for KED matrices
       INTEGER(LONG)                   :: GAUSS_PT          ! Gauss point number (used for output in subr SHP2DQ
                                                            ! An output from subr ORDER, called herein.  Gauss weights.
       REAL(DOUBLE)                    :: HHH(MAX_ORDER_GAUSS)
@@ -140,7 +138,7 @@
       REAL(DOUBLE)                    :: SSS(MAX_ORDER_GAUSS)
       REAL(DOUBLE)                    :: DUM11(2,2)        ! Intermediate matrix used in solving for KED matrices
       INTEGER(LONG)                   :: KI, KJ            ! For converting grid point number to element DOF number
-      REAL(DOUBLE)                    :: DUM13(ELGP,ELGP)  ! Intermediate matrix used in solving for KED matrices
+      REAL(DOUBLE)                    :: DUM13(CTX%ELGP,CTX%ELGP)  ! Intermediate matrix used in solving for KED matrices
       REAL(DOUBLE)                    :: DPSHX(2,4)        ! Derivatives of PSH wrt elem x, y coords.
       REAL(DOUBLE)                    :: JACI(2,2)         ! An output from subr JAC2D, called herein. 2 x 2 Jacobian inverse.
       REAL(DOUBLE)                    :: DUM14(3,3)
@@ -205,8 +203,8 @@
 ! **********************************************************************************************************************************
 
 ! Initialize
-      PHI_SQ  = ONE                                        ! Not used for this element
-      CALL MITC_INITIALIZE ()
+      CTX%PHI_SQ  = ONE                                        ! Not used for this element
+      CALL MITC_INITIALIZE (CTX)
 
 
 
@@ -220,10 +218,10 @@
 
          M_1DOF(:,:) = ZERO
 
-         DENSITY = MASS_PER_UNIT_AREA / EPROP(1)
+         DENSITY = CTX%MASS_PER_UNIT_AREA / CTX%EPROP(1)
 
-         CALL ORDER_GAUSS ( IORD_IJ, SS_IJ, HH_IJ )
-         CALL ORDER_GAUSS ( IORD_K, SS_K, HH_K )
+         CALL ORDER_GAUSS ( CTX, IORD_IJ, SS_IJ, HH_IJ )
+         CALL ORDER_GAUSS ( CTX, IORD_K, SS_K, HH_K )
 
                                                            ! Make mass matrix with 1 DOF per node
          DO I=1,IORD_IJ
@@ -233,13 +231,13 @@
                   S = SS_IJ(J)
                   T = SS_K(K)
 
-                  CALL MITC_SHAPE_FUNCTIONS(R, S, PSH, DPSHG)
+                  CALL MITC_SHAPE_FUNCTIONS(CTX, R, S, PSH, DPSHG)
 
-                  DETJ = MITC_DETJ ( R, S, T )
+                  DETJ = MITC_DETJ ( CTX, R, S, T )
                   INTFAC = DETJ*HH_IJ(I)*HH_IJ(J)*HH_K(K)  ! det(J) * Gauss point weight
 
-                  DO L=1,ELGP
-                     DO M=1,ELGP
+                  DO L=1,CTX%ELGP
+                     DO M=1,CTX%ELGP
                         M_1DOF(L,M) = M_1DOF(L,M) + PSH(L) * PSH(M) * DENSITY * INTFAC
                      ENDDO
                   ENDDO
@@ -248,7 +246,7 @@
             ENDDO
          ENDDO
 
-         CALL EXPAND_MASS_DOFS( M_1DOF )
+         CALL EXPAND_MASS_DOFS( CTX, M_1DOF )
 
 
       ENDIF
@@ -296,38 +294,38 @@
          UNIT_PTE(:) = ZERO
          UNIT_PTE_G(:) = ZERO
 
-         CALL ORDER_GAUSS ( IORD_IJ, SS_IJ, HH_IJ )
+         CALL ORDER_GAUSS ( CTX, IORD_IJ, SS_IJ, HH_IJ )
 
          DO I=1,IORD_IJ
             DO J=1,IORD_IJ
                R = SS_IJ(I)
                S = SS_IJ(J)
 
-               CALL MITC4_BMBS( R, S, BMI3, BBI3, BSI2 )
+               CALL MITC4_BMBS( CTX, R, S, BMI3, BBI3, BSI2 )
 
                                                            ! Mid-surface area Jacobian (same construction used
                                                            ! for OPT(4) and the pressure load below).
-               CALL MITC_COVARIANT_BASIS( R, S, ZERO, G )
+               CALL MITC_COVARIANT_BASIS( CTX, R, S, ZERO, G )
                CALL CROSS( G(:,1), G(:,2), DUM4 )
                DETJ = SQRT(DOT_PRODUCT(DUM4, DUM4))
                INTFAC = DETJ*HH_IJ(I)*HH_IJ(J)
 
-               THERM_MEM(:) = MATMUL( TRANSPOSE(BMI3), SHELL_AALP )
-               THERM_BEND(:) = MATMUL( TRANSPOSE(BBI3), SHELL_BALP )
+               THERM_MEM(:) = MATMUL( TRANSPOSE(BMI3), CTX%SHELL_AALP )
+               THERM_BEND(:) = MATMUL( TRANSPOSE(BBI3), CTX%SHELL_BALP )
                UNIT_PTE(:) = UNIT_PTE(:) + THERM_MEM(:) * INTFAC + THERM_BEND(:) * INTFAC
 
                                                            ! Change of curvature from uniform mid-surface scaling.
                                                            ! KAP_TH is zero for a flat element whose director is normal to it.
                                                            ! Through-thickness gradient (per unit TPRIME)
-               THERM_MEM(:) = MATMUL( TRANSPOSE(BMI3), SHELL_BALP )
-               THERM_BEND(:) = MATMUL( TRANSPOSE(BBI3), SHELL_DALP )
+               THERM_MEM(:) = MATMUL( TRANSPOSE(BMI3), CTX%SHELL_BALP )
+               THERM_BEND(:) = MATMUL( TRANSPOSE(BBI3), CTX%SHELL_DALP )
                UNIT_PTE_G(:) = UNIT_PTE_G(:) + THERM_MEM(:) * INTFAC + THERM_BEND(:) * INTFAC
                                                            ! (N = {B_alpha}g and M = {D_alpha}g for a gradient g)
 
                CALL THERM_CURV_AT_RS ( R, S, KAP_TH )
 
-               THERM_B_KAP = MATMUL( SHELL_B, KAP_TH )
-               THERM_D_KAP = MATMUL( SHELL_D, KAP_TH )
+               THERM_B_KAP = MATMUL( CTX%SHELL_B, KAP_TH )
+               THERM_D_KAP = MATMUL( CTX%SHELL_D, KAP_TH )
                THERM_MEM(:) = MATMUL( TRANSPOSE(BMI3), THERM_B_KAP )
                THERM_BEND(:) = MATMUL( TRANSPOSE(BBI3), THERM_D_KAP )
                UNIT_PTE(:) = UNIT_PTE(:) + THERM_MEM(:) * INTFAC + THERM_BEND(:) * INTFAC
@@ -340,9 +338,9 @@
          DO J=1,NTSUB
                                                   ! Use constant temperature to match the strain field of
                                                   ! linear elements.
-            TBAR = (DT(1,J) + DT(2,J) + DT(3,J) + DT(4,J))/FOUR
+            TBAR = (CTX%DT(1,J) + CTX%DT(2,J) + CTX%DT(3,J) + CTX%DT(4,J))/FOUR
 
-            PTE(1:6*ELGP,J) = UNIT_PTE(1:6*ELGP) * (TBAR - TREF(1)) + UNIT_PTE_G(1:6*ELGP) * DT(5,J)
+            CTX%PTE(1:6*CTX%ELGP,J) = UNIT_PTE(1:6*CTX%ELGP) * (TBAR - CTX%TREF(1)) + UNIT_PTE_G(1:6*CTX%ELGP) * CTX%DT(5,J)
          ENDDO
 
 
@@ -355,7 +353,7 @@
 
          STR_PT_NUM = 0
 
-         CALL ORDER_GAUSS ( IORD_STRESS_Q4, SS_IJ, HH_IJ )
+         CALL ORDER_GAUSS ( CTX, IORD_STRESS_Q4, SS_IJ, HH_IJ )
 
                                                            ! Free thermal curvature per unit temperature at each stress point.
                                                            ! ELEM_STRE_STRN_ARRAYS subtracts it from the recovered curvature so
@@ -364,7 +362,7 @@
                                                            ! it a free, uniformly heated curved shell - which now deforms
                                                            ! correctly because OPT(2) puts the same term in the load vector -
                                                            ! would report a spurious bending stress equal to [D]{k_th}.
-         THERM_KAPPA(:,:) = ZERO
+         CTX%THERM_KAPPA(:,:) = ZERO
 
          DO STR_PT_NUM = 1,5
 
@@ -384,11 +382,11 @@
                                                            ! rationale and the caveat about warped-element local bases).
                                                            ! BE3 has 3 rows, so BE3(1:2,:,k) is not contiguous; go through
                                                            ! BSI2 to avoid an array temporary for the BS argument.
-               CALL MITC4_BMBS( R, S, BE1(1:3,1:6*ELGP,STR_PT_NUM), BE2(1:3,1:6*ELGP,STR_PT_NUM), BSI2 )
-               BE3(1:2,1:6*ELGP,STR_PT_NUM) = BSI2
+               CALL MITC4_BMBS( CTX, R, S, CTX%BE1(1:3,1:6*CTX%ELGP,STR_PT_NUM), CTX%BE2(1:3,1:6*CTX%ELGP,STR_PT_NUM), BSI2 )
+               CTX%BE3(1:2,1:6*CTX%ELGP,STR_PT_NUM) = BSI2
 
                IF (STR_PT_NUM <= MSTRPT) THEN
-                  CALL THERM_CURV_AT_RS ( R, S, THERM_KAPPA(1:3,STR_PT_NUM) )
+                  CALL THERM_CURV_AT_RS ( R, S, CTX%THERM_KAPPA(1:3,STR_PT_NUM) )
                ENDIF
 
          ENDDO
@@ -424,53 +422,53 @@
 ! loop applied to one homogeneous material) to analytic (SHELL_ABD_MATRICES, already correct
 ! for a ply stack).
 
-         KE(1:6*ELGP,1:6*ELGP) = ZERO
+         CTX%KE(1:6*CTX%ELGP,1:6*CTX%ELGP) = ZERO
 
-         CALL ORDER_GAUSS ( IORD_IJ, SS_IJ, HH_IJ )
+         CALL ORDER_GAUSS ( CTX, IORD_IJ, SS_IJ, HH_IJ )
 
          DO I=1,IORD_IJ
             DO J=1,IORD_IJ
                R = SS_IJ(I)
                S = SS_IJ(J)
 
-               CALL MITC4_BMBS( R, S, BMI3, BBI3, BSI2 )
+               CALL MITC4_BMBS( CTX, R, S, BMI3, BBI3, BSI2 )
 
                                                            ! Mid-surface area Jacobian, same construction as used
                                                            ! for the pressure load below: dA = |g_r x g_s| dR dS.
-               CALL MITC_COVARIANT_BASIS( R, S, ZERO, G )
+               CALL MITC_COVARIANT_BASIS( CTX, R, S, ZERO, G )
                CALL CROSS( G(:,1), G(:,2), DUM4 )
                DETJ = SQRT(DOT_PRODUCT(DUM4, DUM4))
                INTFAC = DETJ*HH_IJ(I)*HH_IJ(J)
 
                                                            ! Membrane
                                                            ! ∫ Bm' A Bm dA
-               CALL MATMULT_FFF   ( SHELL_A, BMI3, 3, 3, 6*ELGP, DUM1_3 )
-               CALL MATMULT_FFF_T ( BMI3, DUM1_3, 3, 6*ELGP, 6*ELGP, DUM2 )
-               KE(1:6*ELGP,1:6*ELGP) = KE(1:6*ELGP,1:6*ELGP) + DUM2(:,:)*INTFAC
+               CALL MATMULT_FFF   ( CTX%SHELL_A, BMI3, 3, 3, 6*CTX%ELGP, DUM1_3 )
+               CALL MATMULT_FFF_T ( BMI3, DUM1_3, 3, 6*CTX%ELGP, 6*CTX%ELGP, DUM2 )
+               CTX%KE(1:6*CTX%ELGP,1:6*CTX%ELGP) = CTX%KE(1:6*CTX%ELGP,1:6*CTX%ELGP) + DUM2(:,:)*INTFAC
 
                                                            ! Bending
                                                            ! ∫ Bb' D Bb dA
-               CALL MATMULT_FFF   ( SHELL_D, BBI3, 3, 3, 6*ELGP, DUM1_3 )
-               CALL MATMULT_FFF_T ( BBI3, DUM1_3, 3, 6*ELGP, 6*ELGP, DUM2 )
-               KE(1:6*ELGP,1:6*ELGP) = KE(1:6*ELGP,1:6*ELGP) + DUM2(:,:)*INTFAC
+               CALL MATMULT_FFF   ( CTX%SHELL_D, BBI3, 3, 3, 6*CTX%ELGP, DUM1_3 )
+               CALL MATMULT_FFF_T ( BBI3, DUM1_3, 3, 6*CTX%ELGP, 6*CTX%ELGP, DUM2 )
+               CTX%KE(1:6*CTX%ELGP,1:6*CTX%ELGP) = CTX%KE(1:6*CTX%ELGP,1:6*CTX%ELGP) + DUM2(:,:)*INTFAC
 
                                                            ! Transverse shear
                                                            ! ∫ Bs' T Bs dA
-               CALL MATMULT_FFF   ( SHELL_T, BSI2, 2, 2, 6*ELGP, DUM1_2 )
-               CALL MATMULT_FFF_T ( BSI2, DUM1_2, 2, 6*ELGP, 6*ELGP, DUM2 )
-               KE(1:6*ELGP,1:6*ELGP) = KE(1:6*ELGP,1:6*ELGP) + DUM2(:,:)*INTFAC
+               CALL MATMULT_FFF   ( CTX%SHELL_T, BSI2, 2, 2, 6*CTX%ELGP, DUM1_2 )
+               CALL MATMULT_FFF_T ( BSI2, DUM1_2, 2, 6*CTX%ELGP, 6*CTX%ELGP, DUM2 )
+               CTX%KE(1:6*CTX%ELGP,1:6*CTX%ELGP) = CTX%KE(1:6*CTX%ELGP,1:6*CTX%ELGP) + DUM2(:,:)*INTFAC
 
                                                            ! Membrane-bending coupling
                                                            ! Zero for a symmetric PSHELL/PCOMP layup with no offset;
                                                            ! nonzero for offset shells, unsymmetric composite layups,
                                                            ! or (if enabled) PSHELL MID4 coupling.
                                                            ! ∫ Bm' B Bb dA + ∫ Bb' B' Bm dA
-               CALL MATMULT_FFF   ( SHELL_B, BBI3, 3, 3, 6*ELGP, DUM1_3 )
-               CALL MATMULT_FFF_T ( BMI3, DUM1_3, 3, 6*ELGP, 6*ELGP, DUM2 )
-               KE(1:6*ELGP,1:6*ELGP) = KE(1:6*ELGP,1:6*ELGP) + DUM2(:,:)*INTFAC
-               CALL MATMULT_FFF_T ( SHELL_B, BMI3, 3, 3, 6*ELGP, DUM1_3 )
-               CALL MATMULT_FFF_T ( BBI3, DUM1_3, 3, 6*ELGP, 6*ELGP, DUM2 )
-               KE(1:6*ELGP,1:6*ELGP) = KE(1:6*ELGP,1:6*ELGP) + DUM2(:,:)*INTFAC
+               CALL MATMULT_FFF   ( CTX%SHELL_B, BBI3, 3, 3, 6*CTX%ELGP, DUM1_3 )
+               CALL MATMULT_FFF_T ( BMI3, DUM1_3, 3, 6*CTX%ELGP, 6*CTX%ELGP, DUM2 )
+               CTX%KE(1:6*CTX%ELGP,1:6*CTX%ELGP) = CTX%KE(1:6*CTX%ELGP,1:6*CTX%ELGP) + DUM2(:,:)*INTFAC
+               CALL MATMULT_FFF_T ( CTX%SHELL_B, BMI3, 3, 3, 6*CTX%ELGP, DUM1_3 )
+               CALL MATMULT_FFF_T ( BBI3, DUM1_3, 3, 6*CTX%ELGP, 6*CTX%ELGP, DUM2 )
+               CTX%KE(1:6*CTX%ELGP,1:6*CTX%ELGP) = CTX%KE(1:6*CTX%ELGP,1:6*CTX%ELGP) + DUM2(:,:)*INTFAC
 
             ENDDO
          ENDDO
@@ -485,20 +483,20 @@
       IF (OPT(5) == 'Y') THEN
 
          UNIT_PPE(:) = ZERO
-         PPE(1:6*ELGP,1:NSUB) = ZERO
+         CTX%PPE(1:6*CTX%ELGP,1:NSUB) = ZERO
 
-         CALL ORDER_GAUSS ( IORD_IJ, SS_IJ, HH_IJ )
+         CALL ORDER_GAUSS ( CTX, IORD_IJ, SS_IJ, HH_IJ )
 
          DO I=1,IORD_IJ
             DO J=1,IORD_IJ
                R = SS_IJ(I)
                S = SS_IJ(J)
 
-               CALL MITC_SHAPE_FUNCTIONS(R, S, PSH, DPSHG)
+               CALL MITC_SHAPE_FUNCTIONS(CTX, R, S, PSH, DPSHG)
                                                            ! Normalized normal vector at R,S
                                                            ! This is the interpolated director vector
                                                            ! and follows SNORM if specified.
-               CALL MITC_COVARIANT_BASIS( R, S, ZERO, G )
+               CALL MITC_COVARIANT_BASIS( CTX, R, S, ZERO, G )
                NORMAL(:) = G(:,3) / SQRT(DOT_PRODUCT(G(:,3), G(:,3)))
 
                CALL CROSS(G(:,1),G(:,2),DUM4)
@@ -506,10 +504,10 @@
                INTFAC = DETJ * HH_IJ(I) * HH_IJ(J)         ! Contribution to area for this Gauss point
 
                DO JSUB=1,NSUB                                ! Pressure at this Gauss point, interpolated from the PLOAD4 corner values
-                  PGAUSS = DOT_PRODUCT( PSH(1:4), PRESS(4:7,JSUB) )
-                  DO GP=1,ELGP
+                  PGAUSS = DOT_PRODUCT( PSH(1:4), CTX%PRESS(4:7,JSUB) )
+                  DO GP=1,CTX%ELGP
                      K = (GP-1) * 6
-                     PPE(K+1:K+3,JSUB) = PPE(K+1:K+3,JSUB) + NORMAL * PSH(GP) * INTFAC * PGAUSS
+                     CTX%PPE(K+1:K+3,JSUB) = CTX%PPE(K+1:K+3,JSUB) + NORMAL * PSH(GP) * INTFAC * PGAUSS
                   ENDDO
                ENDDO
 
@@ -532,25 +530,25 @@
          FORCEy(:)  = 0
          FORCExy(:) = 0
 
-         CALL GET_ELEM_NUM_PLIES ( INT_ELEM_ID )           ! Get NUM_PLIES
+         CALL GET_ELEM_NUM_PLIES ( CTX, INT_ELEM_ID )           ! Get NUM_PLIES
 
-         DO JPLY=1,NUM_PLIES
+         DO JPLY=1,CTX%NUM_PLIES
                                                            ! Get UEL, EM, TPLY for this ply.
-            IF (PCOMP_PROPS == 'N') THEN
+            IF (CTX%PCOMP_PROPS == 'N') THEN
                                                            ! EM is already set above.
 
-               TPLY = EPROP(1)                             ! Element thickness
-               CALL ELMDIS
+               CTX%TPLY = CTX%EPROP(1)                             ! Element thickness
+               CALL ELMDIS ( CTX )
 
             ELSE
 
                ! Ply membrane forces from the ply strains at the ply mid-plane, e = e0 + z k (subr ELMDIS_PLY,
                ! z = ZPLY from the reference plane). Summed over the plies this is N = [A]{e0} + [B]{k}
                ! exactly, so it is also correct for nonsymmetric layups.
-               PLY_NUM = JPLY                              ! Used by SHELL_ABD_MATRICES
-               CALL SHELL_ABD_MATRICES ( INT_ELEM_ID, 'N' )! Get EM, ZPLY, TPLY, ALPVEC for this ply
-               CALL ELMDIS
-               CALL ELMDIS_PLY                             ! Adjust UEL using ZPLY
+               CTX%PLY_NUM = JPLY                              ! Used by SHELL_ABD_MATRICES
+               CALL SHELL_ABD_MATRICES ( CTX, INT_ELEM_ID, 'N' )! Get EM, ZPLY, TPLY, ALPVEC for this ply
+               CALL ELMDIS ( CTX )
+               CALL ELMDIS_PLY ( CTX )                             ! Adjust UEL using ZPLY
 
             ENDIF
 
@@ -560,11 +558,11 @@
                   GAUSS_PT = GAUSS_PT + 1
 
                                                            ! Stress at this Gauss point using UEL, BE1, EM, ALPVEC, DT
-                  CALL ELEM_STRE_STRN_ARRAYS ( GAUSS_PT+1 )
+                  CALL ELEM_STRE_STRN_ARRAYS ( CTX, GAUSS_PT+1 )
 
-                  FORCEx(GAUSS_PT)  = FORCEx(GAUSS_PT)  + TPLY*STRESS(1)
-                  FORCEy(GAUSS_PT)  = FORCEy(GAUSS_PT)  + TPLY*STRESS(2)
-                  FORCExy(GAUSS_PT) = FORCExy(GAUSS_PT) + TPLY*STRESS(3)
+                  FORCEx(GAUSS_PT)  = FORCEx(GAUSS_PT)  + CTX%TPLY*CTX%STRESS(1)
+                  FORCEy(GAUSS_PT)  = FORCEy(GAUSS_PT)  + CTX%TPLY*CTX%STRESS(2)
+                  FORCExy(GAUSS_PT) = FORCExy(GAUSS_PT) + CTX%TPLY*CTX%STRESS(3)
                ENDDO
             ENDDO
 
@@ -576,7 +574,7 @@
                                                            ! components are omitted in both coordinate systems.
                                                            ! It would be better to obtain force directly in cartesian local
                                                            ! coordinates instead.
-         CALL ORDER_GAUSS ( IORD_STRESS_Q4, SSS, HHH )
+         CALL ORDER_GAUSS ( CTX, IORD_STRESS_Q4, SSS, HHH )
 
          DO GAUSS_PT = 1,4
                                                            ! 3x3 force tensor
@@ -593,7 +591,7 @@
                CASE (4); R=SSS(1); S=SSS(1)             ! Gauss point 4
             END SELECT
 
-            CLB = MITC4_CARTESIAN_LOCAL_BASIS( R, S, ZERO )
+            CLB = MITC4_CARTESIAN_LOCAL_BASIS( CTX, R, S, ZERO )
 
             CALL MATMULT_FFF (DUM14, CLB, 3, 3, 3, DUM33 )
             CALL MATMULT_FFF_T (CLB, DUM33, 3, 3, 3, DUM14 )
@@ -649,8 +647,8 @@
 
 
                                                            ! 2D inverse Jacobian
-               CALL MITC_COVARIANT_BASIS ( R, S, ZERO, G )
-               CLB = MITC4_CARTESIAN_LOCAL_BASIS( R, S, ZERO )
+               CALL MITC_COVARIANT_BASIS ( CTX, R, S, ZERO, G )
+               CLB = MITC4_CARTESIAN_LOCAL_BASIS( CTX, R, S, ZERO )
                DUM14 = MATMUL(TRANSPOSE(G), CLB)
                JAC2x2(1:2,1:2) = DUM14(1:2,1:2)
                DETJ = JAC2x2(1,1)*JAC2x2(2,2) - JAC2x2(1,2)*JAC2x2(2,1)
@@ -658,18 +656,18 @@
                JACI(1,2) = -JAC2x2(1,2)/DETJ
                JACI(2,1) = -JAC2x2(2,1)/DETJ
                JACI(2,2) =  JAC2x2(1,1)/DETJ
-               CALL MITC_SHAPE_FUNCTIONS ( R, S, PSH, DPSHG )
+               CALL MITC_SHAPE_FUNCTIONS ( CTX, R, S, PSH, DPSHG )
                                                            ! Shape function derivatives at this Gauss point.
                CALL MATMULT_FFF ( JACI, DPSHG, 2, 2, 4, DPSHX )
 
-               CALL MATMULT_FFF_T ( DPSHX, DUM11, 2, ELGP, 2, DUM12 )
-               CALL MATMULT_FFF ( DUM12, DPSHX, ELGP, 2, ELGP, DUM13 )
+               CALL MATMULT_FFF_T ( DPSHX, DUM11, 2, CTX%ELGP, 2, DUM12 )
+               CALL MATMULT_FFF ( DUM12, DPSHX, CTX%ELGP, 2, CTX%ELGP, DUM13 )
 
                INTFAC = DETJ*HHH(I)*HHH(J)
 
                                                            ! Accumulate integrand into the result
-               DO K=1,ELGP
-                  DO L=1,ELGP
+               DO K=1,CTX%ELGP
+                  DO L=1,CTX%ELGP
                      KS(K,L) = KS(K,L) + DUM13(K,L) * INTFAC
                   ENDDO
                ENDDO
@@ -679,14 +677,14 @@
 
 
                                                            ! Copy KS into KED for each translational DOF.
-         KED(1:6*ELGP,1:6*ELGP) = 0
-         DO I=1,ELGP
-            DO J=1,ELGP
+         CTX%KED(1:6*CTX%ELGP,1:6*CTX%ELGP) = 0
+         DO I=1,CTX%ELGP
+            DO J=1,CTX%ELGP
                KI = (I-1) * 6
                KJ = (J-1) * 6
-               KED(KI + 1, KJ + 1) = KS(I,J)
-               KED(KI + 2, KJ + 2) = KS(I,J)
-               KED(KI + 3, KJ + 3) = KS(I,J)
+               CTX%KED(KI + 1, KJ + 1) = KS(I,J)
+               CTX%KED(KI + 2, KJ + 2) = KS(I,J)
+               CTX%KED(KI + 3, KJ + 3) = KS(I,J)
             ENDDO
          ENDDO
 
@@ -704,7 +702,7 @@
 
 ! **********************************************************************************************************************************
 
-      SUBROUTINE THERM_CURV_AT_RS ( RR, SS, KAP )
+      RECURSIVE SUBROUTINE THERM_CURV_AT_RS ( RR, SS, KAP )
 
 ! Free thermal curvature per unit temperature at one point of the mid-surface, in element coordinates, in the same basis and sign
 ! convention as the curvature operator [Bb] returned by MITC4_BMBS.
@@ -753,25 +751,25 @@
 
                                                            ! Free mid-surface thermal strain per unit temperature:
                                                            ! {e_th} = [A]^-1 {A_alpha}, via the adjugate of the 3x3 SHELL_A.
-      DETA = SHELL_A(1,1)*(SHELL_A(2,2)*SHELL_A(3,3) - SHELL_A(2,3)*SHELL_A(3,2))                                                  &
-           - SHELL_A(1,2)*(SHELL_A(2,1)*SHELL_A(3,3) - SHELL_A(2,3)*SHELL_A(3,1))                                                  &
-           + SHELL_A(1,3)*(SHELL_A(2,1)*SHELL_A(3,2) - SHELL_A(2,2)*SHELL_A(3,1))
+      DETA = CTX%SHELL_A(1,1)*(CTX%SHELL_A(2,2)*CTX%SHELL_A(3,3) - CTX%SHELL_A(2,3)*CTX%SHELL_A(3,2))                                                  &
+           - CTX%SHELL_A(1,2)*(CTX%SHELL_A(2,1)*CTX%SHELL_A(3,3) - CTX%SHELL_A(2,3)*CTX%SHELL_A(3,1))                                                  &
+           + CTX%SHELL_A(1,3)*(CTX%SHELL_A(2,1)*CTX%SHELL_A(3,2) - CTX%SHELL_A(2,2)*CTX%SHELL_A(3,1))
 
-      IF (DABS(DETA) <= 1.0D-12*DABS(SHELL_A(1,1)*SHELL_A(2,2)*SHELL_A(3,3))) THEN
+      IF (DABS(DETA) <= 1.0D-12*DABS(CTX%SHELL_A(1,1)*CTX%SHELL_A(2,2)*CTX%SHELL_A(3,3))) THEN
          RETURN
       ENDIF
 
-      ADJA(1,1) = SHELL_A(2,2)*SHELL_A(3,3) - SHELL_A(2,3)*SHELL_A(3,2)
-      ADJA(1,2) = SHELL_A(1,3)*SHELL_A(3,2) - SHELL_A(1,2)*SHELL_A(3,3)
-      ADJA(1,3) = SHELL_A(1,2)*SHELL_A(2,3) - SHELL_A(1,3)*SHELL_A(2,2)
-      ADJA(2,1) = SHELL_A(2,3)*SHELL_A(3,1) - SHELL_A(2,1)*SHELL_A(3,3)
-      ADJA(2,2) = SHELL_A(1,1)*SHELL_A(3,3) - SHELL_A(1,3)*SHELL_A(3,1)
-      ADJA(2,3) = SHELL_A(1,3)*SHELL_A(2,1) - SHELL_A(1,1)*SHELL_A(2,3)
-      ADJA(3,1) = SHELL_A(2,1)*SHELL_A(3,2) - SHELL_A(2,2)*SHELL_A(3,1)
-      ADJA(3,2) = SHELL_A(1,2)*SHELL_A(3,1) - SHELL_A(1,1)*SHELL_A(3,2)
-      ADJA(3,3) = SHELL_A(1,1)*SHELL_A(2,2) - SHELL_A(1,2)*SHELL_A(2,1)
+      ADJA(1,1) = CTX%SHELL_A(2,2)*CTX%SHELL_A(3,3) - CTX%SHELL_A(2,3)*CTX%SHELL_A(3,2)
+      ADJA(1,2) = CTX%SHELL_A(1,3)*CTX%SHELL_A(3,2) - CTX%SHELL_A(1,2)*CTX%SHELL_A(3,3)
+      ADJA(1,3) = CTX%SHELL_A(1,2)*CTX%SHELL_A(2,3) - CTX%SHELL_A(1,3)*CTX%SHELL_A(2,2)
+      ADJA(2,1) = CTX%SHELL_A(2,3)*CTX%SHELL_A(3,1) - CTX%SHELL_A(2,1)*CTX%SHELL_A(3,3)
+      ADJA(2,2) = CTX%SHELL_A(1,1)*CTX%SHELL_A(3,3) - CTX%SHELL_A(1,3)*CTX%SHELL_A(3,1)
+      ADJA(2,3) = CTX%SHELL_A(1,3)*CTX%SHELL_A(2,1) - CTX%SHELL_A(1,1)*CTX%SHELL_A(2,3)
+      ADJA(3,1) = CTX%SHELL_A(2,1)*CTX%SHELL_A(3,2) - CTX%SHELL_A(2,2)*CTX%SHELL_A(3,1)
+      ADJA(3,2) = CTX%SHELL_A(1,2)*CTX%SHELL_A(3,1) - CTX%SHELL_A(1,1)*CTX%SHELL_A(3,2)
+      ADJA(3,3) = CTX%SHELL_A(1,1)*CTX%SHELL_A(2,2) - CTX%SHELL_A(1,2)*CTX%SHELL_A(2,1)
 
-      EPS_TH(1:3) = MATMUL( ADJA, SHELL_AALP ) / DETA
+      EPS_TH(1:3) = MATMUL( ADJA, CTX%SHELL_AALP ) / DETA
 
       EPS_TEN(:,:) = ZERO                                  ! Tensor form of {e_th} in element coordinates (engineering xy -> /2)
       EPS_TEN(1,1) = EPS_TH(1)
@@ -779,9 +777,9 @@
       EPS_TEN(1,2) = HALF*EPS_TH(3)
       EPS_TEN(2,1) = HALF*EPS_TH(3)
 
-      CALL MITC_COVARIANT_BASIS( RR, SS,  ZERO, GMID )
-      CALL MITC_COVARIANT_BASIS( RR, SS,  +ONE, GTOP )
-      CALL MITC_COVARIANT_BASIS( RR, SS,  -ONE, GBOT )
+      CALL MITC_COVARIANT_BASIS( CTX, RR, SS,  ZERO, GMID )
+      CALL MITC_COVARIANT_BASIS( CTX, RR, SS,  +ONE, GTOP )
+      CALL MITC_COVARIANT_BASIS( CTX, RR, SS,  -ONE, GBOT )
 
       DO IA=1,2
          DIRW(:,IA) = GTOP(:,IA) - GBOT(:,IA)
@@ -801,7 +799,7 @@
       DO ID=1,2
          SIDE = ONE
          IF (ID == 2) SIDE = -ONE
-         CALL MITC_COVARIANT_BASIS( RR, SS, SIDE, GSIDE )
+         CALL MITC_COVARIANT_BASIS( CTX, RR, SS, SIDE, GSIDE )
          CALL MITC_CONTRAVARIANT_BASIS( GSIDE, GCON )
          DO IA=1,3
             DO IB=1,3
@@ -814,9 +812,9 @@
          ENDDO
       ENDDO
 
-      KAP(1) =     KTEN(1,1)/EPROP(1)
-      KAP(2) =     KTEN(2,2)/EPROP(1)
-      KAP(3) = TWO*KTEN(1,2)/EPROP(1)                      ! Engineering xy component, same as row 3 of BBI3
+      KAP(1) =     KTEN(1,1)/CTX%EPROP(1)
+      KAP(2) =     KTEN(2,2)/CTX%EPROP(1)
+      KAP(3) = TWO*KTEN(1,2)/CTX%EPROP(1)                      ! Engineering xy component, same as row 3 of BBI3
 
       RETURN
 
@@ -826,7 +824,8 @@
 
       END SUBROUTINE MITC4
 
-      SUBROUTINE MITC4_B ( R, S, T, MEMBRANE, BENDING, SHEAR, B )
+      RECURSIVE SUBROUTINE MITC4_B ( CTX, R, S, T, MEMBRANE, BENDING, SHEAR, B )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calculates the strain-displacement matrix in the cartesian local coordinate system
 ! for the MITC4+ shell at one point in isoparametric coordinates.
@@ -845,34 +844,33 @@
 
 
       USE PENTIUM_II_KIND, ONLY       :  LONG, DOUBLE
-      USE MODEL_STUF, ONLY            :  ELGP, XEL
       USE CONSTANTS_1, ONLY           :  ZERO, HALF, ONE, QUARTER, TWO, THREE, FOUR
-      USE MITC_STUF, ONLY             :  GP_RS
 
       USE VECTOR_GEOMETRY, ONLY       :  CROSS
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       INTEGER(LONG)                   :: COL               ! A column (element DOF) of B. 1-24.
       INTEGER(LONG)                   :: GP                ! Grid point number. 1-4.
 
       REAL(DOUBLE) , INTENT(IN)       :: R, S, T           ! Isoparametric coordinates
-      REAL(DOUBLE) , INTENT(OUT)      :: B(6, 6*ELGP)      ! Strain-displacement matrix
+      REAL(DOUBLE) , INTENT(OUT)      :: B(6, 6*CTX%ELGP)      ! Strain-displacement matrix
       REAL(DOUBLE)                    :: X_R(3)            ! Characteristic geometry vector x_r
       REAL(DOUBLE)                    :: X_S(3)            ! Characteristic geometry vector x_s
       REAL(DOUBLE)                    :: X_D(3)            ! Characteristic geometry vector x_d (distortion vector)
-      REAL(DOUBLE)                    :: BM(6, 6*ELGP)     ! Strain-displacement matrix for membrane
-      REAL(DOUBLE)                    :: BB(6, 6*ELGP)     ! Strain-displacement matrix for bending
-      REAL(DOUBLE)                    :: BS(6, 6*ELGP)     ! Strain-displacement matrix for shear
-      REAL(DOUBLE)                    :: BM_A(6, 6*ELGP)
-      REAL(DOUBLE)                    :: BM_B(6, 6*ELGP)
-      REAL(DOUBLE)                    :: BM_C(6, 6*ELGP)
-      REAL(DOUBLE)                    :: BM_D(6, 6*ELGP)
-      REAL(DOUBLE)                    :: BM_E(6, 6*ELGP)
-      REAL(DOUBLE)                    :: BS_A(6, 6*ELGP)
-      REAL(DOUBLE)                    :: BS_B(6, 6*ELGP)
-      REAL(DOUBLE)                    :: BS_C(6, 6*ELGP)
-      REAL(DOUBLE)                    :: BS_D(6, 6*ELGP)
+      REAL(DOUBLE)                    :: BM(6, 6*CTX%ELGP)     ! Strain-displacement matrix for membrane
+      REAL(DOUBLE)                    :: BB(6, 6*CTX%ELGP)     ! Strain-displacement matrix for bending
+      REAL(DOUBLE)                    :: BS(6, 6*CTX%ELGP)     ! Strain-displacement matrix for shear
+      REAL(DOUBLE)                    :: BM_A(6, 6*CTX%ELGP)
+      REAL(DOUBLE)                    :: BM_B(6, 6*CTX%ELGP)
+      REAL(DOUBLE)                    :: BM_C(6, 6*CTX%ELGP)
+      REAL(DOUBLE)                    :: BM_D(6, 6*CTX%ELGP)
+      REAL(DOUBLE)                    :: BM_E(6, 6*CTX%ELGP)
+      REAL(DOUBLE)                    :: BS_A(6, 6*CTX%ELGP)
+      REAL(DOUBLE)                    :: BS_B(6, 6*CTX%ELGP)
+      REAL(DOUBLE)                    :: BS_C(6, 6*CTX%ELGP)
+      REAL(DOUBLE)                    :: BS_D(6, 6*CTX%ELGP)
       REAL(DOUBLE)                    :: XRxXS(3)
       REAL(DOUBLE)                    :: MR(3)
       REAL(DOUBLE)                    :: MS(3)
@@ -880,10 +878,10 @@
       REAL(DOUBLE)                    :: c_r, c_s, d       ! Distortion variables used in ref [1]
                                                            ! Intermediate variables used in ref [1]
       REAL(DOUBLE)                    :: a_A, a_B, a_C, a_D, a_E
-      REAL(DOUBLE)                    :: BIL(6*ELGP)       ! MITC4+ bilinear membrane strain, ref [3] eqn (25)
-      REAL(DOUBLE)                    :: CON(3, 6*ELGP)    ! Constant parts e_rr|con, e_ss|con, e_rs|con
-      REAL(DOUBLE)                    :: LIN(2, 6*ELGP)    ! Linear parts e_rr|lin, e_ss|lin
-      REAL(DOUBLE)                    :: EH(3, 6*ELGP)     ! Assumed strains rr, ss, rs in the element-centre covariant base
+      REAL(DOUBLE)                    :: BIL(6*CTX%ELGP)       ! MITC4+ bilinear membrane strain, ref [3] eqn (25)
+      REAL(DOUBLE)                    :: CON(3, 6*CTX%ELGP)    ! Constant parts e_rr|con, e_ss|con, e_rs|con
+      REAL(DOUBLE)                    :: LIN(2, 6*CTX%ELGP)    ! Linear parts e_rr|lin, e_ss|lin
+      REAL(DOUBLE)                    :: EH(3, 6*CTX%ELGP)     ! Assumed strains rr, ss, rs in the element-centre covariant base
       REAL(DOUBLE)                    :: XN(3)             ! Unit normal of the element mid-surface at its centre
       REAL(DOUBLE)                    :: KJAC              ! k(r,s) = |j(0,0)|/|j(r,s)|, ref [3] eqn (13)
       REAL(DOUBLE)                    :: TP                ! 2D-MITC4 tying point coordinate, 1/sqrt(3)
@@ -907,10 +905,10 @@
       X_R(:) = ZERO
       X_S(:) = ZERO
       X_D(:) = ZERO
-      DO GP=1,ELGP
-         X_R(:) = X_R(:) + QUARTER * GP_RS(1, GP)                * XEL(GP, :)
-         X_S(:) = X_S(:) + QUARTER *                GP_RS(2, GP) * XEL(GP, :)
-         X_D(:) = X_D(:) + QUARTER * GP_RS(1, GP) * GP_RS(2, GP) * XEL(GP, :)
+      DO GP=1,CTX%ELGP
+         X_R(:) = X_R(:) + QUARTER * CTX%GP_RS(1, GP)                * CTX%XEL(GP, :)
+         X_S(:) = X_S(:) + QUARTER *                CTX%GP_RS(2, GP) * CTX%XEL(GP, :)
+         X_D(:) = X_D(:) + QUARTER * CTX%GP_RS(1, GP) * CTX%GP_RS(2, GP) * CTX%XEL(GP, :)
       ENDDO
 
 
@@ -930,11 +928,11 @@
          !  +----o----+
          ! 3     B     4
          !
-         CALL MITC4_COVARIANT_STRAIN_DIRECT_INTERPOLATION( ZERO,  ONE , T, X_R, X_S, X_D, .TRUE., .FALSE., 1, 1, BM_A )
-         CALL MITC4_COVARIANT_STRAIN_DIRECT_INTERPOLATION( ZERO, -ONE , T, X_R, X_S, X_D, .TRUE., .FALSE., 1, 1, BM_B )
-         CALL MITC4_COVARIANT_STRAIN_DIRECT_INTERPOLATION( ONE ,  ZERO, T, X_R, X_S, X_D, .TRUE., .FALSE., 2, 2, BM_C )
-         CALL MITC4_COVARIANT_STRAIN_DIRECT_INTERPOLATION(-ONE ,  ZERO, T, X_R, X_S, X_D, .TRUE., .FALSE., 2, 2, BM_D )
-         CALL MITC4_COVARIANT_STRAIN_DIRECT_INTERPOLATION( ZERO,  ZERO, T, X_R, X_S, X_D, .TRUE., .FALSE., 4, 4, BM_E )
+         CALL MITC4_COVARIANT_STRAIN_DIRECT_INTERPOLATION( CTX, ZERO,  ONE , T, X_R, X_S, X_D, .TRUE., .FALSE., 1, 1, BM_A )
+         CALL MITC4_COVARIANT_STRAIN_DIRECT_INTERPOLATION( CTX, ZERO, -ONE , T, X_R, X_S, X_D, .TRUE., .FALSE., 1, 1, BM_B )
+         CALL MITC4_COVARIANT_STRAIN_DIRECT_INTERPOLATION( CTX, ONE ,  ZERO, T, X_R, X_S, X_D, .TRUE., .FALSE., 2, 2, BM_C )
+         CALL MITC4_COVARIANT_STRAIN_DIRECT_INTERPOLATION(CTX, -ONE ,  ZERO, T, X_R, X_S, X_D, .TRUE., .FALSE., 2, 2, BM_D )
+         CALL MITC4_COVARIANT_STRAIN_DIRECT_INTERPOLATION( CTX, ZERO,  ZERO, T, X_R, X_S, X_D, .TRUE., .FALSE., 4, 4, BM_E )
 
                                                            ! Dual basis vectors m^r and m^s to the characteristic
                                                            ! geometry vectors x_r and x_s. From eqn (11) in ref [1].
@@ -1004,7 +1002,7 @@
 
       IF(BENDING) THEN
                                                           ! Bending: direct interpolation of covariant strains
-         CALL MITC4_COVARIANT_STRAIN_DIRECT_INTERPOLATION( R, S, T, X_R, X_S, X_D, .FALSE., .TRUE., 1, 4, BB )
+         CALL MITC4_COVARIANT_STRAIN_DIRECT_INTERPOLATION( CTX, R, S, T, X_R, X_S, X_D, .FALSE., .TRUE., 1, 4, BB )
          B(1:4,:) = B(1:4,:) + BB(1:4,:)
       ENDIF
 
@@ -1030,12 +1028,12 @@
          ! 3     C     4
          !
 
-         CALL MITC_COVARIANT_STRAIN_DIRECT_INTERPOLATION( ZERO, ONE,  ZERO, 5, 6, BS_A )
-         CALL MITC_COVARIANT_STRAIN_DIRECT_INTERPOLATION(-ONE,  ZERO, ZERO, 5, 6, BS_B )
-         CALL MITC_COVARIANT_STRAIN_DIRECT_INTERPOLATION( ZERO,-ONE,  ZERO, 5, 6, BS_C )
-         CALL MITC_COVARIANT_STRAIN_DIRECT_INTERPOLATION( ONE,  ZERO, ZERO, 5, 6, BS_D )
+         CALL MITC_COVARIANT_STRAIN_DIRECT_INTERPOLATION( CTX, ZERO, ONE,  ZERO, 5, 6, BS_A )
+         CALL MITC_COVARIANT_STRAIN_DIRECT_INTERPOLATION(CTX, -ONE,  ZERO, ZERO, 5, 6, BS_B )
+         CALL MITC_COVARIANT_STRAIN_DIRECT_INTERPOLATION( CTX, ZERO,-ONE,  ZERO, 5, 6, BS_C )
+         CALL MITC_COVARIANT_STRAIN_DIRECT_INTERPOLATION( CTX, ONE,  ZERO, ZERO, 5, 6, BS_D )
 
-         DO COL=1,6*ELGP
+         DO COL=1,6*CTX%ELGP
            !e_st
            B(5, COL) = HALF * (ONE + R) * BS_D(5, COL) + HALF * (ONE - R) * BS_B(5, COL)
            !e_rt
@@ -1047,7 +1045,7 @@
 ! **********************************************************************************************************************************
 ! Transform covariant strain components from the contravariant basis to the cartesian local basis.
 
-      CALL MITC_TRANSFORM_CONTRAVARIANT_TO_LOCAL( R, S, T, B )
+      CALL MITC_TRANSFORM_CONTRAVARIANT_TO_LOCAL( CTX, R, S, T, B )
 
 
       ! Double shear terms because it's now treated as vectors instead of tensors.
@@ -1062,7 +1060,7 @@
 
 ! **********************************************************************************************************************************
 
-      FUNCTION EBAR_AT ( RP, SP, IC )
+      RECURSIVE FUNCTION EBAR_AT ( RP, SP, IC )
 
 ! Component IC (1 = rr, 2 = ss) of the MITC4+ membrane strain field at the point (RP,SP), transformed from the local covariant
 ! base at that point to the element-centre covariant base gbar_r = x_r, gbar_s = x_s (ref [3] eqn 11):
@@ -1072,13 +1070,13 @@
 
       REAL(DOUBLE) , INTENT(IN)       :: RP, SP            ! Isoparametric coordinates of the point
       INTEGER(LONG), INTENT(IN)       :: IC                ! 1 for ebar_rr, 2 for ebar_ss
-      REAL(DOUBLE)                    :: EBAR_AT(6*ELGP)
+      REAL(DOUBLE)                    :: EBAR_AT(6*CTX%ELGP)
 
       REAL(DOUBLE)                    :: GRP(3), GSP(3)    ! Local covariant base vectors at the point
       REAL(DOUBLE)                    :: GUR(3), GUS(3)    ! Local contravariant base vectors at the point (with n as third vector)
       REAL(DOUBLE)                    :: V(3)
       REAL(DOUBLE)                    :: Q1, Q2            ! gbar_i.g^r and gbar_i.g^s for i = IC
-      REAL(DOUBLE)                    :: LRR(6*ELGP), LSS(6*ELGP), LRS(6*ELGP)
+      REAL(DOUBLE)                    :: LRR(6*CTX%ELGP), LSS(6*CTX%ELGP), LRS(6*CTX%ELGP)
 
       GRP = X_R + SP * X_D
       GSP = X_S + RP * X_D
@@ -1107,24 +1105,25 @@
 
       END SUBROUTINE MITC4_B
 
-SUBROUTINE MITC4_BMBS ( R, S, BM, BB, BS )
+RECURSIVE SUBROUTINE MITC4_BMBS ( CTX, R, S, BM, BB, BS )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
   USE PENTIUM_II_KIND, ONLY   : DOUBLE
-  USE MODEL_STUF, ONLY    : ELGP, EPROP
   USE CONSTANTS_1, ONLY       : ZERO, HALF, ONE
 
 
   IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
   REAL(DOUBLE), INTENT(IN)    :: R, S
-  REAL(DOUBLE), INTENT(OUT)   :: BM(3, 6*ELGP)
-  REAL(DOUBLE), INTENT(OUT)   :: BB(3, 6*ELGP)
-  REAL(DOUBLE), INTENT(OUT)   :: BS(2, 6*ELGP)
+  REAL(DOUBLE), INTENT(OUT)   :: BM(3, 6*CTX%ELGP)
+  REAL(DOUBLE), INTENT(OUT)   :: BB(3, 6*CTX%ELGP)
+  REAL(DOUBLE), INTENT(OUT)   :: BS(2, 6*CTX%ELGP)
 
-  REAL(DOUBLE)        :: BMEM(6, 6*ELGP)
-  REAL(DOUBLE)        :: BBOT(6, 6*ELGP)
-  REAL(DOUBLE)        :: BTOP(6, 6*ELGP)
-  REAL(DOUBLE)        :: BSHR(6, 6*ELGP)
+  REAL(DOUBLE)        :: BMEM(6, 6*CTX%ELGP)
+  REAL(DOUBLE)        :: BBOT(6, 6*CTX%ELGP)
+  REAL(DOUBLE)        :: BTOP(6, 6*CTX%ELGP)
+  REAL(DOUBLE)        :: BSHR(6, 6*CTX%ELGP)
   REAL(DOUBLE)        :: G(3,3)            ! Covariant basis at the mid-surface, in element coordinates
   REAL(DOUBLE)        :: M1, M2            ! In-plane slope of the director relative to the element facet
 
@@ -1144,7 +1143,7 @@ SUBROUTINE MITC4_BMBS ( R, S, BM, BB, BS )
 ! **********************************************************************************************************************************
 ! Pure midsurface membrane operator.
 
-  CALL MITC4_B( R, S, ZERO, .TRUE., .FALSE., .FALSE., BMEM )
+  CALL MITC4_B( CTX, R, S, ZERO, .TRUE., .FALSE., .FALSE., BMEM )
   CALL TO_ELEMENT_BASIS( ZERO, BMEM )
 
   BM(1,:) = BMEM(1,:)  ! xx
@@ -1156,22 +1155,22 @@ SUBROUTINE MITC4_BMBS ( R, S, BM, BB, BS )
 ! Use bending-only calls so membrane terms cannot leak into curvature.
 ! The difference removes even-in-T bending terms.
 
-  CALL MITC4_B( R, S, -ONE, .FALSE., .TRUE., .FALSE., BBOT )
+  CALL MITC4_B( CTX, R, S, -ONE, .FALSE., .TRUE., .FALSE., BBOT )
   CALL TO_ELEMENT_BASIS( -ONE, BBOT )
 
-  CALL MITC4_B( R, S, +ONE, .FALSE., .TRUE., .FALSE., BTOP )
+  CALL MITC4_B( CTX, R, S, +ONE, .FALSE., .TRUE., .FALSE., BTOP )
   CALL TO_ELEMENT_BASIS( +ONE, BTOP )
 
-  BB(1,:) = (BTOP(1,:) - BBOT(1,:)) / EPROP(1)  ! kxx-ish
-  BB(2,:) = (BTOP(2,:) - BBOT(2,:)) / EPROP(1)  ! kyy-ish
-  BB(3,:) = (BTOP(4,:) - BBOT(4,:)) / EPROP(1)  ! kxy-ish
+  BB(1,:) = (BTOP(1,:) - BBOT(1,:)) / CTX%EPROP(1)  ! kxx-ish
+  BB(2,:) = (BTOP(2,:) - BBOT(2,:)) / CTX%EPROP(1)  ! kyy-ish
+  BB(3,:) = (BTOP(4,:) - BBOT(4,:)) / CTX%EPROP(1)  ! kxy-ish
 
 ! **********************************************************************************************************************************
 ! Pure transverse shear operator.
 ! MITC shear is already evaluated at tying points and is effectively midsurface shear here.
 ! Keep row order as zx, yz to match SHELL_T convention used by MITC4.f03.
 
-  CALL MITC4_B( R, S, ZERO, .FALSE., .FALSE., .TRUE., BSHR )
+  CALL MITC4_B( CTX, R, S, ZERO, .FALSE., .FALSE., .TRUE., BSHR )
   CALL TO_ELEMENT_BASIS( ZERO, BSHR )
 
   BS(1,:) = BSHR(6,:)  ! zx
@@ -1228,18 +1227,18 @@ CONTAINS
 
 ! **********************************************************************************************************************************
 
-  SUBROUTINE TO_ELEMENT_BASIS ( T, B )
+  RECURSIVE SUBROUTINE TO_ELEMENT_BASIS ( T, B )
 
   ! Rotate one strain-displacement matrix from the cartesian local basis to the element coordinate system.
 
   REAL(DOUBLE), INTENT(IN)    :: T                 ! Isoparametric thickness coordinate the matrix was evaluated at
-  REAL(DOUBLE), INTENT(INOUT) :: B(6, 6*ELGP)
+  REAL(DOUBLE), INTENT(INOUT) :: B(6, 6*CTX%ELGP)
   REAL(DOUBLE)                :: TRANSFORM(3,3)    ! Cartesian local basis vectors, in element coordinates
 
-  TRANSFORM = MITC4_CARTESIAN_LOCAL_BASIS( R, S, T )
+  TRANSFORM = MITC4_CARTESIAN_LOCAL_BASIS( CTX, R, S, T )
 
   B(4:6,:) = B(4:6,:) / 2                          ! Remove the engineering shear factor of 2 to rotate as a tensor
-  CALL MITC_TRANSFORM_B( TRANSFORM, B )
+  CALL MITC_TRANSFORM_B( CTX, TRANSFORM, B )
   B(4:6,:) = B(4:6,:) * 2                          ! Reinstate it
 
   RETURN
@@ -1248,7 +1247,8 @@ CONTAINS
 
 END SUBROUTINE MITC4_BMBS
 
-      SUBROUTINE MITC4_COVARIANT_STRAIN_DIRECT_INTERPOLATION ( R, S, T, X_R, X_S, X_D, MEMBRANE, BENDING, ROW_FROM, ROW_TO, B )
+      RECURSIVE SUBROUTINE MITC4_COVARIANT_STRAIN_DIRECT_INTERPOLATION ( CTX, R, S, T, X_R, X_S, X_D, MEMBRANE, BENDING, ROW_FROM, ROW_TO, B )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Reference [1]:
 ! "A new MITC4+ shell element" by Ko, Lee, Bathe, 2016
@@ -1272,15 +1272,14 @@ END SUBROUTINE MITC4_BMBS
 
 
       USE PENTIUM_II_KIND, ONLY       :  LONG, DOUBLE
-      USE MODEL_STUF, ONLY            :  ELGP, TYPE
       USE CONSTANTS_1, ONLY           :  ZERO, HALF, ONE, TWO, FOUR, QUARTER
       USE SCONTR, ONLY                :  FATAL_ERR
-      USE MITC_STUF, Only             :  DIRECTOR, DIR_THICKNESS, GP_RS
 
       USE FILE_LIFECYCLE, ONLY   :  OUTA_HERE
       USE VECTOR_GEOMETRY, ONLY       :  CROSS
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       INTEGER(LONG), INTENT(IN)       :: ROW_FROM          ! First row of B to generate. Strain component index 1-4.
       INTEGER(LONG), INTENT(IN)       :: ROW_TO            ! Last row of B to generate. Strain component index 1-4.
@@ -1293,13 +1292,13 @@ END SUBROUTINE MITC4_BMBS
       REAL(DOUBLE) , INTENT(IN)       :: X_R(3)            ! Characteristic geometry vector x_r
       REAL(DOUBLE) , INTENT(IN)       :: X_S(3)            ! Characteristic geometry vector x_s
       REAL(DOUBLE) , INTENT(IN)       :: X_D(3)            ! Characteristic geometry vector x_d (distortion vector)
-      REAL(DOUBLE) , INTENT(OUT)      :: B(6, 6*ELGP)      ! Strain-displacement matrix.
-      REAL(DOUBLE)                    :: PSH(ELGP)         ! Shape functions
-      REAL(DOUBLE)                    :: DPSHG(2,ELGP)     ! Derivatives of shape functions with respect to R and S.
+      REAL(DOUBLE) , INTENT(OUT)      :: B(6, 6*CTX%ELGP)      ! Strain-displacement matrix.
+      REAL(DOUBLE)                    :: PSH(CTX%ELGP)         ! Shape functions
+      REAL(DOUBLE)                    :: DPSHG(2,CTX%ELGP)     ! Derivatives of shape functions with respect to R and S.
       REAL(DOUBLE)                    :: DXMDRS(3,2)       ! Partial derivatives of x_m with respect to r and s
       REAL(DOUBLE)                    :: DXBDRS(3,2)       ! Partial derivatives of x_b with respect to r and s
-      REAL(DOUBLE)                    :: V1(3,ELGP)        ! Basis vector orthogonal to the director vector.
-      REAL(DOUBLE)                    :: V2(3,ELGP)        ! Basis vector orthogonal to the director vector and V1.
+      REAL(DOUBLE)                    :: V1(3,CTX%ELGP)        ! Basis vector orthogonal to the director vector.
+      REAL(DOUBLE)                    :: V2(3,CTX%ELGP)        ! Basis vector orthogonal to the director vector and V1.
       REAL(DOUBLE)                    :: TRANSFORM(3,3)    ! Transformation matrix.
 
       LOGICAL      , INTENT(IN)       :: MEMBRANE          ! If true, generate membrane parts of B
@@ -1308,7 +1307,7 @@ END SUBROUTINE MITC4_BMBS
 ! **********************************************************************************************************************************
 
                                                            ! Shape function derivatives at R,S
-      CALL MITC_SHAPE_FUNCTIONS(R, S, PSH, DPSHG)
+      CALL MITC_SHAPE_FUNCTIONS(CTX, R, S, PSH, DPSHG)
 
                                                            ! Initialize B
       B(ROW_FROM:ROW_TO,:) = ZERO
@@ -1324,22 +1323,22 @@ END SUBROUTINE MITC4_BMBS
                                                            ! ∂x_b/∂s
                                                            ! From eqns (8a) and (2) of ref [1].
          DXBDRS(:,:) = ZERO
-         DO GP=1,ELGP
-            DXBDRS(:,1) = DXBDRS(:,1) + HALF * DIR_THICKNESS(GP) * DIRECTOR(:,GP) * DPSHG(1,GP)
-            DXBDRS(:,2) = DXBDRS(:,2) + HALF * DIR_THICKNESS(GP) * DIRECTOR(:,GP) * DPSHG(2,GP)
+         DO GP=1,CTX%ELGP
+            DXBDRS(:,1) = DXBDRS(:,1) + HALF * CTX%DIR_THICKNESS(GP) * CTX%DIRECTOR(:,GP) * DPSHG(1,GP)
+            DXBDRS(:,2) = DXBDRS(:,2) + HALF * CTX%DIR_THICKNESS(GP) * CTX%DIRECTOR(:,GP) * DPSHG(2,GP)
          ENDDO
 
                                                            ! Find a V1 and V2 for each node which form an
                                                            ! orthogonal right-handed coordinate system V1, V2, Vn
                                                            ! where Vn is the director vector.
-         DO GP=1,ELGP
+         DO GP=1,CTX%ELGP
                                                            ! X_R is a convenient vector that's never parallel to Vn.
                                                            ! Project X_R onto the plane normal to the director vector.
-            V1(:,GP) = X_R - DIRECTOR(:,GP) * DOT_PRODUCT(X_R, DIRECTOR(:,GP)) / DOT_PRODUCT(DIRECTOR(:,GP), DIRECTOR(:,GP))
+            V1(:,GP) = X_R - CTX%DIRECTOR(:,GP) * DOT_PRODUCT(X_R, CTX%DIRECTOR(:,GP)) / DOT_PRODUCT(CTX%DIRECTOR(:,GP), CTX%DIRECTOR(:,GP))
                                                            ! Normalize V1
             V1(:,GP) = V1(:,GP) / DSQRT(DOT_PRODUCT(V1(:,GP), V1(:,GP)))
                                                            ! Calculate V2
-            CALL CROSS(DIRECTOR(:,GP), V1(:,GP), V2(:,GP))
+            CALL CROSS(CTX%DIRECTOR(:,GP), V1(:,GP), V2(:,GP))
          ENDDO
 
       ENDIF
@@ -1417,11 +1416,11 @@ END SUBROUTINE MITC4_BMBS
       IF(BENDING) THEN
                                                            ! Transform the rotational dof terms of B from V1,V2,Vn
                                                            ! coordinates to basic x,y,z.
-         DO GP=1,ELGP
+         DO GP=1,CTX%ELGP
             K = (GP-1) * 6
             TRANSFORM(:,1) = V1(:,GP)
             TRANSFORM(:,2) = V2(:,GP)
-            TRANSFORM(:,3) = DIRECTOR(:,GP)
+            TRANSFORM(:,3) = CTX%DIRECTOR(:,GP)
             DO ROW=ROW_FROM,ROW_TO
                IF(ROW /= 3) THEN
                   B(ROW,K+4:K+6) = MATMUL(TRANSFORM, B(ROW,K+4:K+6))
@@ -1440,7 +1439,7 @@ END SUBROUTINE MITC4_BMBS
 
 ! **********************************************************************************************************************************
 
-      SUBROUTINE ADD_TERM_M(ROW, LEFT, IU, COEFFICIENT)
+      RECURSIVE SUBROUTINE ADD_TERM_M(ROW, LEFT, IU, COEFFICIENT)
 
       !              COEFFICIENT  /           ∂u_m  \
       ! B(ROW,:) +=  ----------- (  LEFT  dot -----  )
@@ -1454,13 +1453,13 @@ END SUBROUTINE MITC4_BMBS
       INTEGER(LONG), INTENT(IN)       :: ROW               ! Row of B to add the result to. 1, 2, or 4.
       INTEGER(LONG), INTENT(IN)       :: IU                ! Index of dr in the u derivative. 1 or 2.
 
-      DO GP=1,ELGP
+      DO GP=1,CTX%ELGP
          K = (GP-1) * 6
                                                            ! Eqn (9) of ref [1]. This node's term of:
          IF (IU == 1) THEN                                 ! ∂u_m/∂r = u_r + s * u_d
-            DUMDRS = ( GP_RS(1,GP) + S * GP_RS(1,GP) * GP_RS(2,GP) ) / FOUR
+            DUMDRS = ( CTX%GP_RS(1,GP) + S * CTX%GP_RS(1,GP) * CTX%GP_RS(2,GP) ) / FOUR
          ELSE                                              ! IU == 2
-            DUMDRS = ( GP_RS(2,GP) + R * GP_RS(1,GP) * GP_RS(2,GP) ) / FOUR
+            DUMDRS = ( CTX%GP_RS(2,GP) + R * CTX%GP_RS(1,GP) * CTX%GP_RS(2,GP) ) / FOUR
          ENDIF
 
          B(ROW, K+1) = B(ROW, K+1) + COEFFICIENT / TWO * LEFT(1) * DUMDRS(1)
@@ -1472,7 +1471,7 @@ END SUBROUTINE MITC4_BMBS
 
 ! **********************************************************************************************************************************
 
-      SUBROUTINE ADD_TERM_B(ROW, LEFT, IU, COEFFICIENT)
+      RECURSIVE SUBROUTINE ADD_TERM_B(ROW, LEFT, IU, COEFFICIENT)
 
       !              COEFFICIENT  /           ∂u_b  \
       ! B(ROW,:) +=  ----------- (  LEFT  dot -----  )
@@ -1486,15 +1485,15 @@ END SUBROUTINE MITC4_BMBS
       INTEGER(LONG), INTENT(IN)       :: ROW               ! Row of B to add the result to. 1, 2, or 4.
       INTEGER(LONG), INTENT(IN)       :: IU                ! Index of dr in the u derivative. 1 or 2.
 
-      DO GP=1,ELGP
+      DO GP=1,CTX%ELGP
          K = (GP-1) * 6
 
                                                            ! Put coefficients of alpha in DOF 4.
-         DUMa = DIR_THICKNESS(GP) / TWO * DPSHG(IU,GP) * (-V2(:,GP))
+         DUMa = CTX%DIR_THICKNESS(GP) / TWO * DPSHG(IU,GP) * (-V2(:,GP))
          B(ROW, K+4) = B(ROW, K+4) + COEFFICIENT / TWO * DOT_PRODUCT(LEFT, DUMa)
 
                                                            ! Put coefficients of beta in DOF 5.
-         DUMb = DIR_THICKNESS(GP) / TWO * DPSHG(IU,GP) * ( V1(:,GP))
+         DUMb = CTX%DIR_THICKNESS(GP) / TWO * DPSHG(IU,GP) * ( V1(:,GP))
          B(ROW, K+5) = B(ROW, K+5) + COEFFICIENT / TWO * DOT_PRODUCT(LEFT, DUMb)
 
       ENDDO

@@ -41,6 +41,7 @@
    CONTAINS
 
       SUBROUTINE LINK2
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Reduces G-set matrices to L-set. Performs the following major functions:
 
@@ -51,7 +52,7 @@
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
 
-      USE IOUNT1, ONLY                :  WRT_BUG, ERR, F06, L1A, ERRSTAT, SC1
+      USE IOUNT1, ONLY            :  ERR, F06, L1A, ERRSTAT, SC1
       USE IOUNT1, ONLY                :  L2G,     L2H    , L2I   ,  L2O    , L2P   ,  L2Q
       USE IOUNT1, ONLY                :  LINK2G,  LINK2H , LINK2I , LINK2O , LINK2P , LINK2Q
       USE IOUNT1, ONLY                :  L2G_MSG, L2H_MSG, L2I_MSG, L2O_MSG, L2P_MSG, L2Q_MSG
@@ -123,7 +124,7 @@
 ! Initialize WRT_BUG
 
       DO I=0,MBUG-1
-         WRT_BUG(I) = 0
+         SERIAL_ELEMENT%WRT_BUG(I) = 0
       ENDDO
 
 ! Get date and time, write to screen

@@ -37,7 +37,8 @@
 
    CONTAINS
 
-      SUBROUTINE BREL1 ( OPT, WRITE_WARN )
+      RECURSIVE SUBROUTINE BREL1 ( CTX, OPT, WRITE_WARN )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calculates, or calls subr's to calculate, quadrilateral element matrices:
 
@@ -53,12 +54,11 @@
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, TWO
       USE DEBUG_PARAMETERS
-      USE MODEL_STUF, ONLY            :  DOFPIN, EID, ELEM_LEN_AB, EMAT, NUM_EMG_FATAL_ERRS, EPROP, FCONV, ME, ULT_STRE,      &
-                                         ULT_STRN, TYPE, ZS
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'BREL1'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'BREL1'
       CHARACTER(1*BYTE), INTENT(IN)   :: OPT(6)            ! 'Y'/'N' flags for whether to calc certain elem matrices
       CHARACTER(LEN=*), INTENT(IN)    :: WRITE_WARN        ! If 'Y" write warning messages, otherwise do not
       CHARACTER(1*BYTE)               :: CALC_BAR          ! 'Y' if the BAR stiffness routine needs to be called
@@ -91,69 +91,69 @@
 
 ! Set element property and material constants
 
-      IF (TYPE == 'ROD     ') THEN
+      IF (CTX%TYPE == 'ROD     ') THEN
 
-         AREA     = EPROP(1)                               ! Cross-sectional area
-         JTOR     = EPROP(2)                               ! Torsional constant
-         ZS(1)    = EPROP(3)                               ! C (Tors. stress recovery coeff) on PROD
-         NSM      = EPROP(4)                               ! Non-structural mass
-         FCONV(1) = AREA
+         AREA     = CTX%EPROP(1)                               ! Cross-sectional area
+         JTOR     = CTX%EPROP(2)                               ! Torsional constant
+         CTX%ZS(1)    = CTX%EPROP(3)                               ! C (Tors. stress recovery coeff) on PROD
+         NSM      = CTX%EPROP(4)                               ! Non-structural mass
+         CTX%FCONV(1) = AREA
 
-      ELSE IF ((TYPE == 'BAR     ') .OR. (TYPE == 'BART    ')) THEN
+      ELSE IF ((CTX%TYPE == 'BAR     ') .OR. (CTX%TYPE == 'BART    ')) THEN
 
-         AREA     = EPROP( 1)                              ! Cross-sectional area
-         I1       = EPROP( 2)                              ! Plane 1 moment of inertia
-         I2       = EPROP( 3)                              ! Plane 2 moment of inertia
-         JTOR     = EPROP( 4)                              ! Torsional constant
-         NSM      = EPROP( 5)                              ! Non-structural mass
-         ZS(1)    = EPROP( 6)                              ! y coord of 1st point for stress recovery
-         ZS(2)    = EPROP( 7)                              ! z coord of 1st point for stress recovery
-         ZS(3)    = EPROP( 8)                              ! y coord of 2nd point for stress recovery
-         ZS(4)    = EPROP( 9)                              ! z coord of 2nd point for stress recovery
-         ZS(5)    = EPROP(10)                              ! y coord of 3rd point for stress recovery
-         ZS(6)    = EPROP(11)                              ! z coord of 3rd point for stress recovery
-         ZS(7)    = EPROP(12)                              ! y coord of 4th point for stress recovery
-         ZS(8)    = EPROP(13)                              ! z coord of 4th point for stress recovery
-         K1       = EPROP(14)                              ! Plane 1 shear factor
-         K2       = EPROP(15)                              ! Plane 2 shear factor
-         I12      = EPROP(16)                              ! Product of inertia
-         ZS(9)    = EPROP(17)                              ! Torsional stress recovery coefficient
-         FCONV(1) = AREA
+         AREA     = CTX%EPROP( 1)                              ! Cross-sectional area
+         I1       = CTX%EPROP( 2)                              ! Plane 1 moment of inertia
+         I2       = CTX%EPROP( 3)                              ! Plane 2 moment of inertia
+         JTOR     = CTX%EPROP( 4)                              ! Torsional constant
+         NSM      = CTX%EPROP( 5)                              ! Non-structural mass
+         CTX%ZS(1)    = CTX%EPROP( 6)                              ! y coord of 1st point for stress recovery
+         CTX%ZS(2)    = CTX%EPROP( 7)                              ! z coord of 1st point for stress recovery
+         CTX%ZS(3)    = CTX%EPROP( 8)                              ! y coord of 2nd point for stress recovery
+         CTX%ZS(4)    = CTX%EPROP( 9)                              ! z coord of 2nd point for stress recovery
+         CTX%ZS(5)    = CTX%EPROP(10)                              ! y coord of 3rd point for stress recovery
+         CTX%ZS(6)    = CTX%EPROP(11)                              ! z coord of 3rd point for stress recovery
+         CTX%ZS(7)    = CTX%EPROP(12)                              ! y coord of 4th point for stress recovery
+         CTX%ZS(8)    = CTX%EPROP(13)                              ! z coord of 4th point for stress recovery
+         K1       = CTX%EPROP(14)                              ! Plane 1 shear factor
+         K2       = CTX%EPROP(15)                              ! Plane 2 shear factor
+         I12      = CTX%EPROP(16)                              ! Product of inertia
+         CTX%ZS(9)    = CTX%EPROP(17)                              ! Torsional stress recovery coefficient
+         CTX%FCONV(1) = AREA
 
-      ELSE IF (TYPE == 'BEAM    ') THEN
-         CALL BEAM
+      ELSE IF (CTX%TYPE == 'BEAM    ') THEN
+         CALL BEAM ( CTX )
          RETURN
       ELSE
          FATAL_ERR = FATAL_ERR + 1
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
-         WRITE(ERR,*) ' *ERROR  9991: UNSUPPORTED ELEMENT TYPE IN ', SUBR_NAME, ': ', TYPE
-         WRITE(F06,*) ' *ERROR  9991: UNSUPPORTED ELEMENT TYPE IN ', SUBR_NAME, ': ', TYPE
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         WRITE(ERR,*) ' *ERROR  9991: UNSUPPORTED ELEMENT TYPE IN ', SUBR_NAME, ': ', CTX%TYPE
+         WRITE(F06,*) ' *ERROR  9991: UNSUPPORTED ELEMENT TYPE IN ', SUBR_NAME, ': ', CTX%TYPE
          RETURN
       ENDIF
 
 ! Need to set some values for materials here since subr for material properties not called for these 1D elements
 
-      E             = EMAT( 1,1)                           ! Young's modulus
-      G             = EMAT( 2,1)                           ! Shear modulus
-      RHO           = EMAT( 4,1)                           ! Mass density
-      ALPHA         = EMAT( 5,1)                           ! Coefficient of thermal expansion
-      TREF          = EMAT( 6,1)                           ! Reference temperature for thermal expaqnsion
-      GE            = EMAT( 7,1)                           ! Structural damping coefficient
-      ULT_STRE(1,1) = EMAT( 8,1)                           ! Max allowable stress in tension
-      ULT_STRE(2,1) = EMAT( 9,1)                           ! Max allowable stress in compression
-      ULT_STRE(3,1) = EMAT(10,1)                           ! Max allowable stress in shear
+      E             = CTX%EMAT( 1,1)                           ! Young's modulus
+      G             = CTX%EMAT( 2,1)                           ! Shear modulus
+      RHO           = CTX%EMAT( 4,1)                           ! Mass density
+      ALPHA         = CTX%EMAT( 5,1)                           ! Coefficient of thermal expansion
+      TREF          = CTX%EMAT( 6,1)                           ! Reference temperature for thermal expaqnsion
+      GE            = CTX%EMAT( 7,1)                           ! Structural damping coefficient
+      CTX%ULT_STRE(1,1) = CTX%EMAT( 8,1)                           ! Max allowable stress in tension
+      CTX%ULT_STRE(2,1) = CTX%EMAT( 9,1)                           ! Max allowable stress in compression
+      CTX%ULT_STRE(3,1) = CTX%EMAT(10,1)                           ! Max allowable stress in shear
 
 ! **********************************************************************************************************************************
 ! Generate the mass matrix for this element (array was initialized in subr EMG).
 
       IF (OPT(1) == 'Y') THEN
-         M0 = (RHO*AREA + NSM)*(ELEM_LEN_AB)/TWO
-         ME(1,1) = M0
-         ME(2,2) = M0
-         ME(3,3) = M0
-         ME(7,7) = M0
-         ME(8,8) = M0
-         ME(9,9) = M0
+         M0 = (RHO*AREA + NSM)*(CTX%ELEM_LEN_AB)/TWO
+         CTX%ME(1,1) = M0
+         CTX%ME(2,2) = M0
+         CTX%ME(3,3) = M0
+         CTX%ME(7,7) = M0
+         CTX%ME(8,8) = M0
+         CTX%ME(9,9) = M0
       ENDIF
 
 ! **********************************************************************************************************************************
@@ -166,9 +166,9 @@
       CALC_BAR = 'N'
       IF ((OPT(2) == 'Y') .OR. (OPT(3) == 'Y') .OR. (OPT(4) == 'Y') .OR. (OPT(5) == 'Y') .OR. (OPT(6) == 'Y')) THEN
          CALC_BAR = 'Y'
-      ELSE IF ((OPT(1) == 'Y') .AND. (TYPE == 'BAR     ')) THEN
+      ELSE IF ((OPT(1) == 'Y') .AND. (CTX%TYPE == 'BAR     ')) THEN
          DO I=1,12
-            IF (DOFPIN(I) > 0) THEN
+            IF (CTX%DOFPIN(I) > 0) THEN
                CALC_BAR = 'Y'
                EXIT
             ENDIF
@@ -177,26 +177,26 @@
 
       IF ((OPT(2) == 'Y') .OR. (OPT(3) == 'Y') .OR. (OPT(4) == 'Y') .OR. (OPT(5) == 'Y') .OR. (OPT(6) == 'Y')) THEN
 
-         IF      (TYPE == 'ROD     ') THEN
+         IF      (CTX%TYPE == 'ROD     ') THEN
 
-            CALL ROD1 ( OPT, ELEM_LEN_AB, AREA, JTOR, ZS(1), E, G, ALPHA, TREF )
+            CALL ROD1 ( CTX, OPT, CTX%ELEM_LEN_AB, AREA, JTOR, CTX%ZS(1), E, G, ALPHA, TREF )
 
          ENDIF
 
       ENDIF
 
-      IF ((CALC_BAR == 'Y') .AND. (TYPE == 'BAR     ')) THEN ! Bernoulli-Euler prismatic beam
+      IF ((CALC_BAR == 'Y') .AND. (CTX%TYPE == 'BAR     ')) THEN ! Bernoulli-Euler prismatic beam
 
          IF (DEBUG(249) == 0) THEN
 
-            CALL BAR1 ( OPT, ELEM_LEN_AB, AREA, I1, I2, JTOR, ZS(9), K1, K2, I12, E, G, ALPHA, TREF, NUM_PFLAG_DOFS, TPIN )
+            CALL BAR1 ( CTX, OPT, CTX%ELEM_LEN_AB, AREA, I1, I2, JTOR, CTX%ZS(9), K1, K2, I12, E, G, ALPHA, TREF, NUM_PFLAG_DOFS, TPIN )
 
          ELSE
             IF (I12 == ZERO) THEN
-               CALL BART ( OPT, ELEM_LEN_AB, AREA, I1, I2, JTOR, ZS(9), K1, K2, I12, E, G, ALPHA, TREF, NUM_PFLAG_DOFS, TPIN )
+               CALL BART ( CTX, OPT, CTX%ELEM_LEN_AB, AREA, I1, I2, JTOR, CTX%ZS(9), K1, K2, I12, E, G, ALPHA, TREF, NUM_PFLAG_DOFS, TPIN )
             ELSE
-               WRITE(ERR,1963) EID
-               WRITE(F06,1963) EID
+               WRITE(ERR,1963) CTX%EID
+               WRITE(F06,1963) CTX%EID
                RETURN
             ENDIF
 
@@ -205,7 +205,7 @@
 ! Apply the pin flag condensation to the mass matrix
 
          IF ((OPT(1) == 'Y') .AND. (NUM_PFLAG_DOFS > 0)) THEN
-            CALL APPLY_PINFLG ( TPIN, ME(1:12,1:12), 12 )
+            CALL APPLY_PINFLG ( TPIN, CTX%ME(1:12,1:12), 12 )
          ENDIF
 
       ENDIF
@@ -222,7 +222,8 @@
       END SUBROUTINE BREL1
 
 
-      SUBROUTINE ROD1 ( OPT, L, AREA, JTOR, SCOEFF, E, G, ALPHA, TREF )
+      RECURSIVE SUBROUTINE ROD1 ( CTX, OPT, L, AREA, JTOR, SCOEFF, E, G, ALPHA, TREF )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calculates, for 1-D ROD element
 
@@ -236,11 +237,11 @@
       USE SCONTR, ONLY                :  NTSUB, BLNK_SUB_NAM
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  TWO
-      USE MODEL_STUF, ONLY            :  DT, KE, KED, PEL, PTE, SE1, STE1, UEL
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'ROD1'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'ROD1'
       CHARACTER(1*BYTE), INTENT(IN)   :: OPT(6)            ! 'Y'/'N' flags for whether to calc certain elem matrices
       INTEGER(LONG)                   :: J                 ! Do loop index
 
@@ -267,10 +268,10 @@
 
       IF (OPT(2) == 'Y') THEN
          DO J=1,NTSUB
-            TBAR = (DT(1,J) + DT(2,J))/TWO
+            TBAR = (CTX%DT(1,J) + CTX%DT(2,J))/TWO
             CT0 = AREA*E*ALPHA*(TBAR  - TREF)
-            PTE( 1,J) = -CT0
-            PTE( 7,J) =  CT0
+            CTX%PTE( 1,J) = -CT0
+            CTX%PTE( 7,J) =  CT0
          ENDDO
       ENDIF
 
@@ -278,13 +279,13 @@
 ! Calculate SE matrix (2 x 12) for stress data recovery.
 
       IF ((OPT(3) == 'Y') .OR. (OPT(6) == 'Y')) THEN
-         SE1(1, 1,1) = -E/L
-         SE1(1, 7,1) =  E/L
-         SE1(2, 4,1) = -SCOEFF*G/L                         ! SCOEFF*G/L = (SCOEFF/J)*KE(7,7)
-         SE1(2,10,1) =  SCOEFF*G/L
+         CTX%SE1(1, 1,1) = -E/L
+         CTX%SE1(1, 7,1) =  E/L
+         CTX%SE1(2, 4,1) = -SCOEFF*G/L                         ! SCOEFF*G/L = (SCOEFF/J)*KE(7,7)
+         CTX%SE1(2,10,1) =  SCOEFF*G/L
          DO J=1,NTSUB
-            TBAR = (DT(1,J) + DT(2,J))/TWO
-            STE1(1,J,1) = E*ALPHA*(TBAR - TREF)
+            TBAR = (CTX%DT(1,J) + CTX%DT(2,J))/TWO
+            CTX%STE1(1,J,1) = E*ALPHA*(TBAR - TREF)
          ENDDO
       ENDIF
 
@@ -294,14 +295,14 @@
       IF ((OPT(4) == 'Y') .OR. (OPT(6) == 'Y')) THEN
          C01 = AREA*E/L
          C02 = JTOR*G/L
-         KE( 1, 1) = C01
-         KE( 1, 7) =-C01
-         KE( 7, 1) = KE( 1, 7)
-         KE( 4, 4) = C02
-         KE( 4,10) =-C02
-         KE(10, 4) = KE( 4,10)
-         KE( 7, 7) = C01
-         KE(10,10) = C02
+         CTX%KE( 1, 1) = C01
+         CTX%KE( 1, 7) =-C01
+         CTX%KE( 7, 1) = CTX%KE( 1, 7)
+         CTX%KE( 4, 4) = C02
+         CTX%KE( 4,10) =-C02
+         CTX%KE(10, 4) = CTX%KE( 4,10)
+         CTX%KE( 7, 7) = C01
+         CTX%KE(10,10) = C02
       ENDIF
 
 ! **********************************************************************************************************************************
@@ -309,20 +310,20 @@
 
       IF (OPT(6) == 'Y') THEN
 
-         CALL ELMDIS
-         CALL CALC_ELEM_NODE_FORCES
-         Fx = -PEL(1)                                      ! Fx  (axial force for BAR or ROD) - NASTRAN Fx
+         CALL ELMDIS ( CTX )
+         CALL CALC_ELEM_NODE_FORCES ( CTX )
+         Fx = -CTX%PEL(1)                                      ! Fx  (axial force for BAR or ROD) - NASTRAN Fx
          KD0 = Fx/L
 
-         KED( 2, 2) =  KD0
-         KED( 2, 8) = -KD0
-         KED( 3, 3) =  KD0
-         KED( 3, 9) = -KD0
+         CTX%KED( 2, 2) =  KD0
+         CTX%KED( 2, 8) = -KD0
+         CTX%KED( 3, 3) =  KD0
+         CTX%KED( 3, 9) = -KD0
 
-         KED( 8, 2) =  KED( 2, 8)
-         KED( 8, 8) =  KED( 2, 2)
-         KED( 9, 3) =  KED( 3, 9)
-         KED( 9, 9) =  KED( 3, 3)
+         CTX%KED( 8, 2) =  CTX%KED( 2, 8)
+         CTX%KED( 8, 8) =  CTX%KED( 2, 2)
+         CTX%KED( 9, 3) =  CTX%KED( 3, 9)
+         CTX%KED( 9, 9) =  CTX%KED( 3, 3)
       ENDIF
 
 
@@ -334,7 +335,8 @@
       END SUBROUTINE ROD1
 
 
-      SUBROUTINE BAR1 ( OPT, L, AREA, I1, I2, JTOR, SCOEFF, K1, K2, I12, E, G, ALPHA, TREF, NUM_PFLAG_DOFS, TPIN )
+      RECURSIVE SUBROUTINE BAR1 ( CTX, OPT, L, AREA, I1, I2, JTOR, SCOEFF, K1, K2, I12, E, G, ALPHA, TREF, NUM_PFLAG_DOFS, TPIN )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calculates, for 1-D BAR element
 
@@ -353,8 +355,6 @@
       USE DEBUG_PARAMETERS
       USE PARAMS, ONLY                :  EPSIL, ART_KED, ART_ROT_KED, ART_TRAN_KED
       USE NONLINEAR_PARAMS, ONLY      :  LOAD_ISTEP
-      USE MODEL_STUF, ONLY            :  ELDOF, DOFPIN, DT, EID, NUM_EMG_FATAL_ERRS, KE, KED, PEL, PTE, SE1, SE2, STE1, STE2, TYPE,&
-                                         UEL
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
 
       USE FULL_MATRIX_ALGEBRA, ONLY   :  MATMULT_FFF
@@ -362,8 +362,9 @@
       USE ELEMENT_RECOVERY_SUPPORT, ONLY:  CALC_ELEM_NODE_FORCES
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'BAR1'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'BAR1'
       CHARACTER(1*BYTE), INTENT(IN)   :: OPT(6)            ! 'Y'/'N' flags for whether to calc certain elem matrices
 
       INTEGER(LONG)                   :: I,J               ! DO loop induces
@@ -458,7 +459,7 @@
 
       DO I=1,12
          DO J=1,12
-            KE(I,J) = ZERO
+            CTX%KE(I,J) = ZERO
          ENDDO
       ENDDO
 
@@ -479,9 +480,9 @@
          IF (DABS(G1) >= EPS1) THEN
             R1D = ONE + R1*L/G1
             IF (R1D <= EPS1) THEN
-               WRITE(ERR,1918) TYPE, EID
-               WRITE(F06,1918) TYPE, EID
-               NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+               WRITE(ERR,1918) CTX%TYPE, CTX%EID
+               WRITE(F06,1918) CTX%TYPE, CTX%EID
+               CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                FATAL_ERR = FATAL_ERR + 1
                IERROR = IERROR + 1
             ELSE
@@ -491,9 +492,9 @@
          IF (DABS(G2) >= EPS1) THEN
             R2D = ONE + R2*L/G2
             IF (R2D <= EPS1) THEN
-               WRITE(ERR,1918) TYPE, EID
-               WRITE(F06,1918) TYPE, EID
-               NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+               WRITE(ERR,1918) CTX%TYPE, CTX%EID
+               WRITE(F06,1918) CTX%TYPE, CTX%EID
+               CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
                FATAL_ERR = FATAL_ERR + 1
                IERROR = IERROR + 1
             ELSE
@@ -526,54 +527,54 @@
 
 ! Generate KE
 
-      KE( 1, 1) = RA                                       ! A-A partition of KE
-      KE( 2, 2) = R1
-      KE( 2, 3) = BETA
-      KE( 2, 5) =-C01*BETA
-      KE( 2, 6) = C01*R1
-      KE( 3, 3) = R2
-      KE( 3, 5) =-C01*R2
-      KE( 3, 6) = C01*BETA
-      KE( 4, 4) = RG
-      KE( 5, 5) = K2T
-      KE( 5, 6) =-C02*BETA
-      KE( 6, 6) = K1T
+      CTX%KE( 1, 1) = RA                                       ! A-A partition of KE
+      CTX%KE( 2, 2) = R1
+      CTX%KE( 2, 3) = BETA
+      CTX%KE( 2, 5) =-C01*BETA
+      CTX%KE( 2, 6) = C01*R1
+      CTX%KE( 3, 3) = R2
+      CTX%KE( 3, 5) =-C01*R2
+      CTX%KE( 3, 6) = C01*BETA
+      CTX%KE( 4, 4) = RG
+      CTX%KE( 5, 5) = K2T
+      CTX%KE( 5, 6) =-C02*BETA
+      CTX%KE( 6, 6) = K1T
 
-      KE( 1, 7) =-RA                                       ! A-B partition of KE
-      KE( 2, 8) =-R1
-      KE( 2, 9) =-BETA
-      KE( 2,11) =-C01*BETA
-      KE( 2,12) = C01*R1
-      KE( 3, 8) =-BETA
-      KE( 3, 9) =-R2
-      KE( 3,11) =-C01*R2
-      KE( 3,12) = C01*BETA
-      KE( 4,10) =-RG
-      KE( 5, 8) = C01*BETA
-      KE( 5, 9) = C01*R2
-      KE( 5,11) = K4T
-      KE( 5,12) =-C03*BETA
-      KE( 6, 8) =-C01*R1
-      KE( 6, 9) =-C01*BETA
-      KE( 6,11) =-C03*BETA
-      KE( 6,12) = K3T
+      CTX%KE( 1, 7) =-RA                                       ! A-B partition of KE
+      CTX%KE( 2, 8) =-R1
+      CTX%KE( 2, 9) =-BETA
+      CTX%KE( 2,11) =-C01*BETA
+      CTX%KE( 2,12) = C01*R1
+      CTX%KE( 3, 8) =-BETA
+      CTX%KE( 3, 9) =-R2
+      CTX%KE( 3,11) =-C01*R2
+      CTX%KE( 3,12) = C01*BETA
+      CTX%KE( 4,10) =-RG
+      CTX%KE( 5, 8) = C01*BETA
+      CTX%KE( 5, 9) = C01*R2
+      CTX%KE( 5,11) = K4T
+      CTX%KE( 5,12) =-C03*BETA
+      CTX%KE( 6, 8) =-C01*R1
+      CTX%KE( 6, 9) =-C01*BETA
+      CTX%KE( 6,11) =-C03*BETA
+      CTX%KE( 6,12) = K3T
 
-      KE( 7, 7) = RA                                       ! B-B partition of KE
-      KE( 8, 8) = R1
-      KE( 8, 9) = BETA
-      KE( 8,11) = C01*BETA
-      KE( 8,12) =-C01*R1
-      KE( 9, 9) = R2
-      KE( 9,11) = C01*R2
-      KE( 9,12) =-C01*BETA
-      KE(10,10) = RG
-      KE(11,11) = K2T
-      KE(11,12) =-C02*BETA
-      KE(12,12) = K1T
+      CTX%KE( 7, 7) = RA                                       ! B-B partition of KE
+      CTX%KE( 8, 8) = R1
+      CTX%KE( 8, 9) = BETA
+      CTX%KE( 8,11) = C01*BETA
+      CTX%KE( 8,12) =-C01*R1
+      CTX%KE( 9, 9) = R2
+      CTX%KE( 9,11) = C01*R2
+      CTX%KE( 9,12) =-C01*BETA
+      CTX%KE(10,10) = RG
+      CTX%KE(11,11) = K2T
+      CTX%KE(11,12) =-C02*BETA
+      CTX%KE(12,12) = K1T
 
       DO I=2,12                                            ! Set lower triangular partition of KE using symmetry
          DO J=1,I-1
-            KE(I,J) = KE(J,I)
+            CTX%KE(I,J) = CTX%KE(J,I)
          ENDDO
       ENDDO
 
@@ -583,30 +584,30 @@
 
       NUM_PFLAG_DOFS = 0
       DO I=1,12
-         IF (DOFPIN(I) > 0) THEN
+         IF (CTX%DOFPIN(I) > 0) THEN
             NUM_PFLAG_DOFS = NUM_PFLAG_DOFS + 1
          ENDIF
       ENDDO
       IF (NUM_PFLAG_DOFS /= 0) THEN
-         CALL PINFLG_TRANSFORM ( NUM_PFLAG_DOFS, TPIN )
-         CALL APPLY_PINFLG ( TPIN, KE(1:12,1:12), 12 )
+         CALL PINFLG_TRANSFORM ( CTX, NUM_PFLAG_DOFS, TPIN )
+         CALL APPLY_PINFLG ( TPIN, CTX%KE(1:12,1:12), 12 )
       ENDIF
 
       DO I=1,6                                             ! Upper left partition of KE is KAA. Need this for calc'ing PTE, SEi
          DO J=1,6
-            KAA(I,J) = KE(I,J)
+            KAA(I,J) = CTX%KE(I,J)
          ENDDO
       ENDDO
 
       DO I=1,6                                             ! Upper right partition of KE is KAB. Need this for calculating SEi
          DO J=7,12
-            KAB(I,J-6) = KE(I,J)
+            KAB(I,J-6) = CTX%KE(I,J)
          ENDDO
       ENDDO
 
       DO I=7,12                                            ! Lower left partition of KE is KBA. Need this for calculating PTE
          DO J=1,6
-            KBA(I-6,J) = KE(I,J)
+            KBA(I-6,J) = CTX%KE(I,J)
          ENDDO
       ENDDO
 
@@ -616,12 +617,12 @@
          IF (NTSUB > 0) THEN
 
             DO J=1,NTSUB
-               TBAR        = (DT(1,J) + DT(2,J))/TWO
+               TBAR        = (CTX%DT(1,J) + CTX%DT(2,J))/TWO
                TPRIME(1,J) = TBAR - TREF
-               TPRIME(2,J) = DT(3,J)
-               TPRIME(3,J) = DT(4,J)
-               TPRIME(4,J) = DT(5,J)
-               TPRIME(5,J) = DT(6,J)
+               TPRIME(2,J) = CTX%DT(3,J)
+               TPRIME(3,J) = CTX%DT(4,J)
+               TPRIME(4,J) = CTX%DT(5,J)
+               TPRIME(5,J) = CTX%DT(6,J)
             ENDDO
 
          ENDIF
@@ -672,8 +673,8 @@
             CALL MATMULT_FFF ( BTB, TPRIME, 6, 5, NTSUB, PTB )
             DO I=1,6
                DO J=1,NTSUB
-                  PTE(I,J)   = PTA(I,J)
-                  PTE(I+6,J) = PTB(I,J)
+                  CTX%PTE(I,J)   = PTA(I,J)
+                  CTX%PTE(I+6,J) = PTB(I,J)
                ENDDO
             ENDDO
 
@@ -724,12 +725,12 @@
 
          DO I=1,3
             DO J=1,6
-               SE1(I,J,1) = S11(I,J)
-               SE2(I,J,1) = S21(I,J)
+               CTX%SE1(I,J,1) = S11(I,J)
+               CTX%SE2(I,J,1) = S21(I,J)
             ENDDO
             DO J=7,12
-               SE1(I,J,1) = S12(I,J-6)
-               SE2(I,J,1) = S22(I,J-6)
+               CTX%SE1(I,J,1) = S12(I,J-6)
+               CTX%SE2(I,J,1) = S22(I,J-6)
             ENDDO
          ENDDO
 
@@ -749,8 +750,8 @@
             CALL MATMULT_FFF ( BT2, TPRIME, 3, 5, NTSUB, DUM2 )
             DO I=1,3
                DO J=1,NTSUB
-                  STE1(I,J,1) = DUM1(I,J)
-                  STE2(I,J,1) = DUM2(I,J)
+                  CTX%STE1(I,J,1) = DUM1(I,J)
+                  CTX%STE2(I,J,1) = DUM2(I,J)
                ENDDO
             ENDDO
 
@@ -763,23 +764,23 @@
 
       IF ((OPT(6) == 'Y') .AND. (LOAD_ISTEP > 1)) THEN
 
-         CALL ELMDIS
+         CALL ELMDIS ( CTX )
 
                                                            ! Calc BAR forces
-         CALL CALC_ELEM_NODE_FORCES
-         M1a = -PEL(6)                                     ! M1a (bending moment, plane 1, end a for BAR) - NASTRAN Maz
-         M2a =  PEL(5)                                     ! M2a (bending moment, plane 2, end a for BAR) - NASTRAN May
-         M1b = -PEL(6) + PEL(2)*L                          ! M1b (bending moment, plane 1, end b for BAR) - NASTRAN Mbz
-         M2b =  PEL(5) + PEL(3)*L                          ! M2b (bending moment, plane 2, end b for BAR) - NASTRAN Mby
-         V1  = -PEL(2)                                     ! V1  (plane 1 shear for BAR)                  - NASTRAN Vy
-         V2  = -PEL(3)                                     ! V2  (plane 2 shear for BAR)                  - NASTRAN Vz
-         Fx  = -PEL(1)                                     ! Fx  (axial force for BAR or ROD)             - NASTRAN Fx
+         CALL CALC_ELEM_NODE_FORCES ( CTX )
+         M1a = -CTX%PEL(6)                                     ! M1a (bending moment, plane 1, end a for BAR) - NASTRAN Maz
+         M2a =  CTX%PEL(5)                                     ! M2a (bending moment, plane 2, end a for BAR) - NASTRAN May
+         M1b = -CTX%PEL(6) + CTX%PEL(2)*L                          ! M1b (bending moment, plane 1, end b for BAR) - NASTRAN Mbz
+         M2b =  CTX%PEL(5) + CTX%PEL(3)*L                          ! M2b (bending moment, plane 2, end b for BAR) - NASTRAN Mby
+         V1  = -CTX%PEL(2)                                     ! V1  (plane 1 shear for BAR)                  - NASTRAN Vy
+         V2  = -CTX%PEL(3)                                     ! V2  (plane 2 shear for BAR)                  - NASTRAN Vz
+         Fx  = -CTX%PEL(1)                                     ! Fx  (axial force for BAR or ROD)             - NASTRAN Fx
 
          IF (ART_KED == 'Y') THEN
-            KED( 1, 1) = ART_TRAN_KED
-            KED( 4, 4) = ART_ROT_KED
-            KED( 7, 7) = ART_TRAN_KED
-            KED(10,10) = ART_ROT_KED
+            CTX%KED( 1, 1) = ART_TRAN_KED
+            CTX%KED( 4, 4) = ART_ROT_KED
+            CTX%KED( 7, 7) = ART_TRAN_KED
+            CTX%KED(10,10) = ART_ROT_KED
          ENDIF
 
          C01 = Fx/L
@@ -789,73 +790,73 @@
 ! signs. The M/2 terms coupling twist to bending rotation make the end moments semitangential so that they are consistent between
 ! elements at joints where not all rotations are continuous. See McGuire, Gallagher and Ziemian, Matrix Structural Analysis.
 
-         KED( 2, 2) =  (SIX/FIVE)*Fx/L
-         KED( 2, 4) =  M2a/L
-         KED( 2, 6) =  Fx/TEN
-         KED( 2, 8) = -KED( 2, 2)
-         KED( 2,10) = -M2b/L
-         KED( 2,12) =  KED( 2, 6)
+         CTX%KED( 2, 2) =  (SIX/FIVE)*Fx/L
+         CTX%KED( 2, 4) =  M2a/L
+         CTX%KED( 2, 6) =  Fx/TEN
+         CTX%KED( 2, 8) = -CTX%KED( 2, 2)
+         CTX%KED( 2,10) = -M2b/L
+         CTX%KED( 2,12) =  CTX%KED( 2, 6)
 
-         KED( 3, 3) =  KED( 2, 2)
-         KED( 3, 4) = -M1a/L
-         KED( 3, 5) = -KED( 2, 6)
-         KED( 3, 9) = -KED( 2, 2)
-         KED( 3,10) =  M1b/L
-         KED( 3,11) = -KED( 2, 6)
+         CTX%KED( 3, 3) =  CTX%KED( 2, 2)
+         CTX%KED( 3, 4) = -M1a/L
+         CTX%KED( 3, 5) = -CTX%KED( 2, 6)
+         CTX%KED( 3, 9) = -CTX%KED( 2, 2)
+         CTX%KED( 3,10) =  M1b/L
+         CTX%KED( 3,11) = -CTX%KED( 2, 6)
 
          IF (AREA > ZERO) THEN                             ! Fx = 0 if AREA = 0, so the term is zero
-            KED( 4, 4) =  (I1 + I2)*Fx/(AREA*L)            ! Polar moment of area
+            CTX%KED( 4, 4) =  (I1 + I2)*Fx/(AREA*L)            ! Polar moment of area
          ENDIF
-         KED( 4, 5) = -V1*L/SIX + M1a/TWO
-         KED( 4, 6) = -V2*L/SIX + M2a/TWO
-         KED( 4, 8) = -KED( 2, 4)
-         KED( 4, 9) = -KED( 3, 4)
-         KED( 4,10) = -KED( 4, 4)
-         KED( 4,11) =  V1*L/SIX
-         KED( 4,12) =  V2*L/SIX
+         CTX%KED( 4, 5) = -V1*L/SIX + M1a/TWO
+         CTX%KED( 4, 6) = -V2*L/SIX + M2a/TWO
+         CTX%KED( 4, 8) = -CTX%KED( 2, 4)
+         CTX%KED( 4, 9) = -CTX%KED( 3, 4)
+         CTX%KED( 4,10) = -CTX%KED( 4, 4)
+         CTX%KED( 4,11) =  V1*L/SIX
+         CTX%KED( 4,12) =  V2*L/SIX
 
-         KED( 5, 5) =  FOUR*Fx*L/(THREE*TEN)
-         KED( 5, 9) =  KED( 2, 6)
-         KED( 5,10) =  V1*L/SIX
-         KED( 5,11) = -Fx*L/(THREE*TEN)
+         CTX%KED( 5, 5) =  FOUR*Fx*L/(THREE*TEN)
+         CTX%KED( 5, 9) =  CTX%KED( 2, 6)
+         CTX%KED( 5,10) =  V1*L/SIX
+         CTX%KED( 5,11) = -Fx*L/(THREE*TEN)
 
-         KED( 6, 6) =  KED( 5, 5)
-         KED( 6, 8) = -KED( 2, 6)
-         KED( 6,10) =  V2*L/SIX
-         KED( 6,12) =  KED( 5,11)
+         CTX%KED( 6, 6) =  CTX%KED( 5, 5)
+         CTX%KED( 6, 8) = -CTX%KED( 2, 6)
+         CTX%KED( 6,10) =  V2*L/SIX
+         CTX%KED( 6,12) =  CTX%KED( 5,11)
 
-         KED( 8, 8) =  KED( 2, 2)
-         KED( 8,10) = -KED( 2,10)
-         KED( 8,12) = -KED( 2, 6)
+         CTX%KED( 8, 8) =  CTX%KED( 2, 2)
+         CTX%KED( 8,10) = -CTX%KED( 2,10)
+         CTX%KED( 8,12) = -CTX%KED( 2, 6)
 
-         KED( 9, 9) =  KED( 2, 2)
-         KED( 9,10) = -KED( 3,10)
-         KED( 9,11) =  KED( 2, 6)
+         CTX%KED( 9, 9) =  CTX%KED( 2, 2)
+         CTX%KED( 9,10) = -CTX%KED( 3,10)
+         CTX%KED( 9,11) =  CTX%KED( 2, 6)
 
-         KED(10,10) =  KED( 4, 4)
-         KED(10,11) = -V1*L/SIX - M1b/TWO
-         KED(10,12) = -V2*L/SIX - M2b/TWO
+         CTX%KED(10,10) =  CTX%KED( 4, 4)
+         CTX%KED(10,11) = -V1*L/SIX - M1b/TWO
+         CTX%KED(10,12) = -V2*L/SIX - M2b/TWO
 
-         KED(11,11) =  KED( 5, 5)
+         CTX%KED(11,11) =  CTX%KED( 5, 5)
 
-         KED(12,12) =  KED( 5, 5)
+         CTX%KED(12,12) =  CTX%KED( 5, 5)
 
          DO I=2,12
             DO J=1,I-1
-               KED(I,J) = KED(J,I)
+               CTX%KED(I,J) = CTX%KED(J,I)
             ENDDO
          ENDDO
 
 ! Apply the same pin flag condensation to KED that was applied to KE
 
          IF (NUM_PFLAG_DOFS /= 0) THEN
-            CALL APPLY_PINFLG ( TPIN, KED(1:12,1:12), 12 )
+            CALL APPLY_PINFLG ( TPIN, CTX%KED(1:12,1:12), 12 )
          ENDIF
 
          IF (DEBUG(178) >= 1) THEN
-            WRITE(F06,2001) TRIM(SUBR_NAME), OPT(6), LOAD_ISTEP, TYPE, EID
+            WRITE(F06,2001) TRIM(SUBR_NAME), OPT(6), LOAD_ISTEP, CTX%TYPE, CTX%EID
             DO I=1,12
-               WRITE(F06,2101) (KED(I,J),J=1,12)
+               WRITE(F06,2101) (CTX%KED(I,J),J=1,12)
             ENDDO
             WRITE(F06,*)
          ENDIF
@@ -866,20 +867,20 @@
 
       IF ((SOL_NAME(1:8) == 'DIFFEREN') .OR. (SOL_NAME(1:8) == 'NLSTATIC')) THEN
 
-         DO I=1,ELDOF
-            DO J=1,ELDOF
-               KE(I,J) = KE(I,J) + KED(I,J)
+         DO I=1,CTX%ELDOF
+            DO J=1,CTX%ELDOF
+               CTX%KE(I,J) = CTX%KE(I,J) + CTX%KED(I,J)
             ENDDO
          ENDDO
 
          IF (DEBUG(178) >= 1) THEN
             IF ((OPT(6) == 'Y') .AND. (LOAD_ISTEP > 1)) THEN
-               WRITE(F06,2002) TRIM(SUBR_NAME), OPT(6), LOAD_ISTEP, TYPE, EID
+               WRITE(F06,2002) TRIM(SUBR_NAME), OPT(6), LOAD_ISTEP, CTX%TYPE, CTX%EID
             ELSE
-               WRITE(F06,2003) TRIM(SUBR_NAME), OPT(6), LOAD_ISTEP, TYPE, EID
+               WRITE(F06,2003) TRIM(SUBR_NAME), OPT(6), LOAD_ISTEP, CTX%TYPE, CTX%EID
             ENDIF
             DO I=1,12
-               WRITE(F06,2101) (KE(I,J),J=1,12)
+               WRITE(F06,2101) (CTX%KE(I,J),J=1,12)
             ENDDO
             WRITE(F06,*)
          ENDIF
@@ -910,7 +911,7 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE DEBUG_BAR1 (WHAT)
+      RECURSIVE SUBROUTINE DEBUG_BAR1 (WHAT)
 
       USE PENTIUM_II_KIND
       USE IOUNT1, ONLY                :  ERR, F06
@@ -924,7 +925,7 @@
 
          WRITE(F06,*)
          WRITE(F06,1997)
-         WRITE(F06,'(A,I8)') 'In subr BAR1 with BAR element ',EID
+         WRITE(F06,'(A,I8)') 'In subr BAR1 with BAR element ',CTX%EID
          WRITE(F06,*) '-------------------------------------'
          WRITE(F06,1998) 'L       = ',L
          WRITE(F06,1998) 'AREA    = ',AREA
@@ -987,7 +988,8 @@
       END SUBROUTINE BAR1
 
 
-      SUBROUTINE BART ( OPT, L, AREA, I1, I2, JTOR, SCOEFF, K1, K2, I12, E, G, ALPHA, TREF, NUM_PFLAG_DOFS, TPIN )
+      RECURSIVE SUBROUTINE BART ( CTX, OPT, L, AREA, I1, I2, JTOR, SCOEFF, K1, K2, I12, E, G, ALPHA, TREF, NUM_PFLAG_DOFS, TPIN )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calculates, for 1-D Timoshenko beam element
 
@@ -1006,16 +1008,15 @@
       USE DEBUG_PARAMETERS
       USE PARAMS, ONLY                :  EPSIL, ART_KED, ART_ROT_KED, ART_TRAN_KED
       USE NONLINEAR_PARAMS, ONLY      :  LOAD_ISTEP
-      USE MODEL_STUF, ONLY            :  ELDOF, DOFPIN, DT, EID, NUM_EMG_FATAL_ERRS, KE, KED, PEL, PTE, SE1, SE2, STE1, STE2, TYPE,&
-                                         UEL
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
 
       USE FULL_MATRIX_ALGEBRA, ONLY   :  MATMULT_FFF
       USE ELEMENT_RECOVERY_SUPPORT, ONLY:  CALC_ELEM_NODE_FORCES
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'BART'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'BART'
       CHARACTER(1*BYTE), INTENT(IN)   :: OPT(6)            ! 'Y'/'N' flags for whether to calc certain elem matrices
 
       INTEGER(LONG)                   :: I,J               ! DO loop induces
@@ -1094,7 +1095,7 @@
 
       DO I=1,12
          DO J=1,12
-            KE(I,J) = ZERO
+            CTX%KE(I,J) = ZERO
          ENDDO
       ENDDO
 
@@ -1122,47 +1123,47 @@
 
 ! Generate KE
 
-      KE( 1, 1) = C1
-      KE( 1, 7) =-C1
+      CTX%KE( 1, 1) = C1
+      CTX%KE( 1, 7) =-C1
 
-      KE( 2, 2) = C6
-      KE( 2, 6) = C7
-      KE( 2, 8) =-C6
-      KE( 2,12) = C7
+      CTX%KE( 2, 2) = C6
+      CTX%KE( 2, 6) = C7
+      CTX%KE( 2, 8) =-C6
+      CTX%KE( 2,12) = C7
 
-      KE( 3, 3) = C2
-      KE( 3, 5) =-C3
-      KE( 3, 9) =-C2
-      KE( 3,11) =-C3
+      CTX%KE( 3, 3) = C2
+      CTX%KE( 3, 5) =-C3
+      CTX%KE( 3, 9) =-C2
+      CTX%KE( 3,11) =-C3
 
-      KE( 4, 4) = RG
-      KE( 4,10) =-RG
+      CTX%KE( 4, 4) = RG
+      CTX%KE( 4,10) =-RG
 
-      KE( 5, 5) = C4
-      KE( 5, 9) = C3
-      KE( 5,11) = C5
+      CTX%KE( 5, 5) = C4
+      CTX%KE( 5, 9) = C3
+      CTX%KE( 5,11) = C5
 
-      KE( 6, 6) = C8
-      KE( 6, 8) =-C7
-      KE( 6,12) = C9
+      CTX%KE( 6, 6) = C8
+      CTX%KE( 6, 8) =-C7
+      CTX%KE( 6,12) = C9
 
-      KE( 7, 7) = C1
+      CTX%KE( 7, 7) = C1
 
-      KE( 8, 8) = C6
-      KE( 8,12) =-C7
+      CTX%KE( 8, 8) = C6
+      CTX%KE( 8,12) =-C7
 
-      KE( 9, 9) = C2
-      KE( 9,11) = C3
+      CTX%KE( 9, 9) = C2
+      CTX%KE( 9,11) = C3
 
-      KE(10,10) = RG
+      CTX%KE(10,10) = RG
 
-      KE(11,11) = C4
+      CTX%KE(11,11) = C4
 
-      KE(12,12) = C8
+      CTX%KE(12,12) = C8
 
       DO I=2,12                                            ! Set lower triangular partition of KE using symmetry
          DO J=1,I-1
-            KE(I,J) = KE(J,I)
+            CTX%KE(I,J) = CTX%KE(J,I)
          ENDDO
       ENDDO
 
@@ -1172,30 +1173,30 @@
 
       NUM_PFLAG_DOFS = 0
       DO I=1,12
-         IF (DOFPIN(I) > 0) THEN
+         IF (CTX%DOFPIN(I) > 0) THEN
             NUM_PFLAG_DOFS = NUM_PFLAG_DOFS + 1
          ENDIF
       ENDDO
       IF (NUM_PFLAG_DOFS /= 0) THEN
-         CALL PINFLG_TRANSFORM ( NUM_PFLAG_DOFS, TPIN )
-         CALL APPLY_PINFLG ( TPIN, KE(1:12,1:12), 12 )
+         CALL PINFLG_TRANSFORM ( CTX, NUM_PFLAG_DOFS, TPIN )
+         CALL APPLY_PINFLG ( TPIN, CTX%KE(1:12,1:12), 12 )
       ENDIF
 
       DO I=1,6                                             ! Upper left partition of KE is KAA. Need this for calc'ing PTE, SEi
          DO J=1,6
-            KAA(I,J) = KE(I,J)
+            KAA(I,J) = CTX%KE(I,J)
          ENDDO
       ENDDO
 
       DO I=1,6                                             ! Upper right partition of KE is KAB. Need this for calculating SEi
          DO J=7,12
-            KAB(I,J-6) = KE(I,J)
+            KAB(I,J-6) = CTX%KE(I,J)
          ENDDO
       ENDDO
 
       DO I=7,12                                            ! Lower left partition of KE is KBA. Need this for calculating PTE
          DO J=1,6
-            KBA(I-6,J) = KE(I,J)
+            KBA(I-6,J) = CTX%KE(I,J)
          ENDDO
       ENDDO
 
@@ -1205,12 +1206,12 @@
          IF (NTSUB > 0) THEN
 
             DO J=1,NTSUB
-               TBAR        = (DT(1,J) + DT(2,J))/TWO
+               TBAR        = (CTX%DT(1,J) + CTX%DT(2,J))/TWO
                TPRIME(1,J) = TBAR - TREF
-               TPRIME(2,J) = DT(3,J)
-               TPRIME(3,J) = DT(4,J)
-               TPRIME(4,J) = DT(5,J)
-               TPRIME(5,J) = DT(6,J)
+               TPRIME(2,J) = CTX%DT(3,J)
+               TPRIME(3,J) = CTX%DT(4,J)
+               TPRIME(4,J) = CTX%DT(5,J)
+               TPRIME(5,J) = CTX%DT(6,J)
             ENDDO
 
          ENDIF
@@ -1261,8 +1262,8 @@
             CALL MATMULT_FFF ( BTB, TPRIME, 6, 5, NTSUB, PTB )
             DO I=1,6
                DO J=1,NTSUB
-                  PTE(I,J)   = PTA(I,J)
-                  PTE(I+6,J) = PTB(I,J)
+                  CTX%PTE(I,J)   = PTA(I,J)
+                  CTX%PTE(I+6,J) = PTB(I,J)
                ENDDO
             ENDDO
 
@@ -1313,12 +1314,12 @@
 
          DO I=1,3
             DO J=1,6
-               SE1(I,J,1) = S11(I,J)
-               SE2(I,J,1) = S21(I,J)
+               CTX%SE1(I,J,1) = S11(I,J)
+               CTX%SE2(I,J,1) = S21(I,J)
             ENDDO
             DO J=7,12
-               SE1(I,J,1) = S12(I,J-6)
-               SE2(I,J,1) = S22(I,J-6)
+               CTX%SE1(I,J,1) = S12(I,J-6)
+               CTX%SE2(I,J,1) = S22(I,J-6)
             ENDDO
          ENDDO
 
@@ -1338,8 +1339,8 @@
             CALL MATMULT_FFF ( BT2, TPRIME, 3, 5, NTSUB, DUM2 )
             DO I=1,3
                DO J=1,NTSUB
-                  STE1(I,J,1) = DUM1(I,J)
-                  STE2(I,J,1) = DUM2(I,J)
+                  CTX%STE1(I,J,1) = DUM1(I,J)
+                  CTX%STE2(I,J,1) = DUM2(I,J)
                ENDDO
             ENDDO
 
@@ -1352,23 +1353,23 @@
 
       IF ((OPT(6) == 'Y') .AND. (LOAD_ISTEP > 1)) THEN
 
-         CALL ELMDIS
+         CALL ELMDIS ( CTX )
 
                                                            ! Calc BAR forces
-         CALL CALC_ELEM_NODE_FORCES
-         M1a = -PEL(6)                                     ! M1a (bending moment, plane 1, end a for BAR) - NASTRAN Maz
-         M2a =  PEL(5)                                     ! M2a (bending moment, plane 2, end a for BAR) - NASTRAN May
-         M1b = -PEL(6) + PEL(2)*L                          ! M1b (bending moment, plane 1, end b for BAR) - NASTRAN Mbz
-         M2b =  PEL(5) + PEL(3)*L                          ! M2b (bending moment, plane 2, end b for BAR) - NASTRAN Mby
-         V1  = -PEL(2)                                     ! V1  (plane 1 shear for BAR)                  - NASTRAN Vy
-         V2  = -PEL(3)                                     ! V2  (plane 2 shear for BAR)                  - NASTRAN Vz
-         Fx  = -PEL(1)                                     ! Fx  (axial force for BAR or ROD)             - NASTRAN Fx
+         CALL CALC_ELEM_NODE_FORCES ( CTX )
+         M1a = -CTX%PEL(6)                                     ! M1a (bending moment, plane 1, end a for BAR) - NASTRAN Maz
+         M2a =  CTX%PEL(5)                                     ! M2a (bending moment, plane 2, end a for BAR) - NASTRAN May
+         M1b = -CTX%PEL(6) + CTX%PEL(2)*L                          ! M1b (bending moment, plane 1, end b for BAR) - NASTRAN Mbz
+         M2b =  CTX%PEL(5) + CTX%PEL(3)*L                          ! M2b (bending moment, plane 2, end b for BAR) - NASTRAN Mby
+         V1  = -CTX%PEL(2)                                     ! V1  (plane 1 shear for BAR)                  - NASTRAN Vy
+         V2  = -CTX%PEL(3)                                     ! V2  (plane 2 shear for BAR)                  - NASTRAN Vz
+         Fx  = -CTX%PEL(1)                                     ! Fx  (axial force for BAR or ROD)             - NASTRAN Fx
 
          IF (ART_KED == 'Y') THEN
-            KED( 1, 1) = ART_TRAN_KED
-            KED( 4, 4) = ART_ROT_KED
-            KED( 7, 7) = ART_TRAN_KED
-            KED(10,10) = ART_ROT_KED
+            CTX%KED( 1, 1) = ART_TRAN_KED
+            CTX%KED( 4, 4) = ART_ROT_KED
+            CTX%KED( 7, 7) = ART_TRAN_KED
+            CTX%KED(10,10) = ART_ROT_KED
          ENDIF
 
          C01 = Fx/L
@@ -1378,73 +1379,73 @@
 ! signs. The M/2 terms coupling twist to bending rotation make the end moments semitangential so that they are consistent between
 ! elements at joints where not all rotations are continuous. See McGuire, Gallagher and Ziemian, Matrix Structural Analysis.
 
-         KED( 2, 2) =  (SIX/FIVE)*Fx/L
-         KED( 2, 4) =  M2a/L
-         KED( 2, 6) =  Fx/TEN
-         KED( 2, 8) = -KED( 2, 2)
-         KED( 2,10) = -M2b/L
-         KED( 2,12) =  KED( 2, 6)
+         CTX%KED( 2, 2) =  (SIX/FIVE)*Fx/L
+         CTX%KED( 2, 4) =  M2a/L
+         CTX%KED( 2, 6) =  Fx/TEN
+         CTX%KED( 2, 8) = -CTX%KED( 2, 2)
+         CTX%KED( 2,10) = -M2b/L
+         CTX%KED( 2,12) =  CTX%KED( 2, 6)
 
-         KED( 3, 3) =  KED( 2, 2)
-         KED( 3, 4) = -M1a/L
-         KED( 3, 5) = -KED( 2, 6)
-         KED( 3, 9) = -KED( 2, 2)
-         KED( 3,10) =  M1b/L
-         KED( 3,11) = -KED( 2, 6)
+         CTX%KED( 3, 3) =  CTX%KED( 2, 2)
+         CTX%KED( 3, 4) = -M1a/L
+         CTX%KED( 3, 5) = -CTX%KED( 2, 6)
+         CTX%KED( 3, 9) = -CTX%KED( 2, 2)
+         CTX%KED( 3,10) =  M1b/L
+         CTX%KED( 3,11) = -CTX%KED( 2, 6)
 
          IF (AREA > ZERO) THEN                             ! Fx = 0 if AREA = 0, so the term is zero
-            KED( 4, 4) =  (I1 + I2)*Fx/(AREA*L)            ! Polar moment of area
+            CTX%KED( 4, 4) =  (I1 + I2)*Fx/(AREA*L)            ! Polar moment of area
          ENDIF
-         KED( 4, 5) = -V1*L/SIX + M1a/TWO
-         KED( 4, 6) = -V2*L/SIX + M2a/TWO
-         KED( 4, 8) = -KED( 2, 4)
-         KED( 4, 9) = -KED( 3, 4)
-         KED( 4,10) = -KED( 4, 4)
-         KED( 4,11) =  V1*L/SIX
-         KED( 4,12) =  V2*L/SIX
+         CTX%KED( 4, 5) = -V1*L/SIX + M1a/TWO
+         CTX%KED( 4, 6) = -V2*L/SIX + M2a/TWO
+         CTX%KED( 4, 8) = -CTX%KED( 2, 4)
+         CTX%KED( 4, 9) = -CTX%KED( 3, 4)
+         CTX%KED( 4,10) = -CTX%KED( 4, 4)
+         CTX%KED( 4,11) =  V1*L/SIX
+         CTX%KED( 4,12) =  V2*L/SIX
 
-         KED( 5, 5) =  FOUR*Fx*L/(THREE*TEN)
-         KED( 5, 9) =  KED( 2, 6)
-         KED( 5,10) =  V1*L/SIX
-         KED( 5,11) = -Fx*L/(THREE*TEN)
+         CTX%KED( 5, 5) =  FOUR*Fx*L/(THREE*TEN)
+         CTX%KED( 5, 9) =  CTX%KED( 2, 6)
+         CTX%KED( 5,10) =  V1*L/SIX
+         CTX%KED( 5,11) = -Fx*L/(THREE*TEN)
 
-         KED( 6, 6) =  KED( 5, 5)
-         KED( 6, 8) = -KED( 2, 6)
-         KED( 6,10) =  V2*L/SIX
-         KED( 6,12) =  KED( 5,11)
+         CTX%KED( 6, 6) =  CTX%KED( 5, 5)
+         CTX%KED( 6, 8) = -CTX%KED( 2, 6)
+         CTX%KED( 6,10) =  V2*L/SIX
+         CTX%KED( 6,12) =  CTX%KED( 5,11)
 
-         KED( 8, 8) =  KED( 2, 2)
-         KED( 8,10) = -KED( 2,10)
-         KED( 8,12) = -KED( 2, 6)
+         CTX%KED( 8, 8) =  CTX%KED( 2, 2)
+         CTX%KED( 8,10) = -CTX%KED( 2,10)
+         CTX%KED( 8,12) = -CTX%KED( 2, 6)
 
-         KED( 9, 9) =  KED( 2, 2)
-         KED( 9,10) = -KED( 3,10)
-         KED( 9,11) =  KED( 2, 6)
+         CTX%KED( 9, 9) =  CTX%KED( 2, 2)
+         CTX%KED( 9,10) = -CTX%KED( 3,10)
+         CTX%KED( 9,11) =  CTX%KED( 2, 6)
 
-         KED(10,10) =  KED( 4, 4)
-         KED(10,11) = -V1*L/SIX - M1b/TWO
-         KED(10,12) = -V2*L/SIX - M2b/TWO
+         CTX%KED(10,10) =  CTX%KED( 4, 4)
+         CTX%KED(10,11) = -V1*L/SIX - M1b/TWO
+         CTX%KED(10,12) = -V2*L/SIX - M2b/TWO
 
-         KED(11,11) =  KED( 5, 5)
+         CTX%KED(11,11) =  CTX%KED( 5, 5)
 
-         KED(12,12) =  KED( 5, 5)
+         CTX%KED(12,12) =  CTX%KED( 5, 5)
 
          DO I=2,12
             DO J=1,I-1
-               KED(I,J) = KED(J,I)
+               CTX%KED(I,J) = CTX%KED(J,I)
             ENDDO
          ENDDO
 
 ! Apply the same pin flag condensation to KED that was applied to KE
 
          IF (NUM_PFLAG_DOFS /= 0) THEN
-            CALL APPLY_PINFLG ( TPIN, KED(1:12,1:12), 12 )
+            CALL APPLY_PINFLG ( TPIN, CTX%KED(1:12,1:12), 12 )
          ENDIF
 
          IF (DEBUG(178) >= 1) THEN
-            WRITE(F06,2001) TRIM(SUBR_NAME), OPT(6), LOAD_ISTEP, TYPE, EID
+            WRITE(F06,2001) TRIM(SUBR_NAME), OPT(6), LOAD_ISTEP, CTX%TYPE, CTX%EID
             DO I=1,12
-               WRITE(F06,2101) (KED(I,J),J=1,12)
+               WRITE(F06,2101) (CTX%KED(I,J),J=1,12)
             ENDDO
             WRITE(F06,*)
          ENDIF
@@ -1455,20 +1456,20 @@
 
       IF ((SOL_NAME(1:8) == 'DIFFEREN') .OR. (SOL_NAME(1:8) == 'NLSTATIC')) THEN
 
-         DO I=1,ELDOF
-            DO J=1,ELDOF
-               KE(I,J) = KE(I,J) + KED(I,J)
+         DO I=1,CTX%ELDOF
+            DO J=1,CTX%ELDOF
+               CTX%KE(I,J) = CTX%KE(I,J) + CTX%KED(I,J)
             ENDDO
          ENDDO
 
          IF (DEBUG(178) >= 1) THEN
             IF ((OPT(6) == 'Y') .AND. (LOAD_ISTEP > 1)) THEN
-               WRITE(F06,2002) TRIM(SUBR_NAME), OPT(6), LOAD_ISTEP, TYPE, EID
+               WRITE(F06,2002) TRIM(SUBR_NAME), OPT(6), LOAD_ISTEP, CTX%TYPE, CTX%EID
             ELSE
-               WRITE(F06,2003) TRIM(SUBR_NAME), OPT(6), LOAD_ISTEP, TYPE, EID
+               WRITE(F06,2003) TRIM(SUBR_NAME), OPT(6), LOAD_ISTEP, CTX%TYPE, CTX%EID
             ENDIF
             DO I=1,12
-               WRITE(F06,2101) (KE(I,J),J=1,12)
+               WRITE(F06,2101) (CTX%KE(I,J),J=1,12)
             ENDDO
             WRITE(F06,*)
          ENDIF
@@ -1499,7 +1500,7 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE DEBUG_BART (WHAT)
+      RECURSIVE SUBROUTINE DEBUG_BART (WHAT)
 
       USE PENTIUM_II_KIND
       USE IOUNT1, ONLY                :  ERR, F06
@@ -1513,7 +1514,7 @@
 
          WRITE(F06,*)
          WRITE(F06,1997)
-         WRITE(F06,'(A,I8)') 'In subr BART with BAR element ',EID
+         WRITE(F06,'(A,I8)') 'In subr BART with BAR element ',CTX%EID
          WRITE(F06,*) '-------------------------------------'
          WRITE(F06,1998) 'L       = ',L
          WRITE(F06,1998) 'AREA    = ',AREA
@@ -1562,24 +1563,25 @@
       END SUBROUTINE BART
 
 
-      SUBROUTINE BEAM
+      RECURSIVE SUBROUTINE BEAM ( CTX )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
       USE IOUNT1, ONLY                :  WRT_ERR, ERR, F06
       USE SCONTR, ONLY                :  FATAL_ERR, BLNK_SUB_NAM
       USE TIMDAT, ONLY                :  TSEC
-      USE MODEL_STUF, ONLY            :  NUM_EMG_FATAL_ERRS
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'BEAM'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'BEAM'
 
 
 
 
 ! **********************************************************************************************************************************
       FATAL_ERR = FATAL_ERR + 1
-      NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+      CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
       WRITE(ERR,1)
       WRITE(F06,1)
 
@@ -1597,7 +1599,7 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE BAR_INERTIA_FACTORS ( I1, I2, I12, DELTA1, DELTA2, DELTA12, D1I1, D2I2, D12I1, D12I2 )
+      RECURSIVE SUBROUTINE BAR_INERTIA_FACTORS ( I1, I2, I12, DELTA1, DELTA2, DELTA12, D1I1, D2I2, D12I1, D12I2 )
 
 ! Calculates the terms of the inverse of the BAR section inertia matrix used for stress recovery, and their products with I1 and I2
 ! used for thermal loads. With DEN = I1*I2 - I12^2:
@@ -1659,7 +1661,8 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE PINFLG_TRANSFORM ( NUM_PFLAG_DOFS, TPIN )
+      RECURSIVE SUBROUTINE PINFLG_TRANSFORM ( CTX, NUM_PFLAG_DOFS, TPIN )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Generates the transformation, TPIN, that statically condenses the pin flagged DOF's out of the element linear stiffness matrix KE.
 ! With the elem DOF's partitioned into retained (r) and pin flagged (p) sets:
@@ -1679,11 +1682,11 @@
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, FATAL_ERR
       USE CONSTANTS_1, ONLY           :  ZERO, ONE
       USE PARAMS, ONLY                :  EPSIL
-      USE MODEL_STUF, ONLY            :  EID, ELDOF, NUM_EMG_FATAL_ERRS, KE, DOFPIN, TYPE
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'PINFLG_TRANSFORM'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'PINFLG_TRANSFORM'
 
       INTEGER(LONG), INTENT(IN)       :: NUM_PFLAG_DOFS    ! The number of pin flagged DOF's for this element
       INTEGER(LONG)                   :: I,J,K             ! DO loop indices
@@ -1691,14 +1694,14 @@
       INTEGER(LONG)                   :: INFO              ! Output from LAPACK DPOTRF/DPOTRS
       INTEGER(LONG)                   :: PDOF              ! A DOF component number (1 digit) from array DOFPIN
 
-      LOGICAL                         :: PINNED(ELDOF)     ! .TRUE. for elem DOF's that are pin flagged
+      LOGICAL                         :: PINNED(CTX%ELDOF)     ! .TRUE. for elem DOF's that are pin flagged
 
-      REAL(DOUBLE) , INTENT(OUT)      :: TPIN(ELDOF,ELDOF) ! Transformation from retained to all elem DOF's due to pin flags
+      REAL(DOUBLE) , INTENT(OUT)      :: TPIN(CTX%ELDOF,CTX%ELDOF) ! Transformation from retained to all elem DOF's due to pin flags
       REAL(DOUBLE)                    :: EPS1              ! A small number to compare for real zero
                                                            ! Partition of KE for the pin flagged DOF's (Cholesky factor after DPOTRF)
       REAL(DOUBLE)                    :: KPP(NUM_PFLAG_DOFS,NUM_PFLAG_DOFS)
                                                            ! Rows of KE for pin flagged DOF's with cols of pin flagged DOF's zero.
-      REAL(DOUBLE)                    :: KPR(NUM_PFLAG_DOFS,ELDOF)          ! Kpp^-1*Kpr after DPOTRS
+      REAL(DOUBLE)                    :: KPR(NUM_PFLAG_DOFS,CTX%ELDOF)          ! Kpp^-1*Kpr after DPOTRS
 
       INTRINSIC DABS
 
@@ -1707,8 +1710,8 @@
 
 ! Initialize TPIN to identity (no condensation)
 
-      DO J=1,ELDOF
-         DO K=1,ELDOF
+      DO J=1,CTX%ELDOF
+         DO K=1,CTX%ELDOF
             TPIN(J,K) = ZERO
          ENDDO
          TPIN(J,J) = ONE
@@ -1718,12 +1721,12 @@
 
       IERROR = 0
       DO I=1,NUM_PFLAG_DOFS
-         PDOF = DOFPIN(I)
-         IF (DABS(KE(PDOF,PDOF)) <= EPS1) THEN
+         PDOF = CTX%DOFPIN(I)
+         IF (DABS(CTX%KE(PDOF,PDOF)) <= EPS1) THEN
             IERROR = IERROR + 1
-            WRITE(ERR,1921) PDOF, TYPE, EID
-            WRITE(F06,1921) PDOF, TYPE, EID
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+            WRITE(ERR,1921) PDOF, CTX%TYPE, CTX%EID
+            WRITE(F06,1921) PDOF, CTX%TYPE, CTX%EID
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
             FATAL_ERR = FATAL_ERR + 1
          ENDIF
       ENDDO
@@ -1733,22 +1736,22 @@
 
 ! Partition KE into Kpp and Kpr
 
-      DO K=1,ELDOF
+      DO K=1,CTX%ELDOF
          PINNED(K) = .FALSE.
       ENDDO
       DO I=1,NUM_PFLAG_DOFS
-         PINNED(DOFPIN(I)) = .TRUE.
+         PINNED(CTX%DOFPIN(I)) = .TRUE.
       ENDDO
 
       DO I=1,NUM_PFLAG_DOFS
          DO J=1,NUM_PFLAG_DOFS
-            KPP(I,J) = KE(DOFPIN(I),DOFPIN(J))
+            KPP(I,J) = CTX%KE(CTX%DOFPIN(I),CTX%DOFPIN(J))
          ENDDO
-         DO K=1,ELDOF
+         DO K=1,CTX%ELDOF
             IF (PINNED(K)) THEN
                KPR(I,K) = ZERO
             ELSE
-               KPR(I,K) = KE(DOFPIN(I),K)
+               KPR(I,K) = CTX%KE(CTX%DOFPIN(I),K)
             ENDIF
          ENDDO
       ENDDO
@@ -1766,13 +1769,13 @@
       ENDIF
       IF (INFO /= 0) THEN
          IF (INFO > 0) THEN
-            PDOF = DOFPIN(INFO)
+            PDOF = CTX%DOFPIN(INFO)
          ELSE
             PDOF = 0
          ENDIF
-         WRITE(ERR,1937) TYPE, EID, PDOF
-         WRITE(F06,1937) TYPE, EID, PDOF
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         WRITE(ERR,1937) CTX%TYPE, CTX%EID, PDOF
+         WRITE(F06,1937) CTX%TYPE, CTX%EID, PDOF
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          RETURN
       ENDIF
@@ -1780,11 +1783,11 @@
 ! Solve Kpp*X = Kpr (DPOTRS only fails for invalid arguments, which cannot occur here) and put -X in rows p of TPIN. The cols of
 ! X for the pin flagged DOF's are zero, so this also zeros the diagonal terms of TPIN for the pin flagged DOF's
 
-      CALL DPOTRS ( 'U', NUM_PFLAG_DOFS, ELDOF, KPP, NUM_PFLAG_DOFS, KPR, NUM_PFLAG_DOFS, INFO )
+      CALL DPOTRS ( 'U', NUM_PFLAG_DOFS, CTX%ELDOF, KPP, NUM_PFLAG_DOFS, KPR, NUM_PFLAG_DOFS, INFO )
 
       DO I=1,NUM_PFLAG_DOFS
-         DO K=1,ELDOF
-            TPIN(DOFPIN(I),K) = -KPR(I,K)
+         DO K=1,CTX%ELDOF
+            TPIN(CTX%DOFPIN(I),K) = -KPR(I,K)
          ENDDO
       ENDDO
 
@@ -1802,7 +1805,7 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE APPLY_PINFLG ( TPIN, X, N )
+      RECURSIVE SUBROUTINE APPLY_PINFLG ( TPIN, X, N )
 
 ! Applies the pin flag transformation generated in subr PINFLG_TRANSFORM to element matrix X: X = TPIN'*X*TPIN.
 ! X is symmetrized afterwards to remove round-off asymmetry from the triple product.
@@ -1814,7 +1817,7 @@
 
       IMPLICIT NONE
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'APPLY_PINFLG'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'APPLY_PINFLG'
 
       INTEGER(LONG), INTENT(IN)       :: N                 ! Row/col size of TPIN and X
       INTEGER(LONG)                   :: I,J               ! DO loop indices

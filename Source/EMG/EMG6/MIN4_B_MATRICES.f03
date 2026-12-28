@@ -36,23 +36,24 @@
 
    CONTAINS
 
-      SUBROUTINE BBMIN4 ( DPSHX, IGAUS, JGAUS, MESSAG, WRT_BUG_THIS_TIME, BB )
+      RECURSIVE SUBROUTINE BBMIN4 ( CTX, DPSHX, IGAUS, JGAUS, MESSAG, WRT_BUG_THIS_TIME, BB )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calculate BB bending strain/displacement matrix for MIN4 quad. Called by subr QPLT2
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  BUG, WRT_BUG
+      USE IOUNT1, ONLY            :  BUG
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, ELDT_BUG_BMAT_BIT, ELDT_BUG_BCHK_BIT
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO
-      USE MODEL_STUF, ONLY            :  EID, TYPE, XEB, XEL
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'BBMIN4'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'BBMIN4'
       CHARACTER(LEN=*), INTENT(IN)    :: MESSAG            ! Messag to print out if BCHECK is run
       CHARACTER( 1*BYTE), INTENT(IN)  :: WRT_BUG_THIS_TIME ! If 'Y' then write to BUG file if WRT_BUG array says to
 
@@ -101,9 +102,9 @@
 
       ENDDO
 
-      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (WRT_BUG(8) > 0)) THEN
+      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (CTX%WRT_BUG(8) > 0)) THEN
 
-         WRITE(BUG,1101) ELDT_BUG_BMAT_BIT, TYPE, EID
+         WRITE(BUG,1101) ELDT_BUG_BMAT_BIT, CTX%TYPE, CTX%EID
          WRITE(BUG,8901) IGAUS, JGAUS, SUBR_NAME
          DO I=1,3
             WRITE(BUG,8902) I,(BB(I,J),J=1,8)
@@ -113,7 +114,7 @@
 
       ENDIF
 
-      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (WRT_BUG(9) > 0)) THEN
+      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (CTX%WRT_BUG(9) > 0)) THEN
         IF (DEBUG(202) > 0) THEN
          ID( 1) =  4
          ID( 2) =  5
@@ -126,18 +127,18 @@
 
          DO I=1,4
             DO J=1,3
-               XB(I,J) = XEB(I,J)
-               XL(I,J) = XEL(I,J)
+               XB(I,J) = CTX%XEB(I,J)
+               XL(I,J) = CTX%XEL(I,J)
             ENDDO
          ENDDO
 
-         WRITE(BUG,1101) ELDT_BUG_BCHK_BIT, TYPE, EID
+         WRITE(BUG,1101) ELDT_BUG_BCHK_BIT, CTX%TYPE, CTX%EID
          WRITE(BUG,9100)
          WRITE(BUG,9101) MESSAG, IGAUS, JGAUS
          WRITE(BUG,9102)
          WRITE(BUG,9103)
          WRITE(BUG,9104)
-         CALL BCHECK_2D ( BB, 'B', ID, NR, NC, 4, XB, XL, BW )
+         CALL BCHECK_2D ( CTX, BB, 'B', ID, NR, NC, 4, XB, XL, BW )
         ENDIF
       ENDIF
 
@@ -172,23 +173,24 @@
       END SUBROUTINE BBMIN4
 
 
-      SUBROUTINE BSMIN4 ( PSH, DPSHX, DNXSHX, DNYSHX, IGAUS, JGAUS, MESSAG, WRT_BUG_THIS_TIME, BS )
+      RECURSIVE SUBROUTINE BSMIN4 ( CTX, PSH, DPSHX, DNXSHX, DNYSHX, IGAUS, JGAUS, MESSAG, WRT_BUG_THIS_TIME, BS )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calculate BS shear starin/displacement matrix for MIN4 quad. Called by subr QPLT2
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  BUG, WRT_BUG
+      USE IOUNT1, ONLY            :  BUG
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, ELDT_BUG_BMAT_BIT, ELDT_BUG_BCHK_BIT
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO
-      USE MODEL_STUF, ONLY            :  EID, TYPE, XEB, XEL
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'BSMIN4'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'BSMIN4'
       CHARACTER(LEN=*), INTENT(IN)    :: MESSAG            ! Messag to print out if BCHECK is run
       CHARACTER( 1*BYTE), INTENT(IN)  :: WRT_BUG_THIS_TIME ! If 'Y' then write to BUG file if WRT_BUG array says to
 
@@ -240,9 +242,9 @@
 
       ENDDO
 
-      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (WRT_BUG(8) > 0)) THEN
+      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (CTX%WRT_BUG(8) > 0)) THEN
 
-         WRITE(BUG,1101) ELDT_BUG_BMAT_BIT, TYPE, EID
+         WRITE(BUG,1101) ELDT_BUG_BMAT_BIT, CTX%TYPE, CTX%EID
          WRITE(BUG,8901) IGAUS, JGAUS, SUBR_NAME
          DO I=1,2
             WRITE(BUG,8902) I,(BS(I,J),J=1,12)
@@ -252,7 +254,7 @@
 
       ENDIF
 
-      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (WRT_BUG(9) > 0)) THEN
+      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (CTX%WRT_BUG(9) > 0)) THEN
         IF (DEBUG(202) > 0) THEN
          ID( 1) =  3
          ID( 2) =  4
@@ -269,18 +271,18 @@
 
          DO I=1,4
             DO J=1,3
-               XB(I,J) = XEB(I,J)
-               XL(I,J) = XEL(I,J)
+               XB(I,J) = CTX%XEB(I,J)
+               XL(I,J) = CTX%XEL(I,J)
             ENDDO
          ENDDO
 
-         WRITE(BUG,1101) ELDT_BUG_BCHK_BIT, TYPE, EID
+         WRITE(BUG,1101) ELDT_BUG_BCHK_BIT, CTX%TYPE, CTX%EID
          WRITE(BUG,9100)
          WRITE(BUG,9101) MESSAG, IGAUS, JGAUS
          WRITE(BUG,9102)
          WRITE(BUG,9103)
          WRITE(BUG,9104)
-         CALL BCHECK_2D ( BS, 'S', ID, NR, NC, 4, XB, XL, BW )
+         CALL BCHECK_2D ( CTX, BS, 'S', ID, NR, NC, 4, XB, XL, BW )
         ENDIF
       ENDIF
 

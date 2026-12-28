@@ -35,6 +35,7 @@
    CONTAINS
 
       SUBROUTINE ALLOCATE_MODEL_STUF ( NAME_IN, CALLING_SUBR )
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Allocates arrays defined in module MODEL_STUF (see comments there for definition of these matrices)
 
@@ -57,10 +58,7 @@
                                          NUM_SPCSIDS
       USE TIMDAT, ONLY                :  TSEC
 
-      USE MODEL_STUF, ONLY            :  AGRID, BE1, BE2, BE3, BGRID, DOFPIN, DT, ME, OFFDIS, OFFDIS_O, OFFDIS_B, OFFDIS_G, OFFSET,&
-                                         KE, KEG, KED, KEM, PEB, PEG, PEL, PPE, PRESS, PTE, SE1, SE2, SE3, STE1, STE2, STE3,       &
-                                         UEB, UEG, UEL, UGG, USERIN_NUM_ACT_GRDS, USERIN_ACT_COMPS, USERIN_ACT_GRIDS,              &
-                                         USERIN_MAT_NAMES, XEB, XEL, XGL
+      USE MODEL_STUF, ONLY            :  USERIN_MAT_NAMES
       USE MODEL_STUF, ONLY            :  CMASS, CONM2, PMASS, RPMASS, RCONM2
       USE MODEL_STUF, ONLY            :  CORD, RCORD, TN
       USE MODEL_STUF, ONLY            :  SEQ1, SEQ2
@@ -72,9 +70,9 @@
       USE MODEL_STUF, ONLY            :  GRID, RGRID
       USE MODEL_STUF, ONLY            :  GRID_ID, GRID_SEQ, INV_GRID_SEQ, MPC_IND_GRIDS
       USE MODEL_STUF, ONLY            :  SNORM, RSNORM, GRID_SNORM
-      USE MODEL_STUF, ONLY            :  MATL, RMATL, PBAR, RPBAR, PBEAM, RPBEAM, PBUSH, RPBUSH, PCOMP, RPCOMP, PELAS, RPELAS,     &
-                                         PROD, RPROD, PSHEAR, RPSHEAR, PSHEL, RPSHEL, PSOLID, PUSER1, RPUSER1, PUSERIN,            &
-                                         USERIN_ACT_COMPS, USERIN_ACT_GRIDS, USERIN_MAT_NAMES
+      USE MODEL_STUF, ONLY            :  MATL, RMATL, PBAR, RPBAR, PBEAM, RPBEAM, PBUSH, RPBUSH, PCOMP, RPCOMP, PELAS, &
+                                         RPELAS, PROD, RPROD, PSHEAR, RPSHEAR, PSHEL, RPSHEL, PSOLID, PUSER1, RPUSER1, &
+                                         PUSERIN, USERIN_MAT_NAMES
       USE MODEL_STUF, ONLY            :  MPC_SIDS, MPCSIDS, MPCADD_SIDS
       USE MODEL_STUF, ONLY            :  SPC_SIDS, SPC1_SIDS, SPCSIDS, SPCADD_SIDS
       USE MODEL_STUF, ONLY            :  ALL_SETS_ARRAY, ONE_SET_ARRAY, SETS_IDS, SC_ACCE, SC_DISP, SC_ELFN, SC_ELFE, SC_GPFO,     &
@@ -1824,20 +1822,20 @@
       ELSE IF (NAME_IN == 'USERIN_ACT_GRDS, USERIN_ACT_COMPS') THEN
 
          NAME = 'USERIN_ACT_GRIDS'
-         IF (ALLOCATED(USERIN_ACT_GRIDS)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%USERIN_ACT_GRIDS)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (USERIN_ACT_GRIDS(USERIN_NUM_ACT_GRDS),STAT=IERR)
-            NROWS = USERIN_NUM_ACT_GRDS
+            ALLOCATE (SERIAL_ELEMENT%USERIN_ACT_GRIDS(SERIAL_ELEMENT%USERIN_NUM_ACT_GRDS),STAT=IERR)
+            NROWS = SERIAL_ELEMENT%USERIN_NUM_ACT_GRDS
             NCOLS = 1
-            MB_ALLOCATED = RLONG*REAL(USERIN_NUM_ACT_GRDS)/ONEPP6
+            MB_ALLOCATED = RLONG*REAL(SERIAL_ELEMENT%USERIN_NUM_ACT_GRDS)/ONEPP6
             IF (IERR == 0) THEN
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
-               DO I=1,USERIN_NUM_ACT_GRDS
-                  USERIN_ACT_GRIDS(I) = 0
+               DO I=1,SERIAL_ELEMENT%USERIN_NUM_ACT_GRDS
+                  SERIAL_ELEMENT%USERIN_ACT_GRIDS(I) = 0
                ENDDO
             ELSE
                WRITE(ERR,991) MB_ALLOCATED, NAME,SUBR_NAME, IERR
@@ -1848,20 +1846,20 @@
          ENDIF
 
          NAME = 'USERIN_ACT_COMPS'
-         IF (ALLOCATED(USERIN_ACT_COMPS)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%USERIN_ACT_COMPS)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (USERIN_ACT_COMPS(USERIN_NUM_ACT_GRDS),STAT=IERR)
-            NROWS = USERIN_NUM_ACT_GRDS
+            ALLOCATE (SERIAL_ELEMENT%USERIN_ACT_COMPS(SERIAL_ELEMENT%USERIN_NUM_ACT_GRDS),STAT=IERR)
+            NROWS = SERIAL_ELEMENT%USERIN_NUM_ACT_GRDS
             NCOLS = 1
-            MB_ALLOCATED = RLONG*REAL(USERIN_NUM_ACT_GRDS)/ONEPP6
+            MB_ALLOCATED = RLONG*REAL(SERIAL_ELEMENT%USERIN_NUM_ACT_GRDS)/ONEPP6
             IF (IERR == 0) THEN
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
-               DO I=1,USERIN_NUM_ACT_GRDS
-                  USERIN_ACT_COMPS(I) = 0
+               DO I=1,SERIAL_ELEMENT%USERIN_NUM_ACT_GRDS
+                  SERIAL_ELEMENT%USERIN_ACT_COMPS(I) = 0
                ENDDO
             ELSE
                WRITE(ERR,991) MB_ALLOCATED, NAME,SUBR_NAME, IERR
@@ -2934,21 +2932,24 @@
 
       ELSE IF (NAME_IN == 'SINGLE ELEMENT ARRAYS') THEN    ! Allocate arrays for elem thermal and pressure loads
 
+         SERIAL_ELEMENT%ME_CLEAN = .FALSE.
+         SERIAL_ELEMENT%KED_CLEAN = .FALSE.
+
          NAME = 'AGRID'
-         IF (ALLOCATED(AGRID)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%AGRID)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (AGRID(MELGP+1),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%AGRID(MELGP+1),STAT=IERR)
             NROWS = MELGP+1
             NCOLS = 1
             MB_ALLOCATED = RLONG*REAL(MELGP+1)/ONEPP6
             IF (IERR == 0) THEN
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
                DO I=1,MELGP+1
-                  AGRID(I) = 0
+                  SERIAL_ELEMENT%AGRID(I) = 0
                ENDDO
             ELSE
                WRITE(ERR,991) MB_ALLOCATED, NAME,SUBR_NAME, IERR
@@ -2959,13 +2960,13 @@
          ENDIF
 
          NAME = 'BE1'
-         IF (ALLOCATED(BE1)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%BE1)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (BE1(3,MELDOF,MAX_STRESS_POINTS+1),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%BE1(3,MELDOF,MAX_STRESS_POINTS+1),STAT=IERR)
             NROWS = 3
             NCOLS = MELDOF*MAX_STRESS_POINTS+1
             MB_ALLOCATED = RDOUBLE*REAL(3)*REAL(MELDOF)/ONEPP6
@@ -2974,7 +2975,7 @@
                DO I=1,3
                   DO J=1,MELDOF
                      DO K=1,MAX_STRESS_POINTS+1
-                        BE1(I,J,K) = ZERO
+                        SERIAL_ELEMENT%BE1(I,J,K) = ZERO
                      ENDDO
                   ENDDO
                ENDDO
@@ -2987,13 +2988,13 @@
          ENDIF
 
          NAME = 'BE2'
-         IF (ALLOCATED(BE2)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%BE2)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (BE2(3,MELDOF,MAX_STRESS_POINTS+1),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%BE2(3,MELDOF,MAX_STRESS_POINTS+1),STAT=IERR)
             NROWS = 3
             NCOLS = MELDOF*MAX_STRESS_POINTS+1
             MB_ALLOCATED = RDOUBLE*REAL(3)*REAL(MELDOF)/ONEPP6
@@ -3002,7 +3003,7 @@
                DO I=1,3
                   DO J=1,MELDOF
                      DO K=1,MAX_STRESS_POINTS+1
-                        BE2(I,J,K) = ZERO
+                        SERIAL_ELEMENT%BE2(I,J,K) = ZERO
                      ENDDO
                   ENDDO
                ENDDO
@@ -3015,13 +3016,13 @@
          ENDIF
 
          NAME = 'BE3'
-         IF (ALLOCATED(BE3)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%BE3)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (BE3(3,MELDOF,MAX_STRESS_POINTS+1),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%BE3(3,MELDOF,MAX_STRESS_POINTS+1),STAT=IERR)
             NROWS = 3
             NCOLS = MELDOF*MAX_STRESS_POINTS+1
             MB_ALLOCATED = RDOUBLE*REAL(3)*REAL(MELDOF)/ONEPP6
@@ -3030,7 +3031,7 @@
                DO I=1,3
                   DO J=1,MELDOF
                      DO K=1,MAX_STRESS_POINTS+1
-                        BE3(I,J,K) = ZERO
+                        SERIAL_ELEMENT%BE3(I,J,K) = ZERO
                      ENDDO
                   ENDDO
                ENDDO
@@ -3043,20 +3044,20 @@
          ENDIF
 
          NAME = 'BGRID'
-         IF (ALLOCATED(BGRID)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%BGRID)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (BGRID(MELGP+1),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%BGRID(MELGP+1),STAT=IERR)
             NROWS = MELGP+1
             NCOLS = 1
             MB_ALLOCATED = RLONG*REAL(MELGP+1)/ONEPP6
             IF (IERR == 0) THEN
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
                DO I=1,MELGP+1
-                  BGRID(I) = 0
+                  SERIAL_ELEMENT%BGRID(I) = 0
                ENDDO
             ELSE
                WRITE(ERR,991) MB_ALLOCATED, NAME,SUBR_NAME, IERR
@@ -3067,20 +3068,20 @@
          ENDIF
 
          NAME = 'DOFPIN'
-         IF (ALLOCATED(DOFPIN)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%DOFPIN)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (DOFPIN(MELDOF),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%DOFPIN(MELDOF),STAT=IERR)
             NROWS = MELDOF
             NCOLS = 1
             MB_ALLOCATED = RLONG*REAL(MELDOF)/ONEPP6
             IF (IERR == 0) THEN
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
                DO I=1,MELDOF
-                  DOFPIN(I) = 0
+                  SERIAL_ELEMENT%DOFPIN(I) = 0
                ENDDO
             ELSE
                WRITE(ERR,991) MB_ALLOCATED, NAME,SUBR_NAME, IERR
@@ -3091,13 +3092,13 @@
          ENDIF
 
          NAME = 'DT'
-         IF (ALLOCATED(DT)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%DT)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (DT(MDT,LSUB),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%DT(MDT,LSUB),STAT=IERR)
             NROWS = MDT
             NCOLS = LSUB
             MB_ALLOCATED = RDOUBLE*REAL(MDT)*REAL(LSUB)/ONEPP6
@@ -3105,7 +3106,7 @@
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
                DO I=1,MDT
                   DO J=1,LSUB
-                     DT(I,J) = ZERO
+                     SERIAL_ELEMENT%DT(I,J) = ZERO
                   ENDDO
                ENDDO
             ELSE
@@ -3117,13 +3118,13 @@
          ENDIF
 
          NAME = 'KE'
-         IF (ALLOCATED(KE)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%KE)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (KE(MELDOF,MELDOF),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%KE(MELDOF,MELDOF),STAT=IERR)
             NROWS = MELDOF
             NCOLS = MELDOF
             MB_ALLOCATED = RDOUBLE*REAL(MELDOF)*REAL(MELDOF)/ONEPP6
@@ -3131,7 +3132,7 @@
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
                DO I=1,MELDOF
                   DO J=1,MELDOF
-                     KE(I,J) = ZERO
+                     SERIAL_ELEMENT%KE(I,J) = ZERO
                   ENDDO
                ENDDO
             ELSE
@@ -3143,13 +3144,13 @@
          ENDIF
 
          NAME = 'KEG'
-         IF (ALLOCATED(KEG)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%KEG)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (KEG(MELDOF,MELDOF),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%KEG(MELDOF,MELDOF),STAT=IERR)
             NROWS = MELDOF
             NCOLS = MELDOF
             MB_ALLOCATED = RDOUBLE*REAL(MELDOF)*REAL(MELDOF)/ONEPP6
@@ -3157,7 +3158,7 @@
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
                DO I=1,MELDOF
                   DO J=1,MELDOF
-                     KEG(I,J) = ZERO
+                     SERIAL_ELEMENT%KEG(I,J) = ZERO
                   ENDDO
                ENDDO
             ELSE
@@ -3169,13 +3170,13 @@
          ENDIF
 
          NAME = 'KED'
-         IF (ALLOCATED(KED)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%KED)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (KED(MELDOF,MELDOF),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%KED(MELDOF,MELDOF),STAT=IERR)
             NROWS = MELDOF
             NCOLS = MELDOF
             MB_ALLOCATED = RDOUBLE*REAL(MELDOF)*REAL(MELDOF)/ONEPP6
@@ -3183,7 +3184,7 @@
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
                DO I=1,MELDOF
                   DO J=1,MELDOF
-                     KED(I,J) = ZERO
+                     SERIAL_ELEMENT%KED(I,J) = ZERO
                   ENDDO
                ENDDO
             ELSE
@@ -3195,13 +3196,13 @@
          ENDIF
 
          NAME = 'KEM'
-         IF (ALLOCATED(KEM)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%KEM)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (KEM(MELDOF,MELDOF),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%KEM(MELDOF,MELDOF),STAT=IERR)
             NROWS = MELDOF
             NCOLS = MELDOF
             MB_ALLOCATED = RDOUBLE*REAL(MELDOF)*REAL(MELDOF)/ONEPP6
@@ -3209,7 +3210,7 @@
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
                DO I=1,MELDOF
                   DO J=1,MELDOF
-                     KEM(I,J) = ZERO
+                     SERIAL_ELEMENT%KEM(I,J) = ZERO
                   ENDDO
                ENDDO
             ELSE
@@ -3221,13 +3222,13 @@
          ENDIF
 
          NAME = 'ME'
-         IF (ALLOCATED(ME)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%ME)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (ME(MELDOF,MELDOF),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%ME(MELDOF,MELDOF),STAT=IERR)
             NROWS = MELDOF
             NCOLS = MELDOF
             MB_ALLOCATED = RDOUBLE*REAL(MELDOF)*REAL(MELDOF)/ONEPP6
@@ -3235,7 +3236,7 @@
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
                DO I=1,MELDOF
                   DO J=1,MELDOF
-                     ME(I,J) = ZERO
+                     SERIAL_ELEMENT%ME(I,J) = ZERO
                   ENDDO
                ENDDO
             ELSE
@@ -3247,13 +3248,13 @@
          ENDIF
 
          NAME = 'OFFDIS'
-         IF (ALLOCATED(OFFDIS)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%OFFDIS)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (OFFDIS(MOFFSET,3),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%OFFDIS(MOFFSET,3),STAT=IERR)
             NROWS = MOFFSET
             NCOLS = 3
             MB_ALLOCATED = RDOUBLE*REAL(MOFFSET)*REAL(3)/ONEPP6
@@ -3261,7 +3262,7 @@
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
                DO I=1,MOFFSET
                   DO J=1,3
-                     OFFDIS(I,J) = ZERO
+                     SERIAL_ELEMENT%OFFDIS(I,J) = ZERO
                   ENDDO
                ENDDO
             ELSE
@@ -3273,13 +3274,13 @@
          ENDIF
 
          NAME = 'OFFDIS_O'
-         IF (ALLOCATED(OFFDIS_O)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%OFFDIS_O)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (OFFDIS_O(MOFFSET,3),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%OFFDIS_O(MOFFSET,3),STAT=IERR)
             NROWS = MOFFSET
             NCOLS = 3
             MB_ALLOCATED = RDOUBLE*REAL(MOFFSET)*REAL(3)/ONEPP6
@@ -3287,7 +3288,7 @@
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
                DO I=1,MOFFSET
                   DO J=1,3
-                     OFFDIS_O(I,J) = ZERO
+                     SERIAL_ELEMENT%OFFDIS_O(I,J) = ZERO
                   ENDDO
                ENDDO
             ELSE
@@ -3299,13 +3300,13 @@
          ENDIF
 
          NAME = 'OFFDIS_B'
-         IF (ALLOCATED(OFFDIS_B)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%OFFDIS_B)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (OFFDIS_B(MOFFSET,3),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%OFFDIS_B(MOFFSET,3),STAT=IERR)
             NROWS = MOFFSET
             NCOLS = 3
             MB_ALLOCATED = RDOUBLE*REAL(MOFFSET)*REAL(3)/ONEPP6
@@ -3313,7 +3314,7 @@
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
                DO I=1,MOFFSET
                   DO J=1,3
-                     OFFDIS_B(I,J) = ZERO
+                     SERIAL_ELEMENT%OFFDIS_B(I,J) = ZERO
                   ENDDO
                ENDDO
             ELSE
@@ -3325,13 +3326,13 @@
          ENDIF
 
          NAME = 'OFFDIS_G'
-         IF (ALLOCATED(OFFDIS_G)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%OFFDIS_G)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (OFFDIS_G(MOFFSET,3),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%OFFDIS_G(MOFFSET,3),STAT=IERR)
             NROWS = MOFFSET
             NCOLS = 3
             MB_ALLOCATED = RDOUBLE*REAL(MOFFSET)*REAL(3)/ONEPP6
@@ -3339,7 +3340,7 @@
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
                DO I=1,MOFFSET
                   DO J=1,3
-                     OFFDIS_G(I,J) = ZERO
+                     SERIAL_ELEMENT%OFFDIS_G(I,J) = ZERO
                   ENDDO
                ENDDO
             ELSE
@@ -3351,20 +3352,20 @@
          ENDIF
 
          NAME = 'OFFSET'
-         IF (ALLOCATED(OFFSET)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%OFFSET)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (OFFSET(MOFFSET),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%OFFSET(MOFFSET),STAT=IERR)
             NROWS = MOFFSET
             NCOLS = 1
             MB_ALLOCATED = RDOUBLE*REAL(MOFFSET)*REAL(3)/ONEPP6
             IF (IERR == 0) THEN
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
                DO I=1,MOFFSET
-                  OFFSET(I)(1:) = 'N'
+                  SERIAL_ELEMENT%OFFSET(I)(1:) = 'N'
                ENDDO
             ELSE
                WRITE(ERR,991) MB_ALLOCATED, NAME,SUBR_NAME, IERR
@@ -3375,20 +3376,20 @@
          ENDIF
 
          NAME = 'PEB'
-         IF (ALLOCATED(PEB)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%PEB)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (PEB(MELDOF),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%PEB(MELDOF),STAT=IERR)
             NROWS = MELDOF
             NCOLS = 1
             MB_ALLOCATED = RLONG*REAL(MELDOF)/ONEPP6
             IF (IERR == 0) THEN
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
                DO I=1,MELDOF
-                  PEB(I) = 0
+                  SERIAL_ELEMENT%PEB(I) = 0
                ENDDO
             ELSE
                WRITE(ERR,991) MB_ALLOCATED, NAME,SUBR_NAME, IERR
@@ -3399,20 +3400,20 @@
          ENDIF
 
          NAME = 'PEG'
-         IF (ALLOCATED(PEG)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%PEG)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (PEG(MELDOF),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%PEG(MELDOF),STAT=IERR)
             NROWS = MELDOF
             NCOLS = 1
             MB_ALLOCATED = RLONG*REAL(MELDOF)/ONEPP6
             IF (IERR == 0) THEN
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
                DO I=1,MELDOF
-                  PEG(I) = 0
+                  SERIAL_ELEMENT%PEG(I) = 0
                ENDDO
             ELSE
                WRITE(ERR,991) MB_ALLOCATED, NAME,SUBR_NAME, IERR
@@ -3423,20 +3424,20 @@
          ENDIF
 
          NAME = 'PEL'
-         IF (ALLOCATED(PEL)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%PEL)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (PEL(MELDOF),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%PEL(MELDOF),STAT=IERR)
             NROWS = MELDOF
             NCOLS = 1
             MB_ALLOCATED = RLONG*REAL(MELDOF)/ONEPP6
             IF (IERR == 0) THEN
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
                DO I=1,MELDOF
-                  PEL(I) = 0
+                  SERIAL_ELEMENT%PEL(I) = 0
                ENDDO
             ELSE
                WRITE(ERR,991) MB_ALLOCATED, NAME,SUBR_NAME, IERR
@@ -3447,13 +3448,13 @@
          ENDIF
 
          NAME = 'PPE'
-         IF (ALLOCATED(PPE)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%PPE)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (PPE(MELDOF,LSUB),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%PPE(MELDOF,LSUB),STAT=IERR)
             NROWS = MELDOF
             NCOLS = LSUB
             MB_ALLOCATED = RDOUBLE*REAL(MELDOF)*REAL(LSUB)/ONEPP6
@@ -3461,7 +3462,7 @@
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
                DO I=1,MELDOF
                   DO J=1,LSUB
-                     PPE(I,J) = ZERO
+                     SERIAL_ELEMENT%PPE(I,J) = ZERO
                   ENDDO
                ENDDO
             ELSE
@@ -3473,13 +3474,13 @@
          ENDIF
 
          NAME = 'PRESS'
-         IF (ALLOCATED(PRESS)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%PRESS)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (PRESS(MPRESS,LSUB),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%PRESS(MPRESS,LSUB),STAT=IERR)
             NROWS = MPRESS
             NCOLS = LSUB
             MB_ALLOCATED = RDOUBLE*REAL(MPRESS)*REAL(LSUB)/ONEPP6
@@ -3487,7 +3488,7 @@
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
                DO I=1,MPRESS
                   DO J=1,LSUB
-                     PRESS(I,J) = ZERO
+                     SERIAL_ELEMENT%PRESS(I,J) = ZERO
                   ENDDO
                ENDDO
             ELSE
@@ -3499,13 +3500,13 @@
          ENDIF
 
          NAME = 'PTE'
-         IF (ALLOCATED(PTE)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%PTE)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (PTE(MELDOF,LSUB),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%PTE(MELDOF,LSUB),STAT=IERR)
             NROWS = MELDOF
             NCOLS = LSUB
             MB_ALLOCATED = RDOUBLE*REAL(MELDOF)*REAL(LSUB)/ONEPP6
@@ -3513,7 +3514,7 @@
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
                DO I=1,MELDOF
                   DO J=1,LSUB
-                     PTE(I,J) = ZERO
+                     SERIAL_ELEMENT%PTE(I,J) = ZERO
                   ENDDO
                ENDDO
             ELSE
@@ -3525,13 +3526,13 @@
          ENDIF
 
          NAME = 'SE1'
-         IF (ALLOCATED(SE1)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%SE1)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (SE1(3,MELDOF,MAX_STRESS_POINTS+1),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%SE1(3,MELDOF,MAX_STRESS_POINTS+1),STAT=IERR)
             NROWS = 3
             NCOLS = MELDOF*MAX_STRESS_POINTS+1
             MB_ALLOCATED = RDOUBLE*REAL(3)*REAL(MELDOF)/ONEPP6
@@ -3540,7 +3541,7 @@
                DO I=1,3
                   DO J=1,MELDOF
                      DO K=1,MAX_STRESS_POINTS+1
-                        SE1(I,J,K) = ZERO
+                        SERIAL_ELEMENT%SE1(I,J,K) = ZERO
                      ENDDO
                   ENDDO
                ENDDO
@@ -3553,13 +3554,13 @@
          ENDIF
 
          NAME = 'SE2'
-         IF (ALLOCATED(SE2)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%SE2)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (SE2(3,MELDOF,MAX_STRESS_POINTS+1),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%SE2(3,MELDOF,MAX_STRESS_POINTS+1),STAT=IERR)
             NROWS = 3
             NCOLS = MELDOF*MAX_STRESS_POINTS+1
             MB_ALLOCATED = RDOUBLE*REAL(3)*REAL(MELDOF)/ONEPP6
@@ -3568,7 +3569,7 @@
                DO I=1,3
                   DO J=1,MELDOF
                      DO K=1,MAX_STRESS_POINTS+1
-                        SE2(I,J,K) = ZERO
+                        SERIAL_ELEMENT%SE2(I,J,K) = ZERO
                      ENDDO
                   ENDDO
                ENDDO
@@ -3581,13 +3582,13 @@
          ENDIF
 
          NAME = 'SE3'
-         IF (ALLOCATED(SE3)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%SE3)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (SE3(3,MELDOF,MAX_STRESS_POINTS+1),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%SE3(3,MELDOF,MAX_STRESS_POINTS+1),STAT=IERR)
             NROWS = 3
             NCOLS = MELDOF*MAX_STRESS_POINTS+1
             MB_ALLOCATED = RDOUBLE*REAL(3)*REAL(MELDOF)/ONEPP6
@@ -3596,7 +3597,7 @@
                DO I=1,3
                   DO J=1,MELDOF
                      DO K=1,MAX_STRESS_POINTS+1
-                        SE3(I,J,K) = ZERO
+                        SERIAL_ELEMENT%SE3(I,J,K) = ZERO
                      ENDDO
                   ENDDO
                ENDDO
@@ -3609,13 +3610,13 @@
          ENDIF
 
          NAME = 'STE1'
-         IF (ALLOCATED(STE1)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%STE1)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (STE1(3,LSUB,MAX_STRESS_POINTS+1),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%STE1(3,LSUB,MAX_STRESS_POINTS+1),STAT=IERR)
             NROWS = 3
             NCOLS = LSUB*MAX_STRESS_POINTS+1
             MB_ALLOCATED = RDOUBLE*THREE*REAL(LSUB)/ONEPP6
@@ -3624,7 +3625,7 @@
                DO I=1,3
                   DO J=1,LSUB
                      DO K=1,MAX_STRESS_POINTS+1
-                        STE1(I,J,K)   = ZERO
+                        SERIAL_ELEMENT%STE1(I,J,K)   = ZERO
                      ENDDO
                   ENDDO
                ENDDO
@@ -3637,13 +3638,13 @@
          ENDIF
 
          NAME = 'STE2'
-         IF (ALLOCATED(STE2)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%STE2)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (STE2(3,LSUB,MAX_STRESS_POINTS+1),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%STE2(3,LSUB,MAX_STRESS_POINTS+1),STAT=IERR)
             NROWS = 3
             NCOLS = LSUB*MAX_STRESS_POINTS+1
             MB_ALLOCATED = RDOUBLE*THREE*REAL(LSUB)/ONEPP6
@@ -3652,7 +3653,7 @@
                DO I=1,3
                   DO J=1,LSUB
                      DO K=1,MAX_STRESS_POINTS+1
-                        STE2(I,J,K)   = ZERO
+                        SERIAL_ELEMENT%STE2(I,J,K)   = ZERO
                      ENDDO
                   ENDDO
                ENDDO
@@ -3665,13 +3666,13 @@
          ENDIF
 
          NAME = 'STE3'
-         IF (ALLOCATED(STE3)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%STE3)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (STE3(3,LSUB,MAX_STRESS_POINTS+1),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%STE3(3,LSUB,MAX_STRESS_POINTS+1),STAT=IERR)
             NROWS = 3
             NCOLS = LSUB*MAX_STRESS_POINTS+1
             MB_ALLOCATED = RDOUBLE*THREE*REAL(LSUB)/ONEPP6
@@ -3680,7 +3681,7 @@
                DO I=1,3
                   DO J=1,LSUB
                      DO K=1,MAX_STRESS_POINTS+1
-                        STE3(I,J,K)   = ZERO
+                        SERIAL_ELEMENT%STE3(I,J,K)   = ZERO
                      ENDDO
                   ENDDO
                ENDDO
@@ -3693,20 +3694,20 @@
          ENDIF
 
          NAME = 'UEB'
-         IF (ALLOCATED(UEB)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%UEB)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (UEB(MELDOF),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%UEB(MELDOF),STAT=IERR)
             NROWS = MELDOF
             NCOLS = 1
             MB_ALLOCATED = RLONG*REAL(MELDOF)/ONEPP6
             IF (IERR == 0) THEN
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
                DO I=1,MELDOF
-                  UEB(I) = 0
+                  SERIAL_ELEMENT%UEB(I) = 0
                ENDDO
             ELSE
                WRITE(ERR,991) MB_ALLOCATED, NAME,SUBR_NAME, IERR
@@ -3717,20 +3718,20 @@
          ENDIF
 
          NAME = 'UEG'
-         IF (ALLOCATED(UEG)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%UEG)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (UEG(MELDOF),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%UEG(MELDOF),STAT=IERR)
             NROWS = MELDOF
             NCOLS = 1
             MB_ALLOCATED = RLONG*REAL(MELDOF)/ONEPP6
             IF (IERR == 0) THEN
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
                DO I=1,MELDOF
-                  UEG(I) = 0
+                  SERIAL_ELEMENT%UEG(I) = 0
                ENDDO
             ELSE
                WRITE(ERR,991) MB_ALLOCATED, NAME,SUBR_NAME, IERR
@@ -3741,20 +3742,20 @@
          ENDIF
 
          NAME = 'UEL'
-         IF (ALLOCATED(UEL)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%UEL)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (UEL(MELDOF),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%UEL(MELDOF),STAT=IERR)
             NROWS = MELDOF
             NCOLS = 1
             MB_ALLOCATED = RLONG*REAL(MELDOF)/ONEPP6
             IF (IERR == 0) THEN
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
                DO I=1,MELDOF
-                  UEL(I) = 0
+                  SERIAL_ELEMENT%UEL(I) = 0
                ENDDO
             ELSE
                WRITE(ERR,991) MB_ALLOCATED, NAME,SUBR_NAME, IERR
@@ -3765,20 +3766,20 @@
          ENDIF
 
          NAME = 'UGG'
-         IF (ALLOCATED(UGG)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%UGG)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (UGG(MELDOF),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%UGG(MELDOF),STAT=IERR)
             NROWS = MELDOF
             NCOLS = 1
             MB_ALLOCATED = RLONG*REAL(MELDOF)/ONEPP6
             IF (IERR == 0) THEN
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
                DO I=1,MELDOF
-                  UGG(I) = 0
+                  SERIAL_ELEMENT%UGG(I) = 0
                ENDDO
             ELSE
                WRITE(ERR,991) MB_ALLOCATED, NAME,SUBR_NAME, IERR
@@ -3789,13 +3790,13 @@
          ENDIF
 
          NAME = 'XEB'
-         IF (ALLOCATED(XEB)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%XEB)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (XEB(MELGP+1,3),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%XEB(MELGP+1,3),STAT=IERR)
             NROWS = MELGP+1
             NCOLS = 3
             MB_ALLOCATED = RDOUBLE*REAL(MELGP+1)*REAL(3)/ONEPP6
@@ -3803,7 +3804,7 @@
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
                DO I=1,MELGP+1
                   DO J=1,3
-                     XEB(I,J) = ZERO
+                     SERIAL_ELEMENT%XEB(I,J) = ZERO
                   ENDDO
                ENDDO
             ELSE
@@ -3815,13 +3816,13 @@
          ENDIF
 
          NAME = 'XEL'
-         IF (ALLOCATED(XEL)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%XEL)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (XEL(MELGP,3),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%XEL(MELGP,3),STAT=IERR)
             NROWS = MELGP
             NCOLS = 3
             MB_ALLOCATED = RDOUBLE*REAL(MELGP)*REAL(3)/ONEPP6
@@ -3829,7 +3830,7 @@
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
                DO I=1,MELGP
                   DO J=1,3
-                     XEL(I,J) = ZERO
+                     SERIAL_ELEMENT%XEL(I,J) = ZERO
                   ENDDO
                ENDDO
             ELSE
@@ -3841,13 +3842,13 @@
          ENDIF
 
          NAME = 'XGL'
-         IF (ALLOCATED(XGL)) THEN
+         IF (ALLOCATED(SERIAL_ELEMENT%XGL)) THEN
             WRITE(ERR,990) SUBR_NAME, NAME
             WRITE(F06,990) SUBR_NAME, NAME
             FATAL_ERR = FATAL_ERR + 1
             JERR = JERR + 1
          ELSE
-            ALLOCATE (XGL(MAX_GAUSS_POINTS*MAX_GAUSS_POINTS,3),STAT=IERR)
+            ALLOCATE (SERIAL_ELEMENT%XGL(MAX_GAUSS_POINTS*MAX_GAUSS_POINTS,3),STAT=IERR)
             NROWS = MAX_GAUSS_POINTS*MAX_GAUSS_POINTS
             NCOLS = 3
             MB_ALLOCATED = RDOUBLE*REAL(MELGP)*REAL(3)/ONEPP6
@@ -3855,7 +3856,7 @@
                CALL ALLOCATED_MEMORY ( NAME, MB_ALLOCATED, 'ALLOC', 'Y', CUR_MB_ALLOCATED, SUBR_NAME )
                DO I=1,MAX_GAUSS_POINTS
                   DO J=1,2
-                     XGL(I,J) = ZERO
+                     SERIAL_ELEMENT%XGL(I,J) = ZERO
                   ENDDO
                ENDDO
             ELSE

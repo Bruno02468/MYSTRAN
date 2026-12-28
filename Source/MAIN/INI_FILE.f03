@@ -54,15 +54,14 @@
                                          L2K,     L2L,     L2M,     L2N,     L2O,     L2P,     L2Q,     L2R,     L2S,     L2T,     &
                                          L3A,     L4A,     L4B,     L4C,     L4D,     L5A,     L5B,     OP2,     OU4
 
-      USE IOUNT1, ONLY                :  WRT_BUG, WRT_ERR, BUGSTAT, ERRSTAT, F06STAT, IN0STAT, IN1STAT,                            &
-                                         L1ASTAT, NEUSTAT, SEQSTAT, SPCSTAT,                                                       &
-                                         F21STAT, F22STAT, F23STAT, F24STAT, F25STAT,                                              &
-                                         L1BSTAT, L1CSTAT, L1DSTAT, L1ESTAT, L1FSTAT, L1GSTAT, L1HSTAT, L1ISTAT, L1JSTAT, L1KSTAT, &
-                                         L1LSTAT, L1MSTAT, L1NSTAT, L1OSTAT, L1PSTAT, L1QSTAT, L1RSTAT, L1SSTAT, L1TSTAT, L1USTAT, &
-                                         L1VSTAT, L1WSTAT, L1XSTAT, L1YSTAT, L1ZSTAT,                                              &
-                                         L2ASTAT, L2BSTAT, L2CSTAT, L2DSTAT, L2ESTAT, L2FSTAT, L2GSTAT, L2HSTAT, L2ISTAT, L2JSTAT, &
-                                         L2KSTAT, L2LSTAT, L2MSTAT, L2NSTAT, L2OSTAT, L2PSTAT, L2QSTAT, L2RSTAT, L2SSTAT, L2TSTAT, &
-                                         L3ASTAT, L4ASTAT, L4BSTAT, L4CSTAT, L4DSTAT, L5ASTAT, L5BSTAT, OP2STAT, OU4STAT
+      USE IOUNT1, ONLY            :  WRT_ERR, BUGSTAT, ERRSTAT, F06STAT, IN0STAT, IN1STAT, L1ASTAT, NEUSTAT, SEQSTAT, &
+                                         SPCSTAT, F21STAT, F22STAT, F23STAT, F24STAT, F25STAT, L1BSTAT, L1CSTAT, L1DSTAT, &
+                                         L1ESTAT, L1FSTAT, L1GSTAT, L1HSTAT, L1ISTAT, L1JSTAT, L1KSTAT, L1LSTAT, L1MSTAT, &
+                                         L1NSTAT, L1OSTAT, L1PSTAT, L1QSTAT, L1RSTAT, L1SSTAT, L1TSTAT, L1USTAT, L1VSTAT, &
+                                         L1WSTAT, L1XSTAT, L1YSTAT, L1ZSTAT, L2ASTAT, L2BSTAT, L2CSTAT, L2DSTAT, L2ESTAT, &
+                                         L2FSTAT, L2GSTAT, L2HSTAT, L2ISTAT, L2JSTAT, L2KSTAT, L2LSTAT, L2MSTAT, L2NSTAT, &
+                                         L2OSTAT, L2PSTAT, L2QSTAT, L2RSTAT, L2SSTAT, L2TSTAT, L3ASTAT, L4ASTAT, L4BSTAT, &
+                                         L4CSTAT, L4DSTAT, L5ASTAT, L5BSTAT, OP2STAT, OU4STAT
 
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, ECHO, IERRFL, INI_ENTRY_LEN, JF, LINKNO_START, PRINTENV,                    &
                                          PROG_NAME
@@ -932,7 +931,7 @@ j_do:       DO J=1,8                                       ! CYCLE through 8 cha
 ! Prints Bulk Data card errors and warnings
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  WRT_BUG, WRT_ERR
+      USE IOUNT1, ONLY            :  WRT_ERR
       USE SCONTR, ONLY                :  IERRFL
 
       IMPLICIT NONE
@@ -978,7 +977,7 @@ j_do:       DO J=1,8                                       ! CYCLE through 8 cha
 ! Shifts an 8 character string so that it is left adjusted
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  WRT_BUG, WRT_ERR
+      USE IOUNT1, ONLY            :  WRT_ERR
       USE SCONTR, ONLY                :  BLNK_SUB_NAM
       USE TIMDAT, ONLY                :  TSEC
 
@@ -1016,7 +1015,7 @@ j_do:       DO J=1,8                                       ! CYCLE through 8 cha
 ! Reads a field of CHARACTER data that can be 1 to 8 chars in length
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  WRT_BUG, WRT_ERR, ERR, F06
+      USE IOUNT1, ONLY            :  WRT_ERR, ERR, F06
       USE SCONTR, ONLY                :  IERRFL, FATAL_ERR
 
       IMPLICIT NONE

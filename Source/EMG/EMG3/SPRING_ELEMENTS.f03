@@ -34,7 +34,8 @@
 
    CONTAINS
 
-      SUBROUTINE BUSH ( INT_ELEM_ID, OPT, WRITE_WARN )
+      RECURSIVE SUBROUTINE BUSH ( CTX, INT_ELEM_ID, OPT, WRITE_WARN )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calculates, for BUSH element
 
@@ -46,15 +47,15 @@
       USE SCONTR, ONLY                :  BLNK_SUB_NAM
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO
-      USE MODEL_STUF, ONLY            :  BE1, BE2, BUSH_DXA, BUSH_DXB, BUSH_DY, BUSH_DZ, EPROP, KE, OFFDIS_GA_GB, SE1, SE2
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
       USE FULL_MATRIX_ALGEBRA, ONLY   :  MATMULT_FFF
       USE RESULT_FORMATTING, ONLY     :  WRT_REAL_TO_CHAR_VAR
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'BUSH'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'BUSH'
       CHARACTER(LEN=*) , INTENT(IN)   :: WRITE_WARN        ! If 'Y" write warning messages, otherwise do not
       CHARACTER(1*BYTE), INTENT(IN)   :: OPT(6)            ! 'Y'/'N' flags for whether to calc certain elem matrices
 
@@ -73,10 +74,10 @@
 ! **********************************************************************************************************************************
 ! Initialize:
 
-      BUSH_DXA = OFFDIS_GA_GB(1,1)
-      BUSH_DY  = OFFDIS_GA_GB(1,2)
-      BUSH_DZ  = OFFDIS_GA_GB(1,3)
-      BUSH_DXB = OFFDIS_GA_GB(2,1)
+      CTX%BUSH_DXA = CTX%OFFDIS_GA_GB(1,1)
+      CTX%BUSH_DY  = CTX%OFFDIS_GA_GB(1,2)
+      CTX%BUSH_DZ  = CTX%OFFDIS_GA_GB(1,3)
+      CTX%BUSH_DXB = CTX%OFFDIS_GA_GB(2,1)
 
 ! Calc stiffness matrix
 
@@ -84,34 +85,34 @@
 
          DO I=1,12
             DO J=1,12
-               KE(I,J) = ZERO
+               CTX%KE(I,J) = ZERO
             ENDDO
          ENDDO
 
-         KE( 1, 1) =  EPROP(1)                             ! NB *** new 09/10/21. Big change. KE (before offsets): just EPROP vals
-         KE( 2, 2) =  EPROP(2)
-         KE( 3, 3) =  EPROP(3)
-         KE( 4, 4) =  EPROP(4)
-         KE( 5, 5) =  EPROP(5)
-         KE( 6, 6) =  EPROP(6)
+         CTX%KE( 1, 1) =  CTX%EPROP(1)                             ! NB *** new 09/10/21. Big change. KE (before offsets): just EPROP vals
+         CTX%KE( 2, 2) =  CTX%EPROP(2)
+         CTX%KE( 3, 3) =  CTX%EPROP(3)
+         CTX%KE( 4, 4) =  CTX%EPROP(4)
+         CTX%KE( 5, 5) =  CTX%EPROP(5)
+         CTX%KE( 6, 6) =  CTX%EPROP(6)
 
-         KE( 7, 7) =  KE( 1, 1)
-         KE( 8, 8) =  KE( 2, 2)
-         KE( 9, 9) =  KE( 3, 3)
-         KE(10,10) =  KE( 4, 4)
-         KE(11,11) =  KE( 5, 5)
-         KE(12,12) =  KE( 6, 6)
+         CTX%KE( 7, 7) =  CTX%KE( 1, 1)
+         CTX%KE( 8, 8) =  CTX%KE( 2, 2)
+         CTX%KE( 9, 9) =  CTX%KE( 3, 3)
+         CTX%KE(10,10) =  CTX%KE( 4, 4)
+         CTX%KE(11,11) =  CTX%KE( 5, 5)
+         CTX%KE(12,12) =  CTX%KE( 6, 6)
 
-         KE( 1, 7) = -KE( 1, 1)
-         KE( 2, 8) = -KE( 2, 2)
-         KE( 3, 9) = -KE( 3, 3)
-         KE( 4,10) = -KE( 4, 4)
-         KE( 5,11) = -KE( 5, 5)
-         KE( 6,12) = -KE( 6, 6)
+         CTX%KE( 1, 7) = -CTX%KE( 1, 1)
+         CTX%KE( 2, 8) = -CTX%KE( 2, 2)
+         CTX%KE( 3, 9) = -CTX%KE( 3, 3)
+         CTX%KE( 4,10) = -CTX%KE( 4, 4)
+         CTX%KE( 5,11) = -CTX%KE( 5, 5)
+         CTX%KE( 6,12) = -CTX%KE( 6, 6)
 
          DO I=1,12
             DO J=I,12
-               KE(J,I) = KE(I,J)
+               CTX%KE(J,I) = CTX%KE(I,J)
             ENDDO
          ENDDO
 
@@ -126,10 +127,10 @@
 
       IF (OPT(3) == 'Y') THEN
                                                            ! Calc SEi stress recovery matrices
-         STRE_RCV(1) = EPROP(19)                           ! --- Stress/strain recovery coefficients from PBUSH entry
-         STRE_RCV(2) = EPROP(20)
-         STRN_RCV(1) = EPROP(21)
-         STRN_RCV(2) = EPROP(22)
+         STRE_RCV(1) = CTX%EPROP(19)                           ! --- Stress/strain recovery coefficients from PBUSH entry
+         STRE_RCV(2) = CTX%EPROP(20)
+         STRN_RCV(1) = CTX%EPROP(21)
+         STRN_RCV(2) = CTX%EPROP(22)
 
          DO I=1,6
             DO J=1,12
@@ -146,16 +147,16 @@
          DUM0(5,11) =  STRE_RCV(2)
          DUM0(6,12) =  STRE_RCV(2)
 
-         DUM0(4, 8) =  STRE_RCV(2)*BUSH_DZ
-         DUM0(4, 9) = -STRE_RCV(2)*BUSH_DY
-         DUM0(5, 7) = -STRE_RCV(2)*BUSH_DZ
-         DUM0(5, 9) = -STRE_RCV(2)*BUSH_DXB
-         DUM0(6, 7) =  STRE_RCV(2)*BUSH_DY
-         DUM0(6, 8) =  STRE_RCV(2)*BUSH_DXB
+         DUM0(4, 8) =  STRE_RCV(2)*CTX%BUSH_DZ
+         DUM0(4, 9) = -STRE_RCV(2)*CTX%BUSH_DY
+         DUM0(5, 7) = -STRE_RCV(2)*CTX%BUSH_DZ
+         DUM0(5, 9) = -STRE_RCV(2)*CTX%BUSH_DXB
+         DUM0(6, 7) =  STRE_RCV(2)*CTX%BUSH_DY
+         DUM0(6, 8) =  STRE_RCV(2)*CTX%BUSH_DXB
 
          DO I=1,12
             DO J=1,12
-               STIFF(I,J) = KE(I,J)
+               STIFF(I,J) = CTX%KE(I,J)
             ENDDO
          ENDDO
 
@@ -163,28 +164,28 @@
 
          DO    I=1,3                                                                                                                                                                        !    ---    SEi
             DO    J=1,12
-               SE1(I,J,1) = DUM1(I  ,J)
-               SE2(I,J,1) = DUM1(I+3,J)
+               CTX%SE1(I,J,1) = DUM1(I  ,J)
+               CTX%SE2(I,J,1) = DUM1(I+3,J)
             ENDDO
          ENDDO
 
-         BE1(1, 1,1) = -STRN_RCV(1)                        ! Calc BEi strain recovery matrices
-         BE1(1, 7,1) =  STRN_RCV(1)
+         CTX%BE1(1, 1,1) = -STRN_RCV(1)                        ! Calc BEi strain recovery matrices
+         CTX%BE1(1, 7,1) =  STRN_RCV(1)
 
-         BE1(2, 2,1) = -STRN_RCV(1)
-         BE1(2, 8,1) =  STRN_RCV(1)
+         CTX%BE1(2, 2,1) = -STRN_RCV(1)
+         CTX%BE1(2, 8,1) =  STRN_RCV(1)
 
-         BE1(3, 3,1) = -STRN_RCV(1)
-         BE1(3, 9,1) =  STRN_RCV(1)
+         CTX%BE1(3, 3,1) = -STRN_RCV(1)
+         CTX%BE1(3, 9,1) =  STRN_RCV(1)
 
-         BE2(1, 4,1) = -STRN_RCV(2)
-         BE2(1,10,1) =  STRN_RCV(2)
+         CTX%BE2(1, 4,1) = -STRN_RCV(2)
+         CTX%BE2(1,10,1) =  STRN_RCV(2)
 
-         BE2(2, 5,1) = -STRN_RCV(2)
-         BE2(2,11,1) =  STRN_RCV(2)
+         CTX%BE2(2, 5,1) = -STRN_RCV(2)
+         CTX%BE2(2,11,1) =  STRN_RCV(2)
 
-         BE2(3, 6,1) = -STRN_RCV(2)
-         BE2(3,12,1) =  STRN_RCV(2)
+         CTX%BE2(3, 6,1) = -STRN_RCV(2)
+         CTX%BE2(3,12,1) =  STRN_RCV(2)
 
       ENDIF
 
@@ -197,7 +198,8 @@
       END SUBROUTINE BUSH
 
 
-      SUBROUTINE ELAS1 ( OPT, WRITE_WARN )
+      RECURSIVE SUBROUTINE ELAS1 ( CTX, OPT, WRITE_WARN )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calculates 1-D scalar spring matrices in global coordinate system
 
@@ -206,14 +208,14 @@
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
       USE SCONTR, ONLY                :  BLNK_SUB_NAM
-      USE MODEL_STUF, ONLY            :  BGRID, ELAS_COMP, EPROP, FCONV, KE, SE1, TYPE
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
       USE DOF_ARRAY_INDEXING, ONLY    :  GET_GRID_NUM_COMPS
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'ELAS1'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'ELAS1'
       CHARACTER(1*BYTE), INTENT(IN)   :: OPT(6)            ! 'Y'/'N' flags for whether to calc certain elem matrices
       CHARACTER(LEN=*), INTENT(IN)    :: WRITE_WARN        ! If 'Y" write warning messages, otherwise do not
 
@@ -228,32 +230,32 @@
 ! **********************************************************************************************************************************
 ! Set element property and material constants
 
-      K        = EPROP(1)
-      IF ((TYPE(1:5) == 'ELAS1') .OR. (TYPE(1:5) == 'ELAS2') .OR. (TYPE(1:5) == 'ELAS3')) THEN
-         FCONV(1) = EPROP(3)
+      K        = CTX%EPROP(1)
+      IF ((CTX%TYPE(1:5) == 'ELAS1') .OR. (CTX%TYPE(1:5) == 'ELAS2') .OR. (CTX%TYPE(1:5) == 'ELAS3')) THEN
+         CTX%FCONV(1) = CTX%EPROP(3)
       ELSE
-         FCONV(1) = 0.0
+         CTX%FCONV(1) = 0.0
       ENDIF
-      I1       = ELAS_COMP(1)
-      CALL GET_GRID_NUM_COMPS ( BGRID(1), NUM_COMPS_GRID_1, SUBR_NAME )
-      I2       = NUM_COMPS_GRID_1 + ELAS_COMP(2)
+      I1       = CTX%ELAS_COMP(1)
+      CALL GET_GRID_NUM_COMPS ( CTX%BGRID(1), NUM_COMPS_GRID_1, SUBR_NAME )
+      I2       = NUM_COMPS_GRID_1 + CTX%ELAS_COMP(2)
 
 ! **********************************************************************************************************************************
 ! Calculate the element stiffness matrix in global coordinates.
 
       IF (OPT(4) == 'Y') THEN
-         KE(I1,I1) =  K
-         KE(I1,I2) = -KE(I1,I1)
-         KE(I2,I1) = -KE(I1,I1)
-         KE(I2,I2) =  KE(I1,I1)
+         CTX%KE(I1,I1) =  K
+         CTX%KE(I1,I2) = -CTX%KE(I1,I1)
+         CTX%KE(I2,I1) = -CTX%KE(I1,I1)
+         CTX%KE(I2,I2) =  CTX%KE(I1,I1)
       ENDIF
 
 ! **********************************************************************************************************************************
 ! Calculate SE1 matrix for force recovery.
 
       IF (OPT(3) == 'Y') THEN
-         SE1(1,I1,1) =  K
-         SE1(1,I2,1) = -K
+         CTX%SE1(1,I1,1) =  K
+         CTX%SE1(1,I2,1) = -K
       ENDIF
 
 

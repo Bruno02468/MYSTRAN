@@ -34,7 +34,8 @@
 
    CONTAINS
 
-      SUBROUTINE QPLT3 ( OPT, AREA_QUAD, XSD, YSD, BIG_BB )
+      RECURSIVE SUBROUTINE QPLT3 ( CTX, OPT, AREA_QUAD, XSD, YSD, BIG_BB )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! MIN4T quadrilateral thick (Mindlin) plate bending plate element. This is made of 4 non-overlapping MIN3 trianglau elements with
 ! the central point reduced out using either Kirchoff restraints or static condensation (user controlled via PARAM MIN4TRED).
@@ -83,8 +84,6 @@
       USE CONSTANTS_1, ONLY           :  ZERO, QUARTER, HALF, ONE, TWO, FOUR, CONV_RAD_DEG, PI
       USE PARAMS, ONLY                :  MIN4TRED
       USE MACHINE_PARAMS, ONLY        :  MACH_SFMIN
-      USE MODEL_STUF, ONLY            :  BE2, BE3, DT, EID, ELDOF, EMG_IFE, ERR_SUB_NAM,NUM_EMG_FATAL_ERRS,                        &
-                                         FCONV, KE, PHI_SQ, PPE, PTE, SE2, SE3, TE, XEB, XEL
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
@@ -93,8 +92,9 @@
       USE TRIANGULAR_SHELL_ELEMENTS, ONLY:  TPLT2
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'QPLT3'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'QPLT3'
       CHARACTER(1*BYTE), INTENT(IN)   :: OPT(6)            ! 'Y'/'N' flags for whether to calc certain elem matrices.
       CHARACTER(1*BYTE)               :: OPT_MIN4T(6)      ! Values of OPT to use in this subr. We need OPT(4) = 'Y' if the
 !                                                            MIN4T reduction technique is static condensation (MIN4TRED = 'STC')
@@ -128,12 +128,12 @@
 
       INTEGER(LONG)                   :: I,J,K             ! DO loop indices or counters
       INTEGER(LONG)                   :: II,JJ,KK          ! DO loop indices or counters
-      INTEGER(LONG)                   :: IERROR    = 0     ! Local error indicator
+      INTEGER(LONG)                   :: IERROR         ! Local error indicator
 
       INTEGER(LONG), PARAMETER        :: NUM_TRIAS = 4     ! DO NOT CHANGE THIS. Num of triangles that subdivide the QUAD4
 !                                                            ------------------
 
-      INTEGER(LONG)                   :: PROG_ERR  = 0     ! Local error indicator
+      INTEGER(LONG)                   :: PROG_ERR       ! Local error indicator
       INTEGER(LONG)                   :: TRIA_NUM          ! 1, 2, 3, or 4 designator of a subtriangle of the quad
 
 
@@ -142,7 +142,7 @@
       REAL(DOUBLE) , INTENT(IN)       :: YSD(4)            ! Diffs in y coords of quad sides in local coords
 
                                                            ! Strain-displ matrix for bending for all DOF's
-      REAL(DOUBLE) , INTENT(OUT)      :: BIG_BB(3,ELDOF,4)
+      REAL(DOUBLE) , INTENT(OUT)      :: BIG_BB(3,CTX%ELDOF,4)
 
       REAL(DOUBLE)                    :: ALPHA(4)          ! Angle (rad) between side 1-2 of a triangle and side 1-3 of the triangle
       REAL(DOUBLE)                    :: BETA(4)           ! Angle (rad) between side 1-2 of a triangle and side 2-3 of the triangle
@@ -278,6 +278,8 @@
 ! **********************************************************************************************************************************
 ! Initialize
 
+      IERROR = 0
+      PROG_ERR = 0
       CALL QPLT3_INIT
 
 ! Set OPT_MIN4T to OPT. Then set OPT_MIN4T(4) depending on the MIN4T reduction technIque. This is done since the stiffness
@@ -338,22 +340,22 @@
 
       DO I=1,5
          DO J=1,NTSUB
-            DT_QUAD(I,J) = DT(I,J)
+            DT_QUAD(I,J) = CTX%DT(I,J)
          ENDDO
       ENDDO
 
 ! Calc temperature of node 5. Use avg of the diagonal averages
 
       DO J=1,NTSUB
-         TEMP_NODE_5(J) = HALF*(HALF*(DT(1,J) + DT(3,J)) + HALF*(DT(2,J) + DT(4,J)))
+         TEMP_NODE_5(J) = HALF*(HALF*(CTX%DT(1,J) + CTX%DT(3,J)) + HALF*(CTX%DT(2,J) + CTX%DT(4,J)))
       ENDDO
 
 ! We need the coords of the intersection of the 2 diagonals. This will be the central node to which the 4 non-overlapping
 ! triangles will all connect. In local coords call these X5QL, Y5QL. First get coords of points 2-4 (pt 1 is origin)
 
-      X2QL = XEL(2,1)   ;   Y2QL = XEL(2,2)
-      X3QL = XEL(3,1)   ;   Y3QL = XEL(3,2)
-      X4QL = XEL(4,1)   ;   Y4QL = XEL(4,2)
+      X2QL = CTX%XEL(2,1)   ;   Y2QL = CTX%XEL(2,2)
+      X3QL = CTX%XEL(3,1)   ;   Y3QL = CTX%XEL(3,2)
+      X4QL = CTX%XEL(4,1)   ;   Y4QL = CTX%XEL(4,2)
 
       NUM  = Y4QL*(X2QL - X4QL) - X4QL*(Y2QL - Y4QL)
       DEN  = Y3QL*(X2QL - X4QL) - X3QL*(Y2QL - Y4QL)
@@ -379,13 +381,13 @@
 
       DO I=1,4                                             ! XQB: basic coords of all 5 quad nodes. XEB:basic coords of corner nodes
          DO J=1,3
-            XQB(I,J) = XEB(I,J)
+            XQB(I,J) = CTX%XEB(I,J)
          ENDDO
       ENDDO
 
       DO I=1,3                                             ! Transpose TE to TEt
          DO J=1,3
-            TET(I,J) = TE(J,I)
+            TET(I,J) = CTX%TE(J,I)
          ENDDO
       ENDDO
 
@@ -393,9 +395,9 @@
          XQL5(I) = XQL(5,I)
       ENDDO
 
-      CALL MATMULT_FFF ( XQL5, TE, 1, 3, 3, XQB5 )         ! Mult XQL*TEt
+      CALL MATMULT_FFF ( XQL5, CTX%TE, 1, 3, 3, XQB5 )         ! Mult XQL*TEt
       DO J=1,3                                             ! and add basic coords of node 1
-         XQB5(J) = XQB5(J) + XEB(1,J)                      ! to get basic coords of node 5
+         XQB5(J) = XQB5(J) + CTX%XEB(1,J)                      ! to get basic coords of node 5
       ENDDO
 
       DO J=1,3                                             ! Put 5th node basic coords into array XQB
@@ -429,12 +431,12 @@ trias:DO K=1,NUM_TRIAS
          ALPHA_K = ALPHA(K)
 
          MIN4T_QUAD4_TRIA_NO = K
-         CALL TPLT2 ( OPT_MIN4T, AREA_TRIA_(K), X2TL, X3TL, Y3TL, 'N', IERROR, KV_TT, PTV_TT, PPV_TT, B2V_TT, B3V_TT, S2V_TT,      &
+         CALL TPLT2 ( CTX, OPT_MIN4T, AREA_TRIA_(K), X2TL, X3TL, Y3TL, 'N', IERROR, KV_TT, PTV_TT, PPV_TT, B2V_TT, B3V_TT, S2V_TT,      &
                       S3V_TT, DUM3, MN4T_QD, TRIA_NUM, PSI )
 
-         PHI_SQ_TRIA(K) = PHI_SQ
+         PHI_SQ_TRIA(K) = CTX%PHI_SQ
 
-         FCONV3_AVG = FCONV3_AVG + FCONV(3)/NUM_TRIAS
+         FCONV3_AVG = FCONV3_AVG + CTX%FCONV(3)/NUM_TRIAS
          IF (IERROR > 0) THEN
             WRITE(ERR,99999) TRIA_NUM
             WRITE(F06,99999) TRIA_NUM
@@ -631,19 +633,19 @@ trias:DO K=1,NUM_TRIAS
 
 ! Now calc PHI_SQ for the QUAD based on the TRIA3 values
 
-      PHI_SQ = ZERO
+      CTX%PHI_SQ = ZERO
       DUM    = ZERO
 
       IF (DEBUG(172) == 0) THEN
          DO I=1,NUM_TRIAS                                  ! Use simple average of the 4 TRIA3 PHI_SQ values
             DUM = DUM + PHI_SQ_TRIA(I)
          ENDDO
-         PHI_SQ = DUM/NUM_TRIAS
+         CTX%PHI_SQ = DUM/NUM_TRIAS
       ELSE
          DO I=1,NUM_TRIAS                                  ! Use area weighted average of the 4 TRIA3 PHI_SQ values
             DUM = DUM + PHI_SQ_TRIA(I)*AREA_TRIA_(I)
          ENDDO
-         PHI_SQ = DUM/AREA_QUAD
+         CTX%PHI_SQ = DUM/AREA_QUAD
       ENDIF
 
 
@@ -785,15 +787,15 @@ trias:DO K=1,NUM_TRIAS
 
       ELSE
 
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
             WRITE(ERR,1929) MIN4TRED
             WRITE(F06,1929) MIN4TRED
          ELSE
-            IF (NUM_EMG_FATAL_ERRS <= MEFE) THEN
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1) = 1929
+            IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1) = 1929
             ENDIF
          ENDIF
 
@@ -815,7 +817,7 @@ trias:DO K=1,NUM_TRIAS
       DO I=1,3
          DO J=1,12
             DO K=1,5
-               BE2(I,IDM(J),K) = B2M_QQ_4(I,J,K)
+               CTX%BE2(I,IDM(J),K) = B2M_QQ_4(I,J,K)
             ENDDO
          ENDDO
       ENDDO
@@ -823,7 +825,7 @@ trias:DO K=1,NUM_TRIAS
       DO I=1,3
          DO J=1,12
             DO K=1,5
-               BE3(I,IDM(J),K) = B3M_QQ_4(I,J,K)
+               CTX%BE3(I,IDM(J),K) = B3M_QQ_4(I,J,K)
             ENDDO
          ENDDO
       ENDDO
@@ -832,7 +834,7 @@ trias:DO K=1,NUM_TRIAS
 
          DO I=1,12
             DO J=1,NTSUB
-               PTE(IDM(I),J) = PTM_QQ_4(I,J)
+               CTX%PTE(IDM(I),J) = PTM_QQ_4(I,J)
             ENDDO
          ENDDO
 
@@ -843,7 +845,7 @@ trias:DO K=1,NUM_TRIAS
          DO I=1,3
             DO J=1,12
                DO K=1,5
-                  SE2(I,IDM(J),K) = S2M_QQ_4(I,J,K)
+                  CTX%SE2(I,IDM(J),K) = S2M_QQ_4(I,J,K)
                ENDDO
             ENDDO
          ENDDO
@@ -851,7 +853,7 @@ trias:DO K=1,NUM_TRIAS
          DO I=1,3
             DO J=1,12
                DO K=1,5
-                  SE3(I,IDM(J),K) = S3M_QQ_4(I,J,K)
+                  CTX%SE3(I,IDM(J),K) = S3M_QQ_4(I,J,K)
                ENDDO
             ENDDO
          ENDDO
@@ -862,11 +864,11 @@ trias:DO K=1,NUM_TRIAS
 
          DO I=1,12
             DO J=1,12
-               KE(IDM(I),IDM(J)) = KE(IDM(I),IDM(J)) + KM_QQ_4(I,J)
+               CTX%KE(IDM(I),IDM(J)) = CTX%KE(IDM(I),IDM(J)) + KM_QQ_4(I,J)
             ENDDO
          ENDDO
 
-         FCONV(3) = FCONV3_AVG
+         CTX%FCONV(3) = FCONV3_AVG
 
       ENDIF
 
@@ -874,7 +876,7 @@ trias:DO K=1,NUM_TRIAS
 
          DO I=1,12
             DO J=1,NSUB
-               PPE(IDM(I),J) = PPM_QQ_4(I,J)
+               CTX%PPE(IDM(I),J) = PPM_QQ_4(I,J)
             ENDDO
          ENDDO
 
@@ -887,7 +889,7 @@ trias:DO K=1,NUM_TRIAS
 
       DO I=1,5
          DO J=1,NTSUB
-            DT(I,J) = DT_QUAD(I,J)
+            CTX%DT(I,J) = DT_QUAD(I,J)
          ENDDO
       ENDDO
 
@@ -907,12 +909,12 @@ trias:DO K=1,NUM_TRIAS
 
 ! ##################################################################################################################################
 
-      SUBROUTINE QPLT3_INIT
+      RECURSIVE SUBROUTINE QPLT3_INIT
 
       IMPLICIT NONE
 
       DO I=1,3
-         DO J=1,ELDOF
+         DO J=1,CTX%ELDOF
             DO K=1,4
                BIG_BB(I,J,K) = ZERO
             ENDDO
@@ -1015,7 +1017,7 @@ trias:DO K=1,NUM_TRIAS
 
 ! ##################################################################################################################################
 
-      SUBROUTINE ELMGM_TRIA ( TRIA, XQB, XQL, V12, V13, L12, L13, ALPHA, BETA, GAMMA, PSI, THETA, X2TL, X3TL, Y3TL, TE_TRIA )
+      RECURSIVE SUBROUTINE ELMGM_TRIA ( TRIA, XQB, XQL, V12, V13, L12, L13, ALPHA, BETA, GAMMA, PSI, THETA, X2TL, X3TL, Y3TL, TE_TRIA )
 
 ! Generates transformation matrix from one of the sub-triangles of the quad to the quad local coord system
 
@@ -1028,7 +1030,6 @@ trias:DO K=1,NUM_TRIAS
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, FATAL_ERR
       USE IOUNT1, ONLY                :  ERR, F06
       USE CONSTANTS_1, ONLY           :  ZERO, ONE
-      USE MODEL_STUF, ONLY            :  NUM_EMG_FATAL_ERRS, XTB, XTL
 
       IMPLICIT NONE
 
@@ -1081,16 +1082,16 @@ trias:DO K=1,NUM_TRIAS
          V23(2) = XQL(5,2) - XQL(2,2)
 
          DO J=1,NTSUB
-            DT(1,J) = DT_QUAD(1,J)                         ! Node 1 of tria 1 is node 1 of the quad
-            DT(2,J) = DT_QUAD(2,J)                         ! Node 2 of tria 1 is node 2 of the quad
-            DT(3,J) = TEMP_NODE_5(J)                       ! Node 3 of tria 1 is node 5 of the quad
-            DT(4,J) = DT_QUAD(5,J)                         ! Gradient is DT(3) for tria and DT(4) from quad
+            CTX%DT(1,J) = DT_QUAD(1,J)                         ! Node 1 of tria 1 is node 1 of the quad
+            CTX%DT(2,J) = DT_QUAD(2,J)                         ! Node 2 of tria 1 is node 2 of the quad
+            CTX%DT(3,J) = TEMP_NODE_5(J)                       ! Node 3 of tria 1 is node 5 of the quad
+            CTX%DT(4,J) = DT_QUAD(5,J)                         ! Gradient is DT(3) for tria and DT(4) from quad
          ENDDO
 
          DO J=1,3
-            XTB(1,J) = XQB(1,J)
-            XTB(2,J) = XQB(2,J)
-            XTB(3,J) = XQB(5,J)
+            CTX%XTB(1,J) = XQB(1,J)
+            CTX%XTB(2,J) = XQB(2,J)
+            CTX%XTB(3,J) = XQB(5,J)
          ENDDO
 
       ELSE IF (TRIA == 2) THEN                             ! This triangle connects to nodes 2-3-5
@@ -1105,16 +1106,16 @@ trias:DO K=1,NUM_TRIAS
          V23(2) = XQL(5,2) - XQL(3,2)
 
          DO J=1,NTSUB
-            DT(1,J) = DT_QUAD(2,J)                         ! Node 1 of tria 2 is node 2 of the quad
-            DT(2,J) = DT_QUAD(3,J)                         ! Node 2 of tria 2 is node 3 of the quad
-            DT(3,J) = TEMP_NODE_5(J)                       ! Node 3 of tria 2 is node 5 of the quad
-            DT(4,J) = DT_QUAD(5,J)                         ! Gradient is DT(3) for tria and DT(4) from quad
+            CTX%DT(1,J) = DT_QUAD(2,J)                         ! Node 1 of tria 2 is node 2 of the quad
+            CTX%DT(2,J) = DT_QUAD(3,J)                         ! Node 2 of tria 2 is node 3 of the quad
+            CTX%DT(3,J) = TEMP_NODE_5(J)                       ! Node 3 of tria 2 is node 5 of the quad
+            CTX%DT(4,J) = DT_QUAD(5,J)                         ! Gradient is DT(3) for tria and DT(4) from quad
          ENDDO
 
          DO J=1,3
-            XTB(1,J) = XQB(2,J)
-            XTB(2,J) = XQB(3,J)
-            XTB(3,J) = XQB(5,J)
+            CTX%XTB(1,J) = XQB(2,J)
+            CTX%XTB(2,J) = XQB(3,J)
+            CTX%XTB(3,J) = XQB(5,J)
          ENDDO
 
       ELSE IF (TRIA == 3) THEN                             ! This triangle connects to nodes 3-4-5
@@ -1129,16 +1130,16 @@ trias:DO K=1,NUM_TRIAS
          V23(2) = XQL(5,2) - XQL(4,2)
 
          DO J=1,NTSUB
-            DT(1,J) = DT_QUAD(3,J)                         ! Node 1 of tria 1 is node 3 of the quad
-            DT(2,J) = DT_QUAD(4,J)                         ! Node 2 of tria 1 is node 4 of the quad
-            DT(3,J) = TEMP_NODE_5(J)                       ! Node 3 of tria 1 is node 5 of the quad
-            DT(4,J) = DT_QUAD(5,J)                         ! Gradient is DT(3) for tria and DT(4) from quad
+            CTX%DT(1,J) = DT_QUAD(3,J)                         ! Node 1 of tria 1 is node 3 of the quad
+            CTX%DT(2,J) = DT_QUAD(4,J)                         ! Node 2 of tria 1 is node 4 of the quad
+            CTX%DT(3,J) = TEMP_NODE_5(J)                       ! Node 3 of tria 1 is node 5 of the quad
+            CTX%DT(4,J) = DT_QUAD(5,J)                         ! Gradient is DT(3) for tria and DT(4) from quad
          ENDDO
 
          DO J=1,3
-            XTB(1,J) = XQB(3,J)
-            XTB(2,J) = XQB(4,J)
-            XTB(3,J) = XQB(5,J)
+            CTX%XTB(1,J) = XQB(3,J)
+            CTX%XTB(2,J) = XQB(4,J)
+            CTX%XTB(3,J) = XQB(5,J)
          ENDDO
 
       ELSE IF (TRIA == 4) THEN                             ! This triangle connects to nodes 4-1-5
@@ -1153,31 +1154,31 @@ trias:DO K=1,NUM_TRIAS
          V23(2) = XQL(5,2) - XQL(1,2)
 
          DO J=1,NTSUB
-            DT(1,J) = DT_QUAD(4,J)                         ! Node 1 of tria 1 is node 4 of the quad
-            DT(2,J) = DT_QUAD(1,J)                         ! Node 2 of tria 1 is node 1 of the quad
-            DT(3,J) = TEMP_NODE_5(J)                       ! Node 3 of tria 1 is node 5 of the quad
-            DT(4,J) = DT_QUAD(5,J)                         ! Gradient is DT(3) for tria and DT(4) from quad
+            CTX%DT(1,J) = DT_QUAD(4,J)                         ! Node 1 of tria 1 is node 4 of the quad
+            CTX%DT(2,J) = DT_QUAD(1,J)                         ! Node 2 of tria 1 is node 1 of the quad
+            CTX%DT(3,J) = TEMP_NODE_5(J)                       ! Node 3 of tria 1 is node 5 of the quad
+            CTX%DT(4,J) = DT_QUAD(5,J)                         ! Gradient is DT(3) for tria and DT(4) from quad
          ENDDO
 
          DO J=1,3
-            XTB(1,J) = XQB(4,J)
-            XTB(2,J) = XQB(1,J)
-            XTB(3,J) = XQB(5,J)
+            CTX%XTB(1,J) = XQB(4,J)
+            CTX%XTB(2,J) = XQB(1,J)
+            CTX%XTB(3,J) = XQB(5,J)
          ENDDO
 
       ELSE
 
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          PROG_ERR = PROG_ERR + 1
          IF (WRT_ERR > 0) THEN
             WRITE(ERR,1907) SUBR_NAME, TRIA
             WRITE(F06,1907) SUBR_NAME, TRIA
          ELSE
-            IF (NUM_EMG_FATAL_ERRS <= MEFE) THEN
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1) = 1907
-               EMG_IFE(NUM_EMG_FATAL_ERRS,2) = TRIA
+            IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1) = 1907
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,2) = TRIA
             ENDIF
          ENDIF
          RETURN
@@ -1208,13 +1209,13 @@ trias:DO K=1,NUM_TRIAS
 
       DO I=1,3
          DO J=1,3
-            XTL(I,J) = ZERO
+            CTX%XTL(I,J) = ZERO
          ENDDO
       ENDDO
 
-      XTL(2,1) = X2TL
-      XTL(3,1) = X3TL
-      XTL(3,2) = Y3TL
+      CTX%XTL(2,1) = X2TL
+      CTX%XTL(3,1) = X3TL
+      CTX%XTL(3,2) = Y3TL
 
 ! Calculate PSI, angle to rotate ortho mat'l props for this triangle (in subr TPLT2)
 
@@ -1243,13 +1244,12 @@ trias:DO K=1,NUM_TRIAS
 
 ! ##################################################################################################################################
 
-      SUBROUTINE B54_REDUCTION ( XQL, IERROR )
+      RECURSIVE SUBROUTINE B54_REDUCTION ( XQL, IERROR )
 
       USE CONSTANTS_1, ONLY           :  ZERO, QUARTER, HALF, ONE
       USE SCONTR, ONLY                :  FATAL_ERR
       USE IOUNT1, ONLY                :  ERR, F06
       USE PARAMS, ONLY                :  EPSIL
-      USE MODEL_STUF,ONLY             :  NUM_EMG_FATAL_ERRS
 
       IMPLICIT NONE
 
@@ -1304,16 +1304,16 @@ trias:DO K=1,NUM_TRIAS
 
       DET_ATA = ATA(1,1)*ATA(2,2) - ATA(1,2)*ATA(2,1)
       IF (DABS(DET_ATA) < EPS1) THEN
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          IERROR = IERROR + 1
          IF (WRT_ERR > 0) THEN
             WRITE(ERR,1922) DET_ATA, SUBR_NAME
             WRITE(F06,1922) DET_ATA, SUBR_NAME
          ELSE
-            IF (NUM_EMG_FATAL_ERRS <= MEFE) THEN
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1) = 1922
+            IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1) = 1922
             ENDIF
          ENDIF
       ENDIF
@@ -1490,7 +1490,7 @@ trias:DO K=1,NUM_TRIAS
 
 ! ##################################################################################################################################
 
-      SUBROUTINE STATIC_CONDENSATION
+      RECURSIVE SUBROUTINE STATIC_CONDENSATION
 
       USE CONSTANTS_1, ONLY           :  ZERO, ONE
 
@@ -1550,8 +1550,8 @@ trias:DO K=1,NUM_TRIAS
 
       CALL INVERT_33_MAT ( 'KOO', KOO, KOOI, 1.0D50*MACH_SFMIN, DET_KOO, IERR, SUM_DIAGS, SUM_OFF_DIAGS )
       IF (IERR /= 0) THEN
-         WRITE(ERR,1947) EID, SUBR_NAME
-         WRITE(F06,1947) EID, SUBR_NAME
+         WRITE(ERR,1947) CTX%EID, SUBR_NAME
+         WRITE(F06,1947) CTX%EID, SUBR_NAME
          IF (DEBUG(188) == 0) THEN
             FATAL_ERR = FATAL_ERR + 1
             CALL OUTA_HERE ( 'Y' )
@@ -1733,7 +1733,7 @@ trias:DO K=1,NUM_TRIAS
 
 ! ##################################################################################################################################
 
-      SUBROUTINE INVERT_33_MAT ( MAT_A_NAME, A, AI, SMALL_NUM, DETA, IERR, SUM_DIAGS, SUM_OFF_DIAGS )
+      RECURSIVE SUBROUTINE INVERT_33_MAT ( MAT_A_NAME, A, AI, SMALL_NUM, DETA, IERR, SUM_DIAGS, SUM_OFF_DIAGS )
 
 ! Inverts an input 3x3 matrix A (and calls the inverse AI) and, optionally, checks that A*AI is the identity matrix
 
@@ -1779,9 +1779,9 @@ trias:DO K=1,NUM_TRIAS
       IF (DABS(DETA) <= SMALL_NUM) THEN
 
          IERR = 1
-         WRITE(ERR,9000) EID
+         WRITE(ERR,9000) CTX%EID
          WRITE(ERR,9001) DETA, SMALL_NUM
-         WRITE(F06,9000) EID
+         WRITE(F06,9000) CTX%EID
          WRITE(F06,9001) DETA, SMALL_NUM
 
       ELSE
@@ -1848,11 +1848,10 @@ trias:DO K=1,NUM_TRIAS
 
 ! ##################################################################################################################################
 
-      SUBROUTINE DEB_QPLT3_1 ( OPT_MIN4T, WHICH )
+      RECURSIVE SUBROUTINE DEB_QPLT3_1 ( OPT_MIN4T, WHICH )
 
       USE CONSTANTS_1, ONLY            : PI, ONE80
       USE PARAMS, ONLY                 : QUADAXIS
-      USE MODEL_STUF, ONLY             : QUAD_DELTA
 
       CHARACTER(LEN=*) , INTENT(IN)   :: OPT_MIN4T(5)      ! 'Y'/'N' flags for whether certain elem matrices were calc'd
 
@@ -1870,7 +1869,7 @@ trias:DO K=1,NUM_TRIAS
          Write(f06,*)
 
          if      (quadaxis == 'SPLITD') then
-            Write(f06,2101) (180/pi)*quad_delta
+            Write(f06,2101) (180/pi)*CTX%quad_delta
          else if (quadaxis == 'SIDE12') then
             Write(f06,2102)
          endif
@@ -1879,7 +1878,7 @@ trias:DO K=1,NUM_TRIAS
          Write(f06,*) 'Matrix TE for the quad (from subr ELMGM2):'
          Write(f06,*) '-----------------------------------------'
          do i=1,3
-            Write(f06,99887) (te(i,j),j=1,3)
+            Write(f06,99887) (CTX%te(i,j),j=1,3)
          enddo
          Write(f06,*)
 
@@ -1941,7 +1940,7 @@ trias:DO K=1,NUM_TRIAS
          IF (OPT_MIN4T(2) == 'Y') THEN                                 ! Calculate thermal loads
 
             do j=1,ntsub
-               Write(f06,76859) j,tria_num,(dt(i,j),i=1,4)
+               Write(f06,76859) j,tria_num,(CTX%dt(i,j),i=1,4)
             enddo
             Write(f06,*)
 
@@ -2337,12 +2336,12 @@ trias:DO K=1,NUM_TRIAS
             Write(f06,*) 'Matrix PTE - quad thermal loads in MYSTRAN 6 DOF/grid format:'
             Write(f06,*) '------------------------------------------------------------'
             do i=1,24,6
-               Write(f06,98773) (pte(i  ,j),j=1,ntsub)
-               Write(f06,98773) (pte(i+1,j),j=1,ntsub)
-               Write(f06,98773) (pte(i+2,j),j=1,ntsub)
-               Write(f06,98773) (pte(i+3,j),j=1,ntsub)
-               Write(f06,98773) (pte(i+4,j),j=1,ntsub)
-               Write(f06,98773) (pte(i+5,j),j=1,ntsub)
+               Write(f06,98773) (CTX%pte(i  ,j),j=1,ntsub)
+               Write(f06,98773) (CTX%pte(i+1,j),j=1,ntsub)
+               Write(f06,98773) (CTX%pte(i+2,j),j=1,ntsub)
+               Write(f06,98773) (CTX%pte(i+3,j),j=1,ntsub)
+               Write(f06,98773) (CTX%pte(i+4,j),j=1,ntsub)
+               Write(f06,98773) (CTX%pte(i+5,j),j=1,ntsub)
                Write(f06,*)
             enddo
 
@@ -2353,28 +2352,28 @@ trias:DO K=1,NUM_TRIAS
             Write(f06,*) 'Matrix BE2 - quad bending strain recovery matrix in MYSTRAN 6 DOF/grid format:'
             Write(f06,*) '------------------------------------------------------------------------------'
             do i=1,3
-               Write(f06,98773) (be2(i,j,1),j=1,24)
+               Write(f06,98773) (CTX%be2(i,j,1),j=1,24)
             enddo
             Write(f06,*)
 
             Write(f06,*) 'Matrix BE3 - quad transverse shear strain recovery matrix in MYSTRAN 6 DOF/grid format:'
             Write(f06,*) '---------------------------------------------------------------------------------------'
             do i=1,2
-               Write(f06,98773) (be3(i,j,1),j=1,24)
+               Write(f06,98773) (CTX%be3(i,j,1),j=1,24)
             enddo
             Write(f06,*)
 
             Write(f06,*) 'Matrix SE2 - quad bending stress recovery matrix in MYSTRAN 6 DOF/grid format:'
             Write(f06,*) '-----------------------------------------------------------------------------'
             do i=1,3
-               Write(f06,98773) (se2(i,j,1),j=1,24)
+               Write(f06,98773) (CTX%se2(i,j,1),j=1,24)
             enddo
             Write(f06,*)
 
             Write(f06,*) 'Matrix SE3 - quad transverse shear stress recovery matrix in MYSTRAN 6 DOF/grid format:'
             Write(f06,*) '--------------------------------------------------------------------------------------'
             do i=1,2
-               Write(f06,98773) (se3(i,j,1),j=1,24)
+               Write(f06,98773) (CTX%se3(i,j,1),j=1,24)
             enddo
             Write(f06,*)
 
@@ -2385,12 +2384,12 @@ trias:DO K=1,NUM_TRIAS
             Write(f06,*) 'Matrix KE - quad stiffness in MYSTRAN 6 DOF/grid format:'
             Write(f06,*) '-------------------------------------------------------'
             do i=1,24,6
-               Write(f06,98773) (ke(i  ,j),j=1,24)
-               Write(f06,98773) (ke(i+1,j),j=1,24)
-               Write(f06,98773) (ke(i+2,j),j=1,24)
-               Write(f06,98773) (ke(i+3,j),j=1,24)
-               Write(f06,98773) (ke(i+4,j),j=1,24)
-               Write(f06,98773) (ke(i+5,j),j=1,24)
+               Write(f06,98773) (CTX%ke(i  ,j),j=1,24)
+               Write(f06,98773) (CTX%ke(i+1,j),j=1,24)
+               Write(f06,98773) (CTX%ke(i+2,j),j=1,24)
+               Write(f06,98773) (CTX%ke(i+3,j),j=1,24)
+               Write(f06,98773) (CTX%ke(i+4,j),j=1,24)
+               Write(f06,98773) (CTX%ke(i+5,j),j=1,24)
                Write(f06,*)
             enddo
 
@@ -2401,12 +2400,12 @@ trias:DO K=1,NUM_TRIAS
             Write(f06,*) 'Matrix PE - quad pressure loads in MYSTRAN 6 DOF/grid format:'
             Write(f06,*) '------------------------------------------------------------'
             do i=1,24,6
-               Write(f06,98773) (ppe(i  ,j),j=1,nsub)
-               Write(f06,98773) (ppe(i+1,j),j=1,nsub)
-               Write(f06,98773) (ppe(i+2,j),j=1,nsub)
-               Write(f06,98773) (ppe(i+3,j),j=1,nsub)
-               Write(f06,98773) (ppe(i+4,j),j=1,nsub)
-               Write(f06,98773) (ppe(i+5,j),j=1,nsub)
+               Write(f06,98773) (CTX%ppe(i  ,j),j=1,nsub)
+               Write(f06,98773) (CTX%ppe(i+1,j),j=1,nsub)
+               Write(f06,98773) (CTX%ppe(i+2,j),j=1,nsub)
+               Write(f06,98773) (CTX%ppe(i+3,j),j=1,nsub)
+               Write(f06,98773) (CTX%ppe(i+4,j),j=1,nsub)
+               Write(f06,98773) (CTX%ppe(i+5,j),j=1,nsub)
                Write(f06,*)
             enddo
 
@@ -2481,7 +2480,7 @@ trias:DO K=1,NUM_TRIAS
 
 ! ##################################################################################################################################
 
-      SUBROUTINE DEB_QPLT3_2 ( OPT_MIN4T, WHICH, REDUCTION_METH,                                                                   &
+      RECURSIVE SUBROUTINE DEB_QPLT3_2 ( OPT_MIN4T, WHICH, REDUCTION_METH,                                                                   &
                                GOAT, DUM2, KAAB, KOO, KOA, KOOI,                                                                   &
                                PTAB, PTO , DUM3, PPAB, PPO, DUM4,                                                                  &
                                S2AB, S2O , DUM5, S3AB, S3O, DUM6)

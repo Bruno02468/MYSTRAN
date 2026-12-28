@@ -95,7 +95,8 @@
    CONTAINS
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC8 ( OPT, INT_ELEM_ID )
+      RECURSIVE SUBROUTINE MITC8 ( CTX, OPT, INT_ELEM_ID )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calculates MITC8 quadrilateral element matrices:
 
@@ -109,19 +110,17 @@
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, NTSUB, NSUB
       USE NONLINEAR_PARAMS, ONLY      :  LOAD_ISTEP
-      USE MODEL_STUF, ONLY            :  PCOMP_PROPS, ELGP, KE, BE1, BE2, BE3, PHI_SQ, EPROP, PTE, TREF, DT, PPE, PRESS, ALPVEC,  &
-                                         MASS_PER_UNIT_AREA, NUM_PLIES, PLY_NUM, TPLY, ZPLY, STRESS, KED, SHELL_A, SHELL_B, SHELL_D,&
-                                         SHELL_T, SHELL_STR_ANGLE, INTL_PID, RPCOMP
+      USE MODEL_STUF, ONLY            :  RPCOMP
       USE CONSTANTS_1, ONLY           :  ZERO, HALF, ONE, QUARTER
-      USE MITC_STUF, ONLY             :  THERM_KAPPA, THERM_EPSM, THERM_GAM, THERM_EPSM_B, THERM_EPSM_4, THERM_KAPPA_4
       USE RESULT_COORDINATES, ONLY    :  ELMDIS
       USE ELEMENT_RECOVERY_SUPPORT, ONLY:  ELEM_STRE_STRN_ARRAYS
       USE MASS_DOF_EXPANSION, ONLY    :  EXPAND_MASS_DOFS
       USE COMPOSITE_SHELL_PREPARATION, ONLY:  GET_ELEM_NUM_PLIES, SHELL_ABD_MATRICES, GET_SHELL_PLY_THERMAL_DATA
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'MITC8'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'MITC8'
       CHARACTER(1*BYTE), INTENT(IN)   :: OPT(6)            ! 'Y'/'N' flags for whether to calc certain elem matrices
 
       INTEGER(LONG), INTENT(IN)       :: INT_ELEM_ID       ! Internal element ID
@@ -157,7 +156,7 @@
       REAL(DOUBLE)                    :: EPS_B(3), KAP_B(3), EPS_4(3), KAP_4(3), GAM_AUX(2)
       REAL(DOUBLE)                    :: NA(3), KA(3), QA(2), Z, Z2
       REAL(DOUBLE), ALLOCATABLE       :: PLY_A(:,:,:), PLY_T(:,:,:), PLY_ALPHA(:,:), PLY_Z(:), PLY_THICKNESS(:)
-      REAL(DOUBLE)                    :: M_1DOF(ELGP,ELGP) ! Consistent mass matrix with 1 DOF per node.
+      REAL(DOUBLE)                    :: M_1DOF(CTX%ELGP,CTX%ELGP) ! Consistent mass matrix with 1 DOF per node.
 
       REAL(DOUBLE)                    :: FORCEx, FORCEy, FORCExy ! Membrane engineering forces at a point (summed over plies)
       REAL(DOUBLE)                    :: DUM11(2,2)        ! Membrane force tensor
@@ -170,14 +169,14 @@
 ! **********************************************************************************************************************************
 ! Initialize
 
-      PHI_SQ  = ONE                                        ! No shear correction factor for this element (MIN3 only)
+      CTX%PHI_SQ  = ONE                                        ! No shear correction factor for this element (MIN3 only)
 
-      SAVED_THICK = EPROP(1)
-      IF ((PCOMP_PROPS == 'Y') .AND. (PLY_NUM > 0)) EPROP(1) = RPCOMP(INTL_PID,6)
+      SAVED_THICK = CTX%EPROP(1)
+      IF ((CTX%PCOMP_PROPS == 'Y') .AND. (CTX%PLY_NUM > 0)) CTX%EPROP(1) = RPCOMP(CTX%INTL_PID,6)
 
-      CALL MITC8_INITIALIZE
+      CALL MITC8_INITIALIZE ( CTX )
 
-      CALL MITC8_TYING_STRAINS
+      CALL MITC8_TYING_STRAINS ( CTX )
 
       CALL MITC8_QUADRATURE ( RIP, SIP, WIP )
 
@@ -191,17 +190,17 @@
 
          DO I=1,NIP
             CALL MITC8_SHAPE_FUNCTIONS ( RIP(I), SIP(I), H, DH )
-            CALL MITC8_COVARIANT_BASIS ( RIP(I), SIP(I), ZERO, G )
+            CALL MITC8_COVARIANT_BASIS ( CTX, RIP(I), SIP(I), ZERO, G )
             AREAV  = CROSS3( G(:,1), G(:,2) )
             INTFAC = DSQRT(DOT_PRODUCT(AREAV, AREAV))*WIP(I)
-            DO K=1,ELGP
-               DO L=1,ELGP
-                  M_1DOF(K,L) = M_1DOF(K,L) + H(K)*H(L)*MASS_PER_UNIT_AREA*INTFAC
+            DO K=1,CTX%ELGP
+               DO L=1,CTX%ELGP
+                  M_1DOF(K,L) = M_1DOF(K,L) + H(K)*H(L)*CTX%MASS_PER_UNIT_AREA*INTFAC
                ENDDO
             ENDDO
          ENDDO
 
-         CALL EXPAND_MASS_DOFS ( M_1DOF )
+         CALL EXPAND_MASS_DOFS ( CTX, M_1DOF )
 
       ENDIF
 
@@ -213,30 +212,30 @@
 
       IF (OPT(4) == 'Y') THEN
 
-         KE(1:NDOF,1:NDOF) = ZERO
+         CTX%KE(1:NDOF,1:NDOF) = ZERO
 
          DO I=1,NIP
             R = RIP(I)
             S = SIP(I)
 
-            CALL MITC8_BMBS ( R, S, BMI3, BBI3, BSI2 )
+            CALL MITC8_BMBS ( CTX, R, S, BMI3, BBI3, BSI2 )
 
-            CALL MITC8_COVARIANT_BASIS ( R, S, ZERO, G )
+            CALL MITC8_COVARIANT_BASIS ( CTX, R, S, ZERO, G )
             AREAV  = CROSS3( G(:,1), G(:,2) )
             INTFAC = DSQRT(DOT_PRODUCT(AREAV, AREAV))*WIP(I)
 
-            KE(1:NDOF,1:NDOF) = KE(1:NDOF,1:NDOF) +                                                                                &
-                               ( MATMUL( TRANSPOSE(BMI3), MATMUL( SHELL_A, BMI3 ) )                                                &
-                               + MATMUL( TRANSPOSE(BBI3), MATMUL( SHELL_D, BBI3 ) )                                                &
-                               + MATMUL( TRANSPOSE(BSI2), MATMUL( SHELL_T, BSI2 ) )                                                &
-                               + MATMUL( TRANSPOSE(BMI3), MATMUL( SHELL_B, BBI3 ) )                                                &
-                               + MATMUL( TRANSPOSE(BBI3), MATMUL( TRANSPOSE(SHELL_B), BMI3 ) ) ) * INTFAC
+            CTX%KE(1:NDOF,1:NDOF) = CTX%KE(1:NDOF,1:NDOF) +                                                                                &
+                               ( MATMUL( TRANSPOSE(BMI3), MATMUL( CTX%SHELL_A, BMI3 ) )                                                &
+                               + MATMUL( TRANSPOSE(BBI3), MATMUL( CTX%SHELL_D, BBI3 ) )                                                &
+                               + MATMUL( TRANSPOSE(BSI2), MATMUL( CTX%SHELL_T, BSI2 ) )                                                &
+                               + MATMUL( TRANSPOSE(BMI3), MATMUL( CTX%SHELL_B, BBI3 ) )                                                &
+                               + MATMUL( TRANSPOSE(BBI3), MATMUL( TRANSPOSE(CTX%SHELL_B), BMI3 ) ) ) * INTFAC
          ENDDO
                                                            ! Symmetrize (round-off only)
          DO I=2,NDOF
             DO J=1,I-1
-               KE(I,J) = HALF*(KE(I,J) + KE(J,I))
-               KE(J,I) = KE(I,J)
+               CTX%KE(I,J) = HALF*(CTX%KE(I,J) + CTX%KE(J,I))
+               CTX%KE(J,I) = CTX%KE(I,J)
             ENDDO
          ENDDO
 
@@ -250,28 +249,28 @@
 
       IF (OPT(2) == 'Y') THEN
 
-         PTE(1:NDOF,1:NTSUB) = ZERO
+         CTX%PTE(1:NDOF,1:NTSUB) = ZERO
          UNIT_PTE_G(:)       = ZERO
-         IF (PCOMP_PROPS == 'Y') THEN
-            CALL GET_SHELL_PLY_THERMAL_DATA ( INT_ELEM_ID, PLY_A, PLY_T, PLY_ALPHA, PLY_Z, PLY_THICKNESS )
+         IF (CTX%PCOMP_PROPS == 'Y') THEN
+            CALL GET_SHELL_PLY_THERMAL_DATA ( CTX, INT_ELEM_ID, PLY_A, PLY_T, PLY_ALPHA, PLY_Z, PLY_THICKNESS )
          ENDIF
 
          DO I=1,NIP
             R = RIP(I)
             S = SIP(I)
 
-            CALL MITC8_BMBS ( R, S, BMI3, BBI3, BSI2 )
+            CALL MITC8_BMBS ( CTX, R, S, BMI3, BBI3, BSI2 )
             CALL MITC8_SHAPE_FUNCTIONS ( R, S, H, DH )
 
-            CALL MITC8_COVARIANT_BASIS ( R, S, ZERO, G )
+            CALL MITC8_COVARIANT_BASIS ( CTX, R, S, ZERO, G )
             AREAV  = CROSS3( G(:,1), G(:,2) )
             INTFAC = DSQRT(DOT_PRODUCT(AREAV, AREAV))*WIP(I)
 
             NALP = ZERO  ;  MALP = ZERO  ;  QALP = ZERO
             NGRAD = ZERO ;  MGRAD = ZERO ;  QGRAD = ZERO
-            IF (PCOMP_PROPS == 'Y') THEN
-               DO JPLY=1,NUM_PLIES
-                  CALL MITC8_THERM_STRAIN ( R, S, EPSM_TH, KAP_TH, GAM_TH, EPS_EQ, PLY_ALPHA(:,JPLY) )
+            IF (CTX%PCOMP_PROPS == 'Y') THEN
+               DO JPLY=1,CTX%NUM_PLIES
+                  CALL MITC8_THERM_STRAIN ( CTX, R, S, EPSM_TH, KAP_TH, GAM_TH, EPS_EQ, PLY_ALPHA(:,JPLY) )
                   Z = PLY_Z(JPLY)
                   Z2 = Z*Z + PLY_THICKNESS(JPLY)**2/12.0D0
                   NA = MATMUL( PLY_A(:,:,JPLY), EPSM_TH )
@@ -285,17 +284,17 @@
                   QGRAD = QGRAD + Z*QA
                ENDDO
             ELSE
-               CALL MITC8_THERM_STRAIN ( R, S, EPSM_TH, KAP_TH, GAM_TH, EPS_EQ,                                      &
-                                         (/ ALPVEC(1,1), ALPVEC(2,1), ALPVEC(4,1) /) )
-               CALL MITC8_THERM_STRAIN ( R, S, EPS_B, KAP_B, GAM_AUX, EPS_EQ,                                         &
-                                         (/ ALPVEC(1,2), ALPVEC(2,2), ALPVEC(4,2) /) )
-               CALL MITC8_THERM_STRAIN ( R, S, EPS_4, KAP_4, GAM_AUX, EPS_EQ,                                         &
-                                         (/ ALPVEC(1,4), ALPVEC(2,4), ALPVEC(4,4) /) )
-               NALP = MATMUL( SHELL_A, EPSM_TH ) + MATMUL( SHELL_B, KAP_4 )
-               MALP = MATMUL( TRANSPOSE(SHELL_B), EPS_4 ) + MATMUL( SHELL_D, KAP_B )
-               QALP = MATMUL( SHELL_T, GAM_TH )
-               NGRAD = MATMUL( SHELL_B, EPS_4 )              ! No [D]{KAP_B} term: see the G5 note in the recovery
-               MGRAD = MATMUL( SHELL_D, EPS_B )
+               CALL MITC8_THERM_STRAIN ( CTX, R, S, EPSM_TH, KAP_TH, GAM_TH, EPS_EQ,                                      &
+                                         (/ CTX%ALPVEC(1,1), CTX%ALPVEC(2,1), CTX%ALPVEC(4,1) /) )
+               CALL MITC8_THERM_STRAIN ( CTX, R, S, EPS_B, KAP_B, GAM_AUX, EPS_EQ,                                         &
+                                         (/ CTX%ALPVEC(1,2), CTX%ALPVEC(2,2), CTX%ALPVEC(4,2) /) )
+               CALL MITC8_THERM_STRAIN ( CTX, R, S, EPS_4, KAP_4, GAM_AUX, EPS_EQ,                                         &
+                                         (/ CTX%ALPVEC(1,4), CTX%ALPVEC(2,4), CTX%ALPVEC(4,4) /) )
+               NALP = MATMUL( CTX%SHELL_A, EPSM_TH ) + MATMUL( CTX%SHELL_B, KAP_4 )
+               MALP = MATMUL( TRANSPOSE(CTX%SHELL_B), EPS_4 ) + MATMUL( CTX%SHELL_D, KAP_B )
+               QALP = MATMUL( CTX%SHELL_T, GAM_TH )
+               NGRAD = MATMUL( CTX%SHELL_B, EPS_4 )              ! No [D]{KAP_B} term: see the G5 note in the recovery
+               MGRAD = MATMUL( CTX%SHELL_D, EPS_B )
             ENDIF
 
             PT_TH = ( MATMUL( TRANSPOSE(BMI3), NALP ) + MATMUL( TRANSPOSE(BBI3), MALP )                                            &
@@ -304,13 +303,13 @@
                                          + MATMUL( TRANSPOSE(BSI2), QGRAD ) ) * INTFAC
 
             DO J=1,NTSUB
-               TGP = DOT_PRODUCT( H(1:NG), DT(1:NG,J) )
-               PTE(1:NDOF,J) = PTE(1:NDOF,J) + PT_TH(1:NDOF)*(TGP - TREF(1))
+               TGP = DOT_PRODUCT( H(1:NG), CTX%DT(1:NG,J) )
+               CTX%PTE(1:NDOF,J) = CTX%PTE(1:NDOF,J) + PT_TH(1:NDOF)*(TGP - CTX%TREF(1))
             ENDDO
          ENDDO
 
          DO J=1,NTSUB
-            PTE(1:NDOF,J) = PTE(1:NDOF,J) + UNIT_PTE_G(1:NDOF) * DT(ELGP+1,J)
+            CTX%PTE(1:NDOF,J) = CTX%PTE(1:NDOF,J) + UNIT_PTE_G(1:NDOF) * CTX%DT(CTX%ELGP+1,J)
          ENDDO
 
       ENDIF
@@ -321,31 +320,31 @@
 
       IF ((OPT(3) == 'Y') .OR. (OPT(6) == 'Y')) THEN
 
-         THERM_KAPPA(:,:) = ZERO
-         THERM_EPSM(:,:)  = ZERO
-         THERM_GAM(:,:)   = ZERO
-         THERM_EPSM_B(:,:) = ZERO
-         THERM_EPSM_4(:,:) = ZERO
-         THERM_KAPPA_4(:,:) = ZERO
+         CTX%THERM_KAPPA(:,:) = ZERO
+         CTX%THERM_EPSM(:,:)  = ZERO
+         CTX%THERM_GAM(:,:)   = ZERO
+         CTX%THERM_EPSM_B(:,:) = ZERO
+         CTX%THERM_EPSM_4(:,:) = ZERO
+         CTX%THERM_KAPPA_4(:,:) = ZERO
 
          DO K=1,NSTR
             CALL MITC8_STRESS_POINT_RS ( K, R, S )
-            CALL MITC8_BMBS ( R, S, BMI3, BBI3, BSI2 )
-            BE1(1:3,1:NDOF,K) = BMI3(1:3,1:NDOF)
-            BE2(1:3,1:NDOF,K) = BBI3(1:3,1:NDOF)
-            BE3(1:2,1:NDOF,K) = BSI2(1:2,1:NDOF)
-            CALL MITC8_THERM_STRAIN ( R, S, EPSM_TH, KAP_TH, THERM_GAM(1:2,K), EPS_EQ,                                     &
-                                      (/ ALPVEC(1,1), ALPVEC(2,1), ALPVEC(4,1) /) )
-            THERM_EPSM(1:3,K) = EPSM_TH - EPS_EQ
-            CALL MITC8_THERM_STRAIN ( R, S, EPS_B, THERM_KAPPA(1:3,K), GAM_AUX, EPS_EQ,                                      &
-                                      (/ ALPVEC(1,2), ALPVEC(2,2), ALPVEC(4,2) /) )
-            THERM_EPSM_B(1:3,K) = EPS_B - EPS_EQ
-            CALL MITC8_THERM_STRAIN ( R, S, EPS_4, THERM_KAPPA_4(1:3,K), GAM_AUX, EPS_EQ,                                    &
-                                      (/ ALPVEC(1,4), ALPVEC(2,4), ALPVEC(4,4) /) )
-            THERM_EPSM_4(1:3,K) = EPS_4 - EPS_EQ
-            CALL MITC8_LOCAL_BASIS ( R, S, EL )
-            CALL MITC8_OUTPUT_BASIS ( R, S, EO )
-            SHELL_STR_ANGLE(K) = ATAN2( DOT_PRODUCT( EL(:,3), CROSS3( EL(:,1), EO(:,1) ) ), DOT_PRODUCT( EL(:,1), EO(:,1) ) )
+            CALL MITC8_BMBS ( CTX, R, S, BMI3, BBI3, BSI2 )
+            CTX%BE1(1:3,1:NDOF,K) = BMI3(1:3,1:NDOF)
+            CTX%BE2(1:3,1:NDOF,K) = BBI3(1:3,1:NDOF)
+            CTX%BE3(1:2,1:NDOF,K) = BSI2(1:2,1:NDOF)
+            CALL MITC8_THERM_STRAIN ( CTX, R, S, EPSM_TH, KAP_TH, CTX%THERM_GAM(1:2,K), EPS_EQ,                                     &
+                                      (/ CTX%ALPVEC(1,1), CTX%ALPVEC(2,1), CTX%ALPVEC(4,1) /) )
+            CTX%THERM_EPSM(1:3,K) = EPSM_TH - EPS_EQ
+            CALL MITC8_THERM_STRAIN ( CTX, R, S, EPS_B, CTX%THERM_KAPPA(1:3,K), GAM_AUX, EPS_EQ,                                      &
+                                      (/ CTX%ALPVEC(1,2), CTX%ALPVEC(2,2), CTX%ALPVEC(4,2) /) )
+            CTX%THERM_EPSM_B(1:3,K) = EPS_B - EPS_EQ
+            CALL MITC8_THERM_STRAIN ( CTX, R, S, EPS_4, CTX%THERM_KAPPA_4(1:3,K), GAM_AUX, EPS_EQ,                                    &
+                                      (/ CTX%ALPVEC(1,4), CTX%ALPVEC(2,4), CTX%ALPVEC(4,4) /) )
+            CTX%THERM_EPSM_4(1:3,K) = EPS_4 - EPS_EQ
+            CALL MITC8_LOCAL_BASIS ( CTX, R, S, EL )
+            CALL MITC8_OUTPUT_BASIS ( CTX, R, S, EO )
+            CTX%SHELL_STR_ANGLE(K) = ATAN2( DOT_PRODUCT( EL(:,3), CROSS3( EL(:,1), EO(:,1) ) ), DOT_PRODUCT( EL(:,1), EO(:,1) ) )
          ENDDO
 
       ENDIF
@@ -356,16 +355,16 @@
 
       IF (OPT(5) == 'Y') THEN
 
-         PPE(1:NDOF,1:NSUB) = ZERO
+         CTX%PPE(1:NDOF,1:NSUB) = ZERO
 
-         CALL MITC8_SET_NODES ( .FALSE. )             ! Pressure acts on the grid surface
+         CALL MITC8_SET_NODES ( CTX, .FALSE. )             ! Pressure acts on the grid surface
 
          DO I=1,NIP
             R = RIP(I)
             S = SIP(I)
 
             CALL MITC8_SHAPE_FUNCTIONS ( R, S, H, DH )
-            CALL MITC8_COVARIANT_BASIS ( R, S, ZERO, G )
+            CALL MITC8_COVARIANT_BASIS ( CTX, R, S, ZERO, G )
             AREAV = CROSS3( G(:,1), G(:,2) )               ! = unit normal * dA/(dr ds)
             DETJ  = DSQRT(DOT_PRODUCT(AREAV, AREAV))
 
@@ -375,18 +374,18 @@
             H4(4) = QUARTER*(ONE - R)*(ONE + S)
 
             DO J=1,NSUB
-               PGAUSS = H4(1)*PRESS(4,J) + H4(2)*PRESS(5,J) + H4(3)*PRESS(6,J) + H4(4)*PRESS(7,J)
+               PGAUSS = H4(1)*CTX%PRESS(4,J) + H4(2)*CTX%PRESS(5,J) + H4(3)*CTX%PRESS(6,J) + H4(4)*CTX%PRESS(7,J)
                DO GP=1,NG
                   K = (GP-1)*6
-                  PPE(K+1:K+3,J) = PPE(K+1:K+3,J) + AREAV(1:3)*H(GP)*WIP(I)*PGAUSS
-                  PPE(K+1,J)     = PPE(K+1,J) + H(GP)*DETJ*WIP(I)*PRESS(1,J)
-                  PPE(K+2,J)     = PPE(K+2,J) + H(GP)*DETJ*WIP(I)*PRESS(2,J)
+                  CTX%PPE(K+1:K+3,J) = CTX%PPE(K+1:K+3,J) + AREAV(1:3)*H(GP)*WIP(I)*PGAUSS
+                  CTX%PPE(K+1,J)     = CTX%PPE(K+1,J) + H(GP)*DETJ*WIP(I)*CTX%PRESS(1,J)
+                  CTX%PPE(K+2,J)     = CTX%PPE(K+2,J) + H(GP)*DETJ*WIP(I)*CTX%PRESS(2,J)
                ENDDO
             ENDDO
          ENDDO
 
 
-         CALL MITC8_SET_NODES ( .TRUE. )
+         CALL MITC8_SET_NODES ( CTX, .TRUE. )
       ENDIF
 
 ! **********************************************************************************************************************************
@@ -400,74 +399,74 @@
 
       IF ((OPT(6) == 'Y') .AND. (LOAD_ISTEP > 1)) THEN
 
-         SAVE_BE1 = BE1(1:3,1:NDOF,1)                      ! Stress point 1 is borrowed for the integration points
-         SAVE_BE2 = BE2(1:3,1:NDOF,1)
-         SAVE_BE3 = BE3(1:2,1:NDOF,1)
-         SAVE_TK  = THERM_KAPPA(1:3,1)
-         SAVE_TE  = THERM_EPSM(1:3,1)
-         SAVE_TG  = THERM_GAM(1:2,1)
-         SAVE_TEB = THERM_EPSM_B(1:3,1)
-         SAVE_TE4 = THERM_EPSM_4(1:3,1)
-         SAVE_TK4 = THERM_KAPPA_4(1:3,1)
+         SAVE_BE1 = CTX%BE1(1:3,1:NDOF,1)                      ! Stress point 1 is borrowed for the integration points
+         SAVE_BE2 = CTX%BE2(1:3,1:NDOF,1)
+         SAVE_BE3 = CTX%BE3(1:2,1:NDOF,1)
+         SAVE_TK  = CTX%THERM_KAPPA(1:3,1)
+         SAVE_TE  = CTX%THERM_EPSM(1:3,1)
+         SAVE_TG  = CTX%THERM_GAM(1:2,1)
+         SAVE_TEB = CTX%THERM_EPSM_B(1:3,1)
+         SAVE_TE4 = CTX%THERM_EPSM_4(1:3,1)
+         SAVE_TK4 = CTX%THERM_KAPPA_4(1:3,1)
 
-         KED(1:NDOF,1:NDOF) = ZERO
+         CTX%KED(1:NDOF,1:NDOF) = ZERO
 
-         CALL GET_ELEM_NUM_PLIES ( INT_ELEM_ID )           ! Get NUM_PLIES
+         CALL GET_ELEM_NUM_PLIES ( CTX, INT_ELEM_ID )           ! Get NUM_PLIES
 
          DO I=1,NIP
             R = RIP(I)
             S = SIP(I)
 
-            IF (PCOMP_PROPS == 'Y') THEN
-               PLY_NUM = 0
-               CALL SHELL_ABD_MATRICES ( INT_ELEM_ID, 'N' )
+            IF (CTX%PCOMP_PROPS == 'Y') THEN
+               CTX%PLY_NUM = 0
+               CALL SHELL_ABD_MATRICES ( CTX, INT_ELEM_ID, 'N' )
             ENDIF
-            FULL_THICK = EPROP(1)
-            CALL MITC8_BMBS ( R, S, BMI3, BBI3, BSI2 )
+            FULL_THICK = CTX%EPROP(1)
+            CALL MITC8_BMBS ( CTX, R, S, BMI3, BBI3, BSI2 )
             CALL MITC8_SHAPE_FUNCTIONS ( R, S, H, DH )
-            BE1(1:3,1:NDOF,1) = BMI3
-            BE2(1:3,1:NDOF,1) = BBI3
-            BE3(1:2,1:NDOF,1) = BSI2
+            CTX%BE1(1:3,1:NDOF,1) = BMI3
+            CTX%BE2(1:3,1:NDOF,1) = BBI3
+            CTX%BE3(1:2,1:NDOF,1) = BSI2
 
             FORCEx  = ZERO
             FORCEy  = ZERO
             FORCExy = ZERO
 
-            DO JPLY=1,NUM_PLIES
-               IF (PCOMP_PROPS == 'N') THEN                ! EM is already set
-                  TPLY = EPROP(1)
-                  CALL ELMDIS
+            DO JPLY=1,CTX%NUM_PLIES
+               IF (CTX%PCOMP_PROPS == 'N') THEN                ! EM is already set
+                  CTX%TPLY = CTX%EPROP(1)
+                  CALL ELMDIS ( CTX )
                ELSE
-                  PLY_NUM = JPLY                           ! Used by SHELL_ABD_MATRICES
-                  CALL SHELL_ABD_MATRICES ( INT_ELEM_ID, 'N' )
-                  CALL ELMDIS
+                  CTX%PLY_NUM = JPLY                           ! Used by SHELL_ABD_MATRICES
+                  CALL SHELL_ABD_MATRICES ( CTX, INT_ELEM_ID, 'N' )
+                  CALL ELMDIS ( CTX )
                ENDIF
-               PLY_THICK = EPROP(1)
-               EPROP(1) = FULL_THICK
-               CALL MITC8_THERM_STRAIN ( R, S, EPSM_TH, KAP_TH, THERM_GAM(1:2,1), EPS_EQ,                                   &
-                                         (/ ALPVEC(1,1), ALPVEC(2,1), ALPVEC(4,1) /) )
-               THERM_EPSM(1:3,1) = EPSM_TH - EPS_EQ
-               CALL MITC8_THERM_STRAIN ( R, S, EPS_B, THERM_KAPPA(1:3,1), GAM_AUX, EPS_EQ,                                  &
-                                         (/ ALPVEC(1,2), ALPVEC(2,2), ALPVEC(4,2) /) )
-               THERM_EPSM_B(1:3,1) = EPS_B - EPS_EQ
-               CALL MITC8_THERM_STRAIN ( R, S, EPS_4, THERM_KAPPA_4(1:3,1), GAM_AUX, EPS_EQ,                                &
-                                         (/ ALPVEC(1,4), ALPVEC(2,4), ALPVEC(4,4) /) )
-               THERM_EPSM_4(1:3,1) = EPS_4 - EPS_EQ
-               EPROP(1) = PLY_THICK
-               IF (PCOMP_PROPS == 'Y') THEN
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1, 'Y', H, ZPLY, .TRUE. )
+               PLY_THICK = CTX%EPROP(1)
+               CTX%EPROP(1) = FULL_THICK
+               CALL MITC8_THERM_STRAIN ( CTX, R, S, EPSM_TH, KAP_TH, CTX%THERM_GAM(1:2,1), EPS_EQ,                                   &
+                                         (/ CTX%ALPVEC(1,1), CTX%ALPVEC(2,1), CTX%ALPVEC(4,1) /) )
+               CTX%THERM_EPSM(1:3,1) = EPSM_TH - EPS_EQ
+               CALL MITC8_THERM_STRAIN ( CTX, R, S, EPS_B, CTX%THERM_KAPPA(1:3,1), GAM_AUX, EPS_EQ,                                  &
+                                         (/ CTX%ALPVEC(1,2), CTX%ALPVEC(2,2), CTX%ALPVEC(4,2) /) )
+               CTX%THERM_EPSM_B(1:3,1) = EPS_B - EPS_EQ
+               CALL MITC8_THERM_STRAIN ( CTX, R, S, EPS_4, CTX%THERM_KAPPA_4(1:3,1), GAM_AUX, EPS_EQ,                                &
+                                         (/ CTX%ALPVEC(1,4), CTX%ALPVEC(2,4), CTX%ALPVEC(4,4) /) )
+               CTX%THERM_EPSM_4(1:3,1) = EPS_4 - EPS_EQ
+               CTX%EPROP(1) = PLY_THICK
+               IF (CTX%PCOMP_PROPS == 'Y') THEN
+                  CALL ELEM_STRE_STRN_ARRAYS ( CTX, 1, 'Y', H, CTX%ZPLY, .TRUE. )
                ELSE
-                  CALL ELEM_STRE_STRN_ARRAYS ( 1, 'Y', H )
+                  CALL ELEM_STRE_STRN_ARRAYS ( CTX, 1, 'Y', H )
                ENDIF
-               FORCEx  = FORCEx  + TPLY*STRESS(1)
-               FORCEy  = FORCEy  + TPLY*STRESS(2)
-               FORCExy = FORCExy + TPLY*STRESS(3)
+               FORCEx  = FORCEx  + CTX%TPLY*CTX%STRESS(1)
+               FORCEy  = FORCEy  + CTX%TPLY*CTX%STRESS(2)
+               FORCExy = FORCExy + CTX%TPLY*CTX%STRESS(3)
             ENDDO
 
             DUM11(1,1) = FORCEx  ; DUM11(1,2) = FORCExy
             DUM11(2,1) = FORCExy ; DUM11(2,2) = FORCEy
 
-            CALL MITC8_LOCAL_SHAPE_DERIVS ( R, S, DPSHX, DETJ )
+            CALL MITC8_LOCAL_SHAPE_DERIVS ( CTX, R, S, DPSHX, DETJ )
             INTFAC = DETJ*WIP(I)
 
             KS = MATMUL( TRANSPOSE(DPSHX), MATMUL( DUM11, DPSHX ) ) * INTFAC
@@ -476,32 +475,32 @@
                DO L=1,NG
                   KI = (K-1)*6
                   KJ = (L-1)*6
-                  KED(KI+1,KJ+1) = KED(KI+1,KJ+1) + KS(K,L)
-                  KED(KI+2,KJ+2) = KED(KI+2,KJ+2) + KS(K,L)
-                  KED(KI+3,KJ+3) = KED(KI+3,KJ+3) + KS(K,L)
+                  CTX%KED(KI+1,KJ+1) = CTX%KED(KI+1,KJ+1) + KS(K,L)
+                  CTX%KED(KI+2,KJ+2) = CTX%KED(KI+2,KJ+2) + KS(K,L)
+                  CTX%KED(KI+3,KJ+3) = CTX%KED(KI+3,KJ+3) + KS(K,L)
                ENDDO
             ENDDO
 
          ENDDO
 
-         IF (PCOMP_PROPS == 'Y') THEN                      ! Restore the whole-laminate matrices
-            PLY_NUM = 0
-            CALL SHELL_ABD_MATRICES ( INT_ELEM_ID, 'N' )
+         IF (CTX%PCOMP_PROPS == 'Y') THEN                      ! Restore the whole-laminate matrices
+            CTX%PLY_NUM = 0
+            CALL SHELL_ABD_MATRICES ( CTX, INT_ELEM_ID, 'N' )
          ENDIF
 
-         BE1(1:3,1:NDOF,1)  = SAVE_BE1
-         BE2(1:3,1:NDOF,1)  = SAVE_BE2
-         BE3(1:2,1:NDOF,1)  = SAVE_BE3
-         THERM_KAPPA(1:3,1) = SAVE_TK
-         THERM_EPSM(1:3,1)  = SAVE_TE
-         THERM_GAM(1:2,1)   = SAVE_TG
-         THERM_EPSM_B(1:3,1) = SAVE_TEB
-         THERM_EPSM_4(1:3,1) = SAVE_TE4
-         THERM_KAPPA_4(1:3,1) = SAVE_TK4
+         CTX%BE1(1:3,1:NDOF,1)  = SAVE_BE1
+         CTX%BE2(1:3,1:NDOF,1)  = SAVE_BE2
+         CTX%BE3(1:2,1:NDOF,1)  = SAVE_BE3
+         CTX%THERM_KAPPA(1:3,1) = SAVE_TK
+         CTX%THERM_EPSM(1:3,1)  = SAVE_TE
+         CTX%THERM_GAM(1:2,1)   = SAVE_TG
+         CTX%THERM_EPSM_B(1:3,1) = SAVE_TEB
+         CTX%THERM_EPSM_4(1:3,1) = SAVE_TE4
+         CTX%THERM_KAPPA_4(1:3,1) = SAVE_TK4
 
       ENDIF
 
-      EPROP(1) = SAVED_THICK
+      CTX%EPROP(1) = SAVED_THICK
       RETURN
 
 ! **********************************************************************************************************************************
@@ -510,7 +509,7 @@
 
 ! ##################################################################################################################################
 
-      FUNCTION CROSS3 ( A, B )
+      RECURSIVE FUNCTION CROSS3 ( A, B )
 
       USE PENTIUM_II_KIND, ONLY       :  DOUBLE
 
@@ -527,7 +526,7 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC8_QUADRATURE ( R, S, W )
+      RECURSIVE SUBROUTINE MITC8_QUADRATURE ( R, S, W )
 
 ! 3 x 3 Gauss rule on the parent square (weights sum to 4), in full double precision.
 
@@ -556,7 +555,7 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC8_STRESS_POINT_RS ( K, R, S )
+      RECURSIVE SUBROUTINE MITC8_STRESS_POINT_RS ( K, R, S )
 
 ! Isoparametric coordinates of stress recovery point K: 1 = centroid, 2-5 = corner grids 1-4.
 
@@ -580,28 +579,30 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC8_SET_NODES ( WITH_OFFSETS )
+      RECURSIVE SUBROUTINE MITC8_SET_NODES ( CTX, WITH_OFFSETS )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Element geometry nodes XG: the grid coordinates XEL, plus the offset vector OFFDIS of each offset grid if WITH_OFFSETS.
 
       USE PENTIUM_II_KIND, ONLY       :  LONG
-      USE MODEL_STUF, ONLY            :  XEL, OFFDIS, OFFSET
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       LOGICAL, INTENT(IN)             :: WITH_OFFSETS
       INTEGER(LONG)                   :: I
 
       DO I=1,8
-         XG(I,1:3) = XEL(I,1:3)
-         IF (WITH_OFFSETS .AND. (OFFSET(I) == 'Y')) XG(I,1:3) = XG(I,1:3) + OFFDIS(I,1:3)
+         XG(I,1:3) = CTX%XEL(I,1:3)
+         IF (WITH_OFFSETS .AND. (CTX%OFFSET(I) == 'Y')) XG(I,1:3) = XG(I,1:3) + CTX%OFFDIS(I,1:3)
       ENDDO
 
       END SUBROUTINE MITC8_SET_NODES
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC8_INITIALIZE
+      RECURSIVE SUBROUTINE MITC8_INITIALIZE ( CTX )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Director vector and thickness at the 8 grids, stored in MITC_STUF (DIRECTOR, DIR_THICKNESS) along with the grid r, s (GP_RS).
 !
@@ -611,12 +612,11 @@
       USE PENTIUM_II_KIND, ONLY       :  LONG, DOUBLE
       USE IOUNT1, ONLY                :  ERR, F06
       USE SCONTR, ONLY                :  FATAL_ERR
-      USE MODEL_STUF, ONLY            :  EPROP, EID
       USE CONSTANTS_1, ONLY           :  ZERO, ONE
-      USE MITC_STUF, ONLY             :  DIRECTOR, DIR_THICKNESS, GP_RS
       USE FILE_LIFECYCLE, ONLY        :  OUTA_HERE
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       INTEGER(LONG)                   :: GP                ! Element grid point number
 
@@ -627,27 +627,27 @@
 
 ! **********************************************************************************************************************************
 
-      CALL MITC8_SET_NODES ( .TRUE. )
+      CALL MITC8_SET_NODES ( CTX, .TRUE. )
 
       DO GP=1,NG
-         GP_RS(1,GP) = RN(GP)
-         GP_RS(2,GP) = SN(GP)
+         CTX%GP_RS(1,GP) = RN(GP)
+         CTX%GP_RS(2,GP) = SN(GP)
       ENDDO
 
       DO GP=1,NG
 
-         CALL MITC8_MIDSURFACE_TANGENTS ( GP_RS(1,GP), GP_RS(2,GP), GMID )
+         CALL MITC8_MIDSURFACE_TANGENTS ( CTX, CTX%GP_RS(1,GP), CTX%GP_RS(2,GP), GMID )
          NORMAL = CROSS3( GMID(:,1), GMID(:,2) )
          IF (DOT_PRODUCT(NORMAL, NORMAL) <= ZERO) THEN
-            WRITE(ERR,1001) EID, GP
-            WRITE(F06,1001) EID, GP
+            WRITE(ERR,1001) CTX%EID, GP
+            WRITE(F06,1001) CTX%EID, GP
             FATAL_ERR = FATAL_ERR + 1
             CALL OUTA_HERE ( 'Y' )
          ENDIF
          NORMAL = NORMAL / DSQRT(DOT_PRODUCT(NORMAL, NORMAL))
 
-         DIRECTOR(:,GP)    = NORMAL
-         DIR_THICKNESS(GP) = EPROP(1)
+         CTX%DIRECTOR(:,GP)    = NORMAL
+         CTX%DIR_THICKNESS(GP) = CTX%EPROP(1)
 
       ENDDO
 
@@ -659,7 +659,7 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC8_SHAPE_FUNCTIONS ( R, S, H, DH )
+      RECURSIVE SUBROUTINE MITC8_SHAPE_FUNCTIONS ( R, S, H, DH )
 
 ! 8-node serendipity shape functions (CQUAD8 grid order: corners 1-4, mid-sides 5 (1-2), 6 (2-3), 7 (3-4), 8 (4-1)) and r, s
 ! derivatives.
@@ -696,15 +696,16 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC8_MIDSURFACE_TANGENTS ( R, S, GMID )
+      RECURSIVE SUBROUTINE MITC8_MIDSURFACE_TANGENTS ( CTX, R, S, GMID )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! g_r, g_s of the mid-surface (from the grid coordinates only), element coordinates
 
       USE PENTIUM_II_KIND, ONLY       :  LONG, DOUBLE
-      USE MODEL_STUF, ONLY            :  XEL
       USE CONSTANTS_1, ONLY           :  ZERO
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       REAL(DOUBLE), INTENT(IN)        :: R, S
       REAL(DOUBLE), INTENT(OUT)       :: GMID(3,2)
@@ -724,17 +725,17 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC8_COVARIANT_BASIS ( R, S, T, G )
+      RECURSIVE SUBROUTINE MITC8_COVARIANT_BASIS ( CTX, R, S, T, G )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Covariant basis g_r, g_s, g_t (columns of G) in element coordinates:
 !    x(r,s,t) = sum_i h_i x_i + (t/2) sum_i h_i a_i V_n^i
 
       USE PENTIUM_II_KIND, ONLY       :  LONG, DOUBLE
-      USE MODEL_STUF, ONLY            :  XEL
       USE CONSTANTS_1, ONLY           :  ZERO, HALF
-      USE MITC_STUF, ONLY             :  DIRECTOR, DIR_THICKNESS
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       REAL(DOUBLE), INTENT(IN)        :: R, S, T
       REAL(DOUBLE), INTENT(OUT)       :: G(3,3)
@@ -749,7 +750,7 @@
 
       G(:,:) = ZERO
       DO I=1,NG
-         AV = DIR_THICKNESS(I)*DIRECTOR(:,I)
+         AV = CTX%DIR_THICKNESS(I)*CTX%DIRECTOR(:,I)
          G(:,1) = G(:,1) + DH(1,I)*XG(I,1:3) + HALF*T*DH(1,I)*AV
          G(:,2) = G(:,2) + DH(2,I)*XG(I,1:3) + HALF*T*DH(2,I)*AV
          G(:,3) = G(:,3) + HALF*H(I)*AV
@@ -761,7 +762,8 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC8_LOCAL_BASIS ( R, S, EL )
+      RECURSIVE SUBROUTINE MITC8_LOCAL_BASIS ( CTX, R, S, EL )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Local Cartesian basis at mid-surface point (R,S), as columns of EL in element coordinates (see the module header):
 !    e3 = unit (g_r x g_s)
@@ -772,12 +774,11 @@
       USE PENTIUM_II_KIND, ONLY       :  DOUBLE
       USE IOUNT1, ONLY                :  ERR, F06
       USE SCONTR, ONLY                :  FATAL_ERR
-      USE MODEL_STUF, ONLY            :  EID
-      USE MITC_STUF, ONLY             :  Q8_MCID_USED, Q8_MCID_X, Q8_MCID_CID
       USE CONSTANTS_1, ONLY           :  ZERO, ONE
       USE FILE_LIFECYCLE, ONLY        :  OUTA_HERE
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       REAL(DOUBLE), INTENT(IN)        :: R, S
       REAL(DOUBLE), INTENT(OUT)       :: EL(3,3)
@@ -786,16 +787,16 @@
 
 ! **********************************************************************************************************************************
 
-      CALL MITC8_MIDSURFACE_TANGENTS ( R, S, GMID )
+      CALL MITC8_MIDSURFACE_TANGENTS ( CTX, R, S, GMID )
       E3  = CROSS3( GMID(:,1), GMID(:,2) )
       E3  = E3/DSQRT(DOT_PRODUCT(E3, E3))
 
-      IF (Q8_MCID_USED) THEN
-         E1  = Q8_MCID_X - E3*DOT_PRODUCT(Q8_MCID_X, E3)
+      IF (CTX%Q8_MCID_USED) THEN
+         E1  = CTX%Q8_MCID_X - E3*DOT_PRODUCT(CTX%Q8_MCID_X, E3)
          MAG = DSQRT(DOT_PRODUCT(E1, E1))
          IF (MAG <= 1.0D-6) THEN
-            WRITE(ERR,1001) Q8_MCID_CID, EID, R, S
-            WRITE(F06,1001) Q8_MCID_CID, EID, R, S
+            WRITE(ERR,1001) CTX%Q8_MCID_CID, CTX%EID, R, S
+            WRITE(F06,1001) CTX%Q8_MCID_CID, CTX%EID, R, S
             FATAL_ERR = FATAL_ERR + 1
             CALL OUTA_HERE ( 'Y' )
          ENDIF
@@ -820,7 +821,8 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC8_OUTPUT_BASIS ( R, S, EO )
+      RECURSIVE SUBROUTINE MITC8_OUTPUT_BASIS ( CTX, R, S, EO )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Nastran CQUAD8 element (output) coordinate system at point (R,S): e_r, e_s the unit tangents of the r, s lines, A = bisector of
 ! e_r and e_s, B = unit normal, x_l and y_l at -45 and +45 degrees from A in the tangent plane (MSC/NX definition).
@@ -829,13 +831,14 @@
       USE CONSTANTS_1, ONLY           :  TWO
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       REAL(DOUBLE), INTENT(IN)        :: R, S
       REAL(DOUBLE), INTENT(OUT)       :: EO(3,3)
 
       REAL(DOUBLE)                    :: GMID(3,2), ER(3), ES(3), A(3), B(3), C(3), RT2
 
-      CALL MITC8_MIDSURFACE_TANGENTS ( R, S, GMID )
+      CALL MITC8_MIDSURFACE_TANGENTS ( CTX, R, S, GMID )
       ER = GMID(:,1)/DSQRT(DOT_PRODUCT(GMID(:,1), GMID(:,1)))
       ES = GMID(:,2)/DSQRT(DOT_PRODUCT(GMID(:,2), GMID(:,2)))
       A  = ER + ES
@@ -853,13 +856,15 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC8_LOCAL_SHAPE_DERIVS ( R, S, DPSHX, DETJ )
+      RECURSIVE SUBROUTINE MITC8_LOCAL_SHAPE_DERIVS ( CTX, R, S, DPSHX, DETJ )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Derivatives of the 8 shape functions wrt the local x, y at mid-surface point (R,S), and the area Jacobian |g_r x g_s|.
 
       USE PENTIUM_II_KIND, ONLY       :  DOUBLE
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       REAL(DOUBLE), INTENT(IN)        :: R, S
       REAL(DOUBLE), INTENT(OUT)       :: DPSHX(2,NG)
@@ -868,8 +873,8 @@
       REAL(DOUBLE)                    :: H(NG), DH(2,NG), GMID(3,2), EL(3,3), JAC(2,2), JACI(2,2)
 
       CALL MITC8_SHAPE_FUNCTIONS ( R, S, H, DH )
-      CALL MITC8_MIDSURFACE_TANGENTS ( R, S, GMID )
-      CALL MITC8_LOCAL_BASIS ( R, S, EL )
+      CALL MITC8_MIDSURFACE_TANGENTS ( CTX, R, S, GMID )
+      CALL MITC8_LOCAL_BASIS ( CTX, R, S, EL )
 
       JAC(1,1) = DOT_PRODUCT(GMID(:,1), EL(:,1))  ;  JAC(1,2) = DOT_PRODUCT(GMID(:,1), EL(:,2))
       JAC(2,1) = DOT_PRODUCT(GMID(:,2), EL(:,1))  ;  JAC(2,2) = DOT_PRODUCT(GMID(:,2), EL(:,2))
@@ -884,7 +889,8 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC8_DISP_GRAD ( R, S, T, UM, UB )
+      RECURSIVE SUBROUTINE MITC8_DISP_GRAD ( CTX, R, S, T, UM, UB )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Displacement gradient operators:
 !    u(r,s,t) = sum_i h_i u_i + (t/2) sum_i h_i a_i (theta_i x V_n^i)
@@ -893,9 +899,9 @@
 
       USE PENTIUM_II_KIND, ONLY       :  LONG, DOUBLE
       USE CONSTANTS_1, ONLY           :  ZERO, HALF
-      USE MITC_STUF, ONLY             :  DIRECTOR, DIR_THICKNESS
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       REAL(DOUBLE), INTENT(IN)        :: R, S, T
       REAL(DOUBLE), INTENT(OUT)       :: UM(3,NDOF,3)
@@ -920,7 +926,7 @@
             UM(2,K+2,J) = DH(J,I)
             UM(3,K+3,J) = DH(J,I)
          ENDDO
-         AV = DIR_THICKNESS(I)*DIRECTOR(:,I)
+         AV = CTX%DIR_THICKNESS(I)*CTX%DIRECTOR(:,I)
          CX(1,1) =  ZERO   ;  CX(1,2) =  AV(3)  ;  CX(1,3) = -AV(2)
          CX(2,1) = -AV(3)  ;  CX(2,2) =  ZERO   ;  CX(2,3) =  AV(1)
          CX(3,1) =  AV(2)  ;  CX(3,2) = -AV(1)  ;  CX(3,3) =  ZERO
@@ -936,7 +942,8 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC8_COVARIANT_STRAINS ( R, S, T, MEMBRANE, BENDING, E )
+      RECURSIVE SUBROUTINE MITC8_COVARIANT_STRAINS ( CTX, R, S, T, MEMBRANE, BENDING, E )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Covariant strain components e_ij = 1/2 ( g_i . u_,j + g_j . u_,i ) at (R,S,T), directly from the interpolations, as rows of a
 ! strain-displacement matrix. Rows: 1 rr, 2 ss, 3 tt (not used, left 0), 4 rs, 5 st, 6 rt.
@@ -947,6 +954,7 @@
       USE CONSTANTS_1, ONLY           :  ZERO, HALF
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       REAL(DOUBLE), INTENT(IN)        :: R, S, T
       LOGICAL, INTENT(IN)             :: MEMBRANE, BENDING
@@ -961,13 +969,13 @@
 
 ! **********************************************************************************************************************************
 
-      CALL MITC8_COVARIANT_BASIS ( R, S, ZERO, G0 )
-      CALL MITC8_COVARIANT_BASIS ( R, S, T   , G  )
+      CALL MITC8_COVARIANT_BASIS ( CTX, R, S, ZERO, G0 )
+      CALL MITC8_COVARIANT_BASIS ( CTX, R, S, T   , G  )
       GB(:,1:2) = G(:,1:2) - G0(:,1:2)
       GB(:,3)   = G(:,3)
       G0(:,3)   = ZERO
 
-      CALL MITC8_DISP_GRAD ( R, S, T, UM, UB )
+      CALL MITC8_DISP_GRAD ( CTX, R, S, T, UM, UB )
 
       E(:,:) = ZERO
 
@@ -991,7 +999,7 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC8_TYING_POINTS ( PR, PS )
+      RECURSIVE SUBROUTINE MITC8_TYING_POINTS ( PR, PS )
 
 ! The 20 tying points (a = 1/sqrt3), in the order of ref [3]:
 !    1-8   in-layer: the grid positions scaled by a: (-a,-a), (a,-a), (a,a), (-a,a), (0,-a), (a,0), (0,a), (-a,0)
@@ -1015,7 +1023,7 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC8_DUAL2 ( B1, B2, D1, D2 )
+      RECURSIVE SUBROUTINE MITC8_DUAL2 ( B1, B2, D1, D2 )
 
 ! Dual (contravariant) vectors of two tangent vectors B1, B2 within their plane: D_i . B_j = delta_ij
 
@@ -1038,7 +1046,7 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC8_TO_DIRECTIONS ( D1, D2, U, V, M )
+      RECURSIVE SUBROUTINE MITC8_TO_DIRECTIONS ( D1, D2, U, V, M )
 
 ! Matrix M taking the components (e_11, e_22, gamma_12 = 2 e_12) of a surface tensor in a basis whose dual vectors are D1, D2, to the
 ! components (eps_uu, eps_vv, gamma_uv) along the two directions U, V (ref [3]: e_uu = sum e_ij (U . D_i)(U . D_j), ...).
@@ -1063,7 +1071,8 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC8_INLAYER_AS ( R, S, NC, EV, BL )
+      RECURSIVE SUBROUTINE MITC8_INLAYER_AS ( CTX, R, S, NC, EV, BL )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Assumed in-layer strains (membrane strain or curvature) at (R,S) in the local system, from the covariant natural components
 ! EV(1:3,:,k) = (e_rr, e_ss, 2 e_rs) of the compatible field at the in-layer tying points k = 1-8 (ref [1], ref [3]). BL rows: xx, yy,
@@ -1073,6 +1082,7 @@
       USE CONSTANTS_1, ONLY           :  ZERO, ONE, HALF, THREE
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       INTEGER(LONG), INTENT(IN)       :: NC
       REAL(DOUBLE), INTENT(IN)        :: R, S
@@ -1092,10 +1102,10 @@
 
       A = ONE/DSQRT(THREE)
       CALL MITC8_TYING_POINTS ( PR, PS )
-      CALL MITC8_LOCAL_BASIS ( R, S, EL )
+      CALL MITC8_LOCAL_BASIS ( CTX, R, S, EL )
 
       DO K=1,8                                             ! Surface dual vectors at the in-layer tying points
-         CALL MITC8_MIDSURFACE_TANGENTS ( PR(K), PS(K), GM )
+         CALL MITC8_MIDSURFACE_TANGENTS ( CTX, PR(K), PS(K), GM )
          CALL MITC8_DUAL2 ( GM(:,1), GM(:,2), DS1(:,K), DS2(:,K) )
       ENDDO
 
@@ -1116,7 +1126,7 @@
             CASE (7) ; C1 = 4 ; C2 = 3 ; KEEP_SS = .TRUE.
             CASE DEFAULT ; C1 = 1 ; C2 = 4 ; KEEP_SS = .FALSE.
          END SELECT
-         CALL MITC8_MIDSURFACE_TANGENTS ( PR(MID), PS(MID), GM )
+         CALL MITC8_MIDSURFACE_TANGENTS ( CTX, PR(MID), PS(MID), GM )
          IF (KEEP_SS) THEN                                 ! Orthogonalized basis keeping g_s
             ALPHA = DOT_PRODUCT(GM(:,1), GM(:,2))/DOT_PRODUCT(GM(:,2), GM(:,2))
             B1 = GM(:,1) - ALPHA*GM(:,2)
@@ -1149,7 +1159,8 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC8_SHEAR_AS ( R, S, NC, ES, BS )
+      RECURSIVE SUBROUTINE MITC8_SHEAR_AS ( CTX, R, S, NC, ES, BS )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Assumed transverse shear strains at (R,S) in the local system (ref [1], ref [3]), from the compatible covariant e_rt at tying points
 ! 9-14 and e_st at points 15-20 (ES(:,k)). Each sample is the physical tensor e_it (g^i g^t + g^t g^i) with the contravariant basis
@@ -1160,6 +1171,7 @@
       USE CONSTANTS_1, ONLY           :  ZERO, ONE, HALF, QUARTER, TWO, THREE
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       INTEGER(LONG), INTENT(IN)       :: NC
       REAL(DOUBLE), INTENT(IN)        :: R, S
@@ -1178,7 +1190,7 @@
       RA = R/A
       SA = S/A
       CALL MITC8_TYING_POINTS ( PR, PS )
-      CALL MITC8_LOCAL_BASIS ( R, S, EL )
+      CALL MITC8_LOCAL_BASIS ( CTX, R, S, EL )
 
       BS(:,:) = ZERO
                                                            ! e_rt field
@@ -1212,14 +1224,14 @@
 
       CONTAINS
 
-         SUBROUTINE SHEAR_FACTORS ( RP, SP, IDIR, FAC )
+         RECURSIVE SUBROUTINE SHEAR_FACTORS ( RP, SP, IDIR, FAC )
                                                            ! Local engineering (zx, yz) of the unit tensor g^i g^t + g^t g^i
          REAL(DOUBLE), INTENT(IN)     :: RP, SP
          INTEGER(LONG), INTENT(IN)    :: IDIR
          REAL(DOUBLE), INTENT(OUT)    :: FAC(2)
          REAL(DOUBLE)                 :: GP(3,3), GC(3,3)
 
-         CALL MITC8_COVARIANT_BASIS ( RP, SP, ZERO, GP )
+         CALL MITC8_COVARIANT_BASIS ( CTX, RP, SP, ZERO, GP )
          CALL MITC_CONTRAVARIANT_BASIS ( GP, GC )
                                                            ! gamma_xz = 2 e1 . T . e3, gamma_yz = 2 e2 . T . e3
          FAC(1) = TWO*( DOT_PRODUCT(EL(:,1), GC(:,IDIR))*DOT_PRODUCT(GC(:,3), EL(:,3))                                             &
@@ -1233,17 +1245,18 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC8_TYING_STRAINS
+      RECURSIVE SUBROUTINE MITC8_TYING_STRAINS ( CTX )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Compatible covariant strains at the 20 tying points (subr MITC8_TYING_POINTS): membrane strains (T = 0), curvatures ((bending part
 ! at T = +1 minus T = -1) / thickness) and transverse shear strains (T = 0), into TY_EVM, TY_EVB, TY_ESH. They depend only on the
 ! element geometry, so this is done once per element (after MITC8_INITIALIZE) and used by MITC8_BMBS at every point.
 
       USE PENTIUM_II_KIND, ONLY       :  LONG, DOUBLE
-      USE MODEL_STUF, ONLY            :  EPROP
       USE CONSTANTS_1, ONLY           :  ZERO, ONE, TWO
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       INTEGER(LONG)                   :: K
       REAL(DOUBLE)                    :: PR(NTP), PS(NTP)
@@ -1252,20 +1265,20 @@
       CALL MITC8_TYING_POINTS ( PR, PS )
 
       DO K=1,8
-         CALL MITC8_COVARIANT_STRAINS ( PR(K), PS(K), ZERO, .TRUE., .FALSE., E0 )
+         CALL MITC8_COVARIANT_STRAINS ( CTX, PR(K), PS(K), ZERO, .TRUE., .FALSE., E0 )
          TY_EVM(1,:,K) = E0(1,:)
          TY_EVM(2,:,K) = E0(2,:)
          TY_EVM(3,:,K) = TWO*E0(4,:)
-         CALL MITC8_COVARIANT_STRAINS ( PR(K), PS(K), +ONE, .FALSE., .TRUE., EP )
-         CALL MITC8_COVARIANT_STRAINS ( PR(K), PS(K), -ONE, .FALSE., .TRUE., EN )
-         TY_EVB(1,:,K) = (EP(1,:) - EN(1,:))/EPROP(1)
-         TY_EVB(2,:,K) = (EP(2,:) - EN(2,:))/EPROP(1)
-         TY_EVB(3,:,K) = TWO*(EP(4,:) - EN(4,:))/EPROP(1)
+         CALL MITC8_COVARIANT_STRAINS ( CTX, PR(K), PS(K), +ONE, .FALSE., .TRUE., EP )
+         CALL MITC8_COVARIANT_STRAINS ( CTX, PR(K), PS(K), -ONE, .FALSE., .TRUE., EN )
+         TY_EVB(1,:,K) = (EP(1,:) - EN(1,:))/CTX%EPROP(1)
+         TY_EVB(2,:,K) = (EP(2,:) - EN(2,:))/CTX%EPROP(1)
+         TY_EVB(3,:,K) = TWO*(EP(4,:) - EN(4,:))/CTX%EPROP(1)
       ENDDO
 
       TY_ESH(:,:) = ZERO
       DO K=9,NTP
-         CALL MITC8_COVARIANT_STRAINS ( PR(K), PS(K), ZERO, .TRUE., .TRUE., E0 )
+         CALL MITC8_COVARIANT_STRAINS ( CTX, PR(K), PS(K), ZERO, .TRUE., .TRUE., E0 )
          IF (K <= 14) THEN
             TY_ESH(:,K) = E0(6,:)                          ! e_rt
          ELSE
@@ -1277,7 +1290,8 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC8_BMBS ( R, S, BM, BB, BS )
+      RECURSIVE SUBROUTINE MITC8_BMBS ( CTX, R, S, BM, BB, BS )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Mid-surface membrane (BM: xx, yy, xy), curvature (BB: kxx, kyy, kxy) and transverse shear (BS: zx, yz) strain-displacement
 ! operators in the local system at (R,S): the compatible tying point strains of subr MITC8_TYING_STRAINS through the assumed fields
@@ -1286,15 +1300,16 @@
       USE PENTIUM_II_KIND, ONLY       :  DOUBLE
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       REAL(DOUBLE), INTENT(IN)        :: R, S
       REAL(DOUBLE), INTENT(OUT)       :: BM(3,NDOF)
       REAL(DOUBLE), INTENT(OUT)       :: BB(3,NDOF)
       REAL(DOUBLE), INTENT(OUT)       :: BS(2,NDOF)
 
-      CALL MITC8_INLAYER_AS ( R, S, NDOF, TY_EVM, BM )
-      CALL MITC8_INLAYER_AS ( R, S, NDOF, TY_EVB, BB )
-      CALL MITC8_SHEAR_AS   ( R, S, NDOF, TY_ESH, BS )
+      CALL MITC8_INLAYER_AS ( CTX, R, S, NDOF, TY_EVM, BM )
+      CALL MITC8_INLAYER_AS ( CTX, R, S, NDOF, TY_EVB, BB )
+      CALL MITC8_SHEAR_AS   ( CTX, R, S, NDOF, TY_ESH, BS )
 
       RETURN
 
@@ -1302,7 +1317,8 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC8_THERM_STRAIN ( R, S, EPSM, KAP, GAM, EPS_EQ, ALPHA )
+      RECURSIVE SUBROUTINE MITC8_THERM_STRAIN ( CTX, R, S, EPSM, KAP, GAM, EPS_EQ, ALPHA )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Free thermal strains per unit temperature at mid-surface point (R,S), in the local system and in the same rows and sign convention
 ! as the operators of MITC8_BMBS:
@@ -1321,10 +1337,10 @@
 ! homothety, so free thermal expansion is exactly stress free on curved elements.
 
       USE PENTIUM_II_KIND, ONLY       :  LONG, DOUBLE
-      USE MODEL_STUF, ONLY            :  EPROP
       USE CONSTANTS_1, ONLY           :  ZERO, HALF, ONE, TWO
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       REAL(DOUBLE), INTENT(IN)        :: R, S
       REAL(DOUBLE), INTENT(OUT)       :: EPSM(3), KAP(3), GAM(2), EPS_EQ(3)
@@ -1350,24 +1366,24 @@
       ESH(:,:) = ZERO
 
       DO IP=1,8
-         CALL MITC8_LOCAL_BASIS ( PR(IP), PS(IP), EL )
+         CALL MITC8_LOCAL_BASIS ( CTX, PR(IP), PS(IP), EL )
          E3 = MATMUL( EL(:,1:2), MATMUL( ET2, TRANSPOSE(EL(:,1:2)) ) )
-         CALL MITC8_COVARIANT_BASIS ( PR(IP), PS(IP), ZERO, G0 )
-         CALL MITC8_COVARIANT_BASIS ( PR(IP), PS(IP), ONE , G1 )
+         CALL MITC8_COVARIANT_BASIS ( CTX, PR(IP), PS(IP), ZERO, G0 )
+         CALL MITC8_COVARIANT_BASIS ( CTX, PR(IP), PS(IP), ONE , G1 )
          GD(:,1:2) = G1(:,1:2) - G0(:,1:2)
          EVM(1,1,IP) = DOT_PRODUCT( G0(:,1), MATMUL( E3, G0(:,1) ) )
          EVM(2,1,IP) = DOT_PRODUCT( G0(:,2), MATMUL( E3, G0(:,2) ) )
          EVM(3,1,IP) = TWO*DOT_PRODUCT( G0(:,1), MATMUL( E3, G0(:,2) ) )
-         EVB(1,1,IP) = TWO*DOT_PRODUCT( GD(:,1), MATMUL( E3, G0(:,1) ) )/EPROP(1)
-         EVB(2,1,IP) = TWO*DOT_PRODUCT( GD(:,2), MATMUL( E3, G0(:,2) ) )/EPROP(1)
+         EVB(1,1,IP) = TWO*DOT_PRODUCT( GD(:,1), MATMUL( E3, G0(:,1) ) )/CTX%EPROP(1)
+         EVB(2,1,IP) = TWO*DOT_PRODUCT( GD(:,2), MATMUL( E3, G0(:,2) ) )/CTX%EPROP(1)
          EVB(3,1,IP) = TWO*( DOT_PRODUCT( GD(:,1), MATMUL( E3, G0(:,2) ) )                                                         &
-                           + DOT_PRODUCT( GD(:,2), MATMUL( E3, G0(:,1) ) ) )/EPROP(1)
+                           + DOT_PRODUCT( GD(:,2), MATMUL( E3, G0(:,1) ) ) )/CTX%EPROP(1)
       ENDDO
 
       DO IP=9,NTP
-         CALL MITC8_LOCAL_BASIS ( PR(IP), PS(IP), EL )
+         CALL MITC8_LOCAL_BASIS ( CTX, PR(IP), PS(IP), EL )
          E3 = MATMUL( EL(:,1:2), MATMUL( ET2, TRANSPOSE(EL(:,1:2)) ) )
-         CALL MITC8_COVARIANT_BASIS ( PR(IP), PS(IP), ZERO, G0 )
+         CALL MITC8_COVARIANT_BASIS ( CTX, PR(IP), PS(IP), ZERO, G0 )
          IF (IP <= 14) THEN
             ESH(1,IP) = HALF*DOT_PRODUCT( G0(:,3), MATMUL( E3, G0(:,1) ) )
          ELSE
@@ -1375,11 +1391,11 @@
          ENDIF
       ENDDO
 
-      CALL MITC8_INLAYER_AS ( R, S, 1, EVM, BL )
+      CALL MITC8_INLAYER_AS ( CTX, R, S, 1, EVM, BL )
       EPSM(1:3) = BL(1:3,1)
-      CALL MITC8_INLAYER_AS ( R, S, 1, EVB, BL )
+      CALL MITC8_INLAYER_AS ( CTX, R, S, 1, EVB, BL )
       KAP(1:3)  = BL(1:3,1)
-      CALL MITC8_SHEAR_AS ( R, S, 1, ESH, BS )
+      CALL MITC8_SHEAR_AS ( CTX, R, S, 1, ESH, BS )
       GAM(1:2)  = BS(1:2,1)
 
       RETURN
@@ -1388,7 +1404,8 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE MITC8_OFFSET_NORMALS
+      RECURSIVE SUBROUTINE MITC8_OFFSET_NORMALS ( CTX )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! ZOFFS for the CQUAD8 is the offset from the surface of the grid points to the element reference surface, along the surface normal.
 ! Subr ELMDAT1 puts ZOFFS in OFFDIS(i,3) (along element z, which is the surface normal only for a flat element). Here OFFDIS(i,:) is
@@ -1396,26 +1413,26 @@
 ! result recovery routines then apply the rigid offset at each grid in that direction. Called by EMG right after ELMGM2.
 
       USE PENTIUM_II_KIND, ONLY       :  LONG, DOUBLE
-      USE MODEL_STUF, ONLY            :  OFFDIS, OFFSET
       USE CONSTANTS_1, ONLY           :  ZERO
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       INTEGER(LONG)                   :: GP
       REAL(DOUBLE), PARAMETER         :: RN(NG) = (/ -1.0D0, 1.0D0, 1.0D0, -1.0D0,  0.0D0, 1.0D0, 0.0D0, -1.0D0 /)
       REAL(DOUBLE), PARAMETER         :: SN(NG) = (/ -1.0D0, -1.0D0, 1.0D0, 1.0D0, -1.0D0, 0.0D0, 1.0D0,  0.0D0 /)
       REAL(DOUBLE)                    :: GMID(3,2), NORMAL(3), ZOFF, MAG
 
-      CALL MITC8_SET_NODES ( .FALSE. )                ! Normals of the grid surface
+      CALL MITC8_SET_NODES ( CTX, .FALSE. )                ! Normals of the grid surface
 
       DO GP=1,NG
-         IF (OFFSET(GP) /= 'Y') CYCLE
-         ZOFF = OFFDIS(GP,3)
-         CALL MITC8_MIDSURFACE_TANGENTS ( RN(GP), SN(GP), GMID )
+         IF (CTX%OFFSET(GP) /= 'Y') CYCLE
+         ZOFF = CTX%OFFDIS(GP,3)
+         CALL MITC8_MIDSURFACE_TANGENTS ( CTX, RN(GP), SN(GP), GMID )
          NORMAL = CROSS3( GMID(:,1), GMID(:,2) )
          MAG    = DSQRT(DOT_PRODUCT(NORMAL, NORMAL))
          IF (MAG <= ZERO) CYCLE
-         OFFDIS(GP,1:3) = ZOFF*NORMAL(1:3)/MAG
+         CTX%OFFDIS(GP,1:3) = ZOFF*NORMAL(1:3)/MAG
       ENDDO
 
       END SUBROUTINE MITC8_OFFSET_NORMALS

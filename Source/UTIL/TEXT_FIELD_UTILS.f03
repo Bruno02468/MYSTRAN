@@ -771,7 +771,7 @@ j_do:                   DO J=1,MAX_LEN_BAD_WRD             ! Loop trying to get 
 
 
 
-      SUBROUTINE REAL_DATA_TO_C8FLD ( REAL_INP, CHAR8_OUT )
+      RECURSIVE SUBROUTINE REAL_DATA_TO_C8FLD ( REAL_INP, CHAR8_OUT )
 
 ! Converts a real number to 8 character field:
 

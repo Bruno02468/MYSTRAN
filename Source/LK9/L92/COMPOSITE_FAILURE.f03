@@ -35,6 +35,7 @@
    CONTAINS
 
       SUBROUTINE INDEP_FAILURE_INDEX ( STREi, STRNi, STRE_ALLOWABLES, STRN_ALLOWABLES, FAILURE_INDEX )
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Calculates ply failure index based on failure criteria defined by the user on the PCOMP Bulk Data entry (e.g. max strain)
 
@@ -46,7 +47,6 @@
       USE MACHINE_PARAMS, ONLY        :  MACH_LARGE_NUM
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
       USE PARAMS, ONLY                :  EPSIL
-      USE MODEL_STUF, ONLY            :  FAILURE_THEORY
 
       USE DIAGNOSTICS_MEMORY_REPORTING, ONLY:  GET_MACHINE_PARAMS
       USE FILE_LIFECYCLE, ONLY   :  OUTA_HERE
@@ -84,7 +84,7 @@
 ! Reset STRE_ALLOWABLES such that, if one is zero, then its inverse it is reset to DSQRT(MACH_LARGE_NUM).
 ! We use DSQRT() since we will be calculating terms that haxe the product of XT*XC, etc, in the denominator.
 
-      IF      (FAILURE_THEORY == 'STRE') THEN
+      IF      (SERIAL_ELEMENT%FAILURE_THEORY == 'STRE') THEN
 
          XT = STRE_ALLOWABLES(1)    ;    XC = STRE_ALLOWABLES(2)
          YT = STRE_ALLOWABLES(3)    ;    YC = STRE_ALLOWABLES(4)
@@ -148,7 +148,7 @@
             ENDIF
          ENDDO
 
-      ELSE IF (FAILURE_THEORY == 'STRN') THEN
+      ELSE IF (SERIAL_ELEMENT%FAILURE_THEORY == 'STRN') THEN
 
          XT = STRN_ALLOWABLES(1)    ;    XC = STRN_ALLOWABLES(2)
          YT = STRN_ALLOWABLES(3)    ;    YC = STRN_ALLOWABLES(4)
@@ -215,8 +215,8 @@
       ELSE
 
          FATAL_ERR = FATAL_ERR + 1
-         WRITE(ERR,9205) FAILURE_THEORY
-         WRITE(F06,9205) FAILURE_THEORY
+         WRITE(ERR,9205) SERIAL_ELEMENT%FAILURE_THEORY
+         WRITE(F06,9205) SERIAL_ELEMENT%FAILURE_THEORY
          CALL OUTA_HERE ( 'Y' )
 
       ENDIF
@@ -242,6 +242,7 @@
 
 
       SUBROUTINE POLY_FAILURE_INDEX ( STREi, STRE_ALLOWABLES, FAILURE_INDEX )
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Calculates failure index based on polynomial failure criteria (HILL, HOFF, TSAI), STRESS array and ultimate stresses
 
@@ -253,7 +254,6 @@
       USE MACHINE_PARAMS, ONLY        :  MACH_LARGE_NUM
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
       USE PARAMS, ONLY                :  EPSIL
-      USE MODEL_STUF, ONLY            :  FAILURE_THEORY
 
       USE DIAGNOSTICS_MEMORY_REPORTING, ONLY:  GET_MACHINE_PARAMS
       USE FULL_MATRIX_ALGEBRA, ONLY   :  MATMULT_FFF, MATMULT_FFF_T
@@ -320,7 +320,7 @@
       IF (DABS(S ) < EPS1) THEN    ;    S  = DSQRT(MACH_LARGE_NUM)    ;    ENDIF
       IF (DABS(T ) < EPS1) THEN    ;    T  = DSQRT(MACH_LARGE_NUM)    ;    ENDIF
 
-      IF      (FAILURE_THEORY == 'HILL') THEN
+      IF      (SERIAL_ELEMENT%FAILURE_THEORY == 'HILL') THEN
 
          IF (STREi(1) > ZERO) THEN
             X = XT
@@ -363,7 +363,7 @@
 
          FAILURE_INDEX = F2I_MAT(1)
 
-      ELSE IF (FAILURE_THEORY == 'HOFF') THEN
+      ELSE IF (SERIAL_ELEMENT%FAILURE_THEORY == 'HOFF') THEN
 
          F1(1)   = ONE/XT - ONE/XC
          F1(2)   = ONE/YT - ONE/YC
@@ -388,7 +388,7 @@
 
          FAILURE_INDEX = F1I_MAT(1) + F2I_MAT(1)
 
-      ELSE IF (FAILURE_THEORY == 'TSAI') THEN
+      ELSE IF (SERIAL_ELEMENT%FAILURE_THEORY == 'TSAI') THEN
 
          F1(1)   = ONE/XT - ONE/XC
          F1(2)   = ONE/YT - ONE/YC
@@ -416,8 +416,8 @@
       ELSE
 
          FATAL_ERR = FATAL_ERR + 1
-         WRITE(ERR,9205) 'POLYNOMIAL', FAILURE_THEORY, 'HILL, HOFF or TSAI'
-         WRITE(F06,9205) 'POLYNOMIAL', FAILURE_THEORY, 'HILL, HOFF or TSAI'
+         WRITE(ERR,9205) 'POLYNOMIAL', SERIAL_ELEMENT%FAILURE_THEORY, 'HILL, HOFF or TSAI'
+         WRITE(F06,9205) 'POLYNOMIAL', SERIAL_ELEMENT%FAILURE_THEORY, 'HILL, HOFF or TSAI'
          CALL OUTA_HERE ( 'Y' )
 
       ENDIF

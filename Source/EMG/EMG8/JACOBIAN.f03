@@ -34,23 +34,24 @@
 
    CONTAINS
 
-      SUBROUTINE JAC2D ( SSI, SSJ, XSD, YSD, WRT_BUG_THIS_TIME, JAC, JACI, DETJ )
+      RECURSIVE SUBROUTINE JAC2D ( CTX, SSI, SSJ, XSD, YSD, WRT_BUG_THIS_TIME, JAC, JACI, DETJ )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Computes Jacobian for 2D elements with 4 grid points and quadratic serendipity shape functions. Also used for an 8
 ! nodel element when the 4 mid side nodes are assumed to be at the middle of the sides (as with the DKQ element which
 ! uses mid side nodes for intermediate calculations)
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  BUG, ERR, F06, WRT_BUG, WRT_ERR
+      USE IOUNT1, ONLY            :  BUG, ERR, F06, WRT_ERR
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, ELDT_BUG_SHPJ_BIT, MEFE
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, ONE, FOUR
       USE PARAMS, ONLY                :  EPSIL
-      USE MODEL_STUF, ONLY            :  EID, EMG_IFE, EMG_RFE, ERR_SUB_NAM, NUM_EMG_FATAL_ERRS, TYPE
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'JAC2D'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'JAC2D'
       CHARACTER( 1*BYTE), INTENT(IN)  :: WRT_BUG_THIS_TIME ! If 'Y' then write to BUG file if WRT_BUG array says to
 
       INTEGER(LONG)                   :: I,J               ! DO loop indices
@@ -82,8 +83,8 @@
 
       DETJ = JAC(1,1)*JAC(2,2) - JAC(1,2)*JAC(2,1)
 
-      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (WRT_BUG(7) > 0)) THEN
-         WRITE(BUG,1100) ELDT_BUG_SHPJ_BIT, TYPE, EID
+      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (CTX%WRT_BUG(7) > 0)) THEN
+         WRITE(BUG,1100) ELDT_BUG_SHPJ_BIT, CTX%TYPE, CTX%EID
          WRITE(BUG,1101) SSI, SSJ
          WRITE(BUG,1102)
          DO I=1,2
@@ -105,7 +106,7 @@
          JACI(2,1) = -JAC(2,1)/DETJ
          JACI(2,2) =  JAC(1,1)/DETJ
 
-         IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (WRT_BUG(7) > 0)) THEN
+         IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (CTX%WRT_BUG(7) > 0)) THEN
             WRITE(BUG,1105)
             DO I=1,2
                WRITE(BUG,1103) (JACI(I,J),J=1,2)
@@ -115,15 +116,15 @@
 
       ELSE
 
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          IF (WRT_ERR > 0) THEN
-            WRITE(ERR,1928) EID, TYPE, DETJ
-            WRITE(F06,1928) EID, TYPE, DETJ
+            WRITE(ERR,1928) CTX%EID, CTX%TYPE, DETJ
+            WRITE(F06,1928) CTX%EID, CTX%TYPE, DETJ
          ELSE
-            IF (NUM_EMG_FATAL_ERRS <= MEFE) THEN
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1)   = 1928
-               EMG_RFE(NUM_EMG_FATAL_ERRS,1)   = DETJ
+            IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1)   = 1928
+               CTX%EMG_RFE(CTX%NUM_EMG_FATAL_ERRS,1)   = DETJ
             ENDIF
          ENDIF
          RETURN
@@ -159,22 +160,23 @@
       END SUBROUTINE JAC2D
 
 
-      SUBROUTINE JAC3D ( SSI, SSJ, SSK, DPSHG, WRT_BUG_THIS_TIME, JAC, JACI, DETJ )
+      RECURSIVE SUBROUTINE JAC3D ( CTX, SSI, SSJ, SSK, DPSHG, WRT_BUG_THIS_TIME, JAC, JACI, DETJ )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Computes Jacobian for 3D elements.
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  WRT_BUG, WRT_ERR, BUG, ERR, F06
+      USE IOUNT1, ONLY            :  WRT_ERR, BUG, ERR, F06
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, FATAL_ERR
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO
       USE PARAMS, ONLY                :  EPSIL
-      USE MODEL_STUF, ONLY            :  EID, ELGP, NUM_EMG_FATAL_ERRS, TYPE, XEL
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'JAC3D'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'JAC3D'
       CHARACTER( 1*BYTE), INTENT(IN)  :: WRT_BUG_THIS_TIME ! If 'Y' then write to BUG file if WRT_BUG array says to
 
       INTEGER(LONG)                   :: I,J               ! DO loop indices
@@ -183,7 +185,7 @@
       REAL(DOUBLE) , INTENT(IN)       :: SSI               ! A Gauss point coord.
       REAL(DOUBLE) , INTENT(IN)       :: SSJ               ! A Gauss point coord.
       REAL(DOUBLE) , INTENT(IN)       :: SSK               ! A Gauss point coord.
-      REAL(DOUBLE) , INTENT(IN)       :: DPSHG(3,ELGP)     ! 3 x ELGP array of derivatives of element shape functions evaluated at
+      REAL(DOUBLE) , INTENT(IN)       :: DPSHG(3,CTX%ELGP)     ! 3 x ELGP array of derivatives of element shape functions evaluated at
 !                                                            Gauss abscissa coords
       REAL(DOUBLE) , INTENT(OUT)      :: DETJ              ! Determinant of JAC
       REAL(DOUBLE) , INTENT(OUT)      :: JAC(3,3)          ! 3 x 3 Jacobian matrix
@@ -201,7 +203,7 @@
 
       EPS1 = EPSIL(1)
 
-      JAC = MATMUL(DPSHG, XEL(:ELGP,1:3))
+      JAC = MATMUL(DPSHG, CTX%XEL(:CTX%ELGP,1:3))
       B(1,1) = JAC(2,2)*JAC(3,3) - JAC(2,3)*JAC(3,2)
       B(1,2) = JAC(2,1)*JAC(3,3) - JAC(2,3)*JAC(3,1)
       B(1,3) = JAC(2,1)*JAC(3,2) - JAC(2,2)*JAC(3,1)
@@ -218,7 +220,7 @@
            - JAC(1,2)*(JAC(2,1)*JAC(3,3)  - JAC(2,3)*JAC(3,1))                                                                     &
            + JAC(1,3)*(JAC(2,1)*JAC(3,2)  - JAC(2,2)*JAC(3,1))
 
-      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (WRT_BUG(7) > 0)) THEN
+      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (CTX%WRT_BUG(7) > 0)) THEN
          WRITE(BUG,1101) SSI, SSJ, SSK
          WRITE(BUG,1102)
          DO I=1,3
@@ -252,7 +254,7 @@
          JACI(3,2) = -B(2,3)/DETJ
          JACI(3,3) =  B(3,3)/DETJ
 
-         IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (WRT_BUG(7) > 0)) THEN
+         IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (CTX%WRT_BUG(7) > 0)) THEN
             WRITE(BUG,1105)
             DO I=1,3
                WRITE(BUG,1103) (JACI(I,J),J=1,3)
@@ -264,9 +266,9 @@
 
       ELSE
 
-         WRITE(ERR,1928) EID,TYPE,DETJ,SSI,SSJ,SSK
-         WRITE(F06,1928) EID,TYPE,DETJ,SSI,SSJ,SSK
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         WRITE(ERR,1928) CTX%EID,CTX%TYPE,DETJ,SSI,SSJ,SSK
+         WRITE(F06,1928) CTX%EID,CTX%TYPE,DETJ,SSI,SSJ,SSK
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          RETURN
 

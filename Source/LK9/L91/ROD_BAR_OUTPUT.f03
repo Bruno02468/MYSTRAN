@@ -776,6 +776,7 @@
 
 
       SUBROUTINE ROD_MARGIN (ICOL, S1, S2, MS1, MS2, MSP1, MSP2 )
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Calculates margins of safety for ROD element
 
@@ -785,7 +786,6 @@
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, ONE, ONEPM6, ONEPP10
       USE PARAMS, ONLY                :  EPSIL
-      USE MODEL_STUF, ONLY            :  ULT_STRE
 
       IMPLICIT NONE
 
@@ -821,9 +821,9 @@
 
 ! Calc outputs
 
-      ST   =  ULT_STRE(1,ICOL)
-      SC   =  ULT_STRE(2,ICOL)
-      SS   =  ULT_STRE(3,ICOL)
+      ST   =  SERIAL_ELEMENT%ULT_STRE(1,ICOL)
+      SC   =  SERIAL_ELEMENT%ULT_STRE(2,ICOL)
+      SS   =  SERIAL_ELEMENT%ULT_STRE(3,ICOL)
       STM  =  DABS(ST)
       SCM  =  DABS(SC)
       SSM  =  DABS(SS)
@@ -885,6 +885,7 @@
 
 
       SUBROUTINE BAR_MARGIN ( ICOL, S1, S2, S3, S4, S5, MS1, MS2, MS3, MSP1, MSP2, MSP3 )
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Calculates margins of safety for BAR element
 
@@ -894,7 +895,6 @@
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, ONE, ONEPM6, ONEPM15, ONEPP10
       USE PARAMS, ONLY                :  EPSIL
-      USE MODEL_STUF, ONLY            :  ULT_STRE
 
       IMPLICIT NONE
 
@@ -948,9 +948,9 @@
 
 ! Calc outputs
 
-      ST   =  ULT_STRE(1,ICOL)
-      SC   =  ULT_STRE(2,ICOL)
-      SS   =  ULT_STRE(3,ICOL)
+      ST   =  SERIAL_ELEMENT%ULT_STRE(1,ICOL)
+      SC   =  SERIAL_ELEMENT%ULT_STRE(2,ICOL)
+      SS   =  SERIAL_ELEMENT%ULT_STRE(3,ICOL)
       STM  =  DABS(ST)
       SCM  =  DABS(SC)
       SSM  =  DABS(SS)

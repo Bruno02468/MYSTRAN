@@ -54,6 +54,7 @@
    CONTAINS
 
       SUBROUTINE EMP
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Element mass processor
 
@@ -62,14 +63,14 @@
 ! SPARSE_MGG removes exactly zero assembled terms and merges the other mass contributions as before.
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE, SPARSE_INDEX
-      USE IOUNT1, ONLY                :  ERR, F06, SC1, WRT_BUG, WRT_ERR
+      USE IOUNT1, ONLY            :  ERR, F06, SC1, WRT_ERR
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, ELDT_BUG_ME_BIT, ELDT_F22_ME_BIT, IBIT, LINKNO, MBUG, MELDOF, NDOFG, NELE, &
                                          NGRID, NSUB, LTERM_MGGE, NTERM_MGGE
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
       USE CONSTANTS_1, ONLY           :  ZERO
       USE PARAMS, ONLY                :  SPARSTOR, SUPINFO
       USE DOF_TABLES, ONLY            :  TDOF, TDOF_ROW_START
-      USE MODEL_STUF, ONLY            :  AGRID, ELDT, ELDOF, ELGP, GRID_ID, NUM_EMG_FATAL_ERRS, ME, OELDT, PLY_NUM, TYPE
+      USE MODEL_STUF, ONLY            :  ELDT, GRID_ID, OELDT
       USE SPARSE_MATRICES, ONLY       :  I_MGGE, J_MGGE, MGGE
       USE ELEMENT_TRANSFORMATIONS, ONLY:  ELEM_TRANSFORM_LBG
 
@@ -107,18 +108,10 @@
       TYPE(SPARSE_ACCUMULATOR)         :: ACCUM
       REAL(DOUBLE)                    :: TERM_SUM
 
-      REAL(DOUBLE)                    :: DQE(MELDOF,NSUB)  ! Dummy array in call to ELEM_TRANSFORM_LBG
 
       INTRINSIC                       :: IAND
 
 ! **********************************************************************************************************************************
-! Null dummy array DQE used in call to ELEM_TRANSFORM_LBG
-
-      DO I=1,MELDOF
-         DO J=1,NSUB
-            DQE(I,J) = ZERO
-         ENDDO
-      ENDDO
 
 ! Set up the option flags for EMG:
 
@@ -145,13 +138,13 @@
       elems:DO I=1,NELE
 
          DO J=0,MBUG-1
-            WRT_BUG(J) = 0
+            SERIAL_ELEMENT%WRT_BUG(J) = 0
          ENDDO
 
          IF (LINKNO == 1) THEN                             ! Only want element mass matrix, ME, written to BUG file in LINK 1
             I1 = IAND(ELDT(I),IBIT(ELDT_BUG_ME_BIT))       ! WRT_BUG(3): printed output of ME
             IF (I1 > 0) THEN
-               WRT_BUG(3) = 1
+               SERIAL_ELEMENT%WRT_BUG(3) = 1
             ENDIF
          ENDIF
 
@@ -159,11 +152,11 @@
             WRITE(F06,14001)
          ENDIF
 
-         NUM_EMG_FATAL_ERRS = 0
-         PLY_NUM = 0
-         CALL EMG ( I   , OPT, 'N', SUBR_NAME, 'Y' )       ! 'Y' means write to BUG file
-         IF (NUM_EMG_FATAL_ERRS /=0) THEN
-            IERROR = IERROR + NUM_EMG_FATAL_ERRS
+         SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS = 0
+         SERIAL_ELEMENT%PLY_NUM = 0
+         CALL EMG ( SERIAL_ELEMENT, I   , OPT, 'N', SUBR_NAME, 'Y' )       ! 'Y' means write to BUG file
+         IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS /=0) THEN
+            IERROR = IERROR + SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS
             CYCLE elems
          ENDIF
 
@@ -173,8 +166,8 @@
          ENDIF
 
          EDOF_ROW_NUM = 0                                  ! Generate element DOF'S
-         DO J = 1,ELGP
-            CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, AGRID(J), IGRID )
+         DO J = 1,SERIAL_ELEMENT%ELGP
+            CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, SERIAL_ELEMENT%AGRID(J), IGRID )
             ROW_NUM_START = TDOF_ROW_START(IGRID)
             CALL GET_GRID_NUM_COMPS ( IGRID, NUM_COMPS, SUBR_NAME )
             DO K = 1,NUM_COMPS
@@ -186,17 +179,17 @@
 
 ! Transform ME from local at the elem ends to basic at elem ends to global at elem ends to global at grids.
 
-         IF ((TYPE(1:4) /= 'ELAS') .AND. (TYPE /= 'USERIN  '))THEN
-            CALL ELEM_TRANSFORM_LBG ( 'ME', ME, DQE )
+         IF ((SERIAL_ELEMENT%TYPE(1:4) /= 'ELAS') .AND. (SERIAL_ELEMENT%TYPE /= 'USERIN  '))THEN
+            CALL ELEM_TRANSFORM_LBG ( SERIAL_ELEMENT, 'ME' )
          ENDIF
 
 ! Remove roundoff-level terms from ME before inserting into the accumulator
 
-         CALL FILTER_ELEM_MASS_MATRIX
+         CALL FILTER_ELEM_MASS_MATRIX ( SERIAL_ELEMENT )
 
 ! Add the element mass matrix, ME, into MGGE. J ranges over rows, K over cols of elem mass matrix, ME
 
-mgg_rows:DO J = 1,ELDOF
+mgg_rows:DO J = 1,SERIAL_ELEMENT%ELDOF
             MGG_ROWJ  = EDOF(J)
             IF ((DEBUG(10) == 22) .OR. (DEBUG(10) == 23) .OR. (DEBUG(10) == 32) .OR. (DEBUG(10) == 33)) THEN
                WRITE(F06,*)
@@ -208,10 +201,10 @@ mgg_rows:DO J = 1,ELDOF
                KSTART = 1                                  ! Process all of ME
             ENDIF
 
-mgg_cols:   DO K = KSTART,ELDOF
+mgg_cols:   DO K = KSTART,SERIAL_ELEMENT%ELDOF
                MGG_ROW  = MGG_ROWJ                         ! Make sure we have correct row num. It may have been flipped w/ col
                MGG_COL  = EDOF(K)
-               IF (ME(J,K) == ZERO) THEN
+               IF (SERIAL_ELEMENT%ME(J,K) == ZERO) THEN
                   CYCLE mgg_cols
                ENDIF
 
@@ -223,7 +216,7 @@ mgg_cols:   DO K = KSTART,ELDOF
                   ENDIF
                ENDIF
 
-               CALL ACCUM_ADD ( ACCUM, MGG_ROW, MGG_COL, ME(J,K), POS, TERM_SUM )
+               CALL ACCUM_ADD ( ACCUM, MGG_ROW, MGG_COL, SERIAL_ELEMENT%ME(J,K), POS, TERM_SUM )
 
                IF ((DEBUG(10) == 22) .OR. (DEBUG(10) == 23) .OR. (DEBUG(10) == 32) .OR. (DEBUG(10) == 33)) THEN
                   CALL DUMPEMS ( 'A', J, K, MGG_ROW, MGG_COL, POS, TERM_SUM )
@@ -295,7 +288,6 @@ mgg_cols:   DO K = KSTART,ELDOF
 
 ! Prints out info on the assembly of the element mass matrix in subr EMP
 
-      USE MODEL_STUF, ONLY            :  EID
 
       IMPLICIT NONE
 
@@ -314,7 +306,7 @@ mgg_cols:   DO K = KSTART,ELDOF
       IF      (WHAT == '0') THEN
          WRITE(F06,HDR)
       ELSE IF (WHAT == 'A') THEN
-         WRITE(F06,ROW) EID, J, K, MGG_ROW, MGG_COL, POS, MGGE(POS)
+         WRITE(F06,ROW) SERIAL_ELEMENT%EID, J, K, MGG_ROW, MGG_COL, POS, MGGE(POS)
       ENDIF
 
       RETURN
@@ -335,7 +327,7 @@ mgg_cols:   DO K = KSTART,ELDOF
       USE CONSTANTS_1, ONLY           :  ZERO
       USE PARAMS, ONLY                :  ART_MASS, ART_ROT_MASS, ART_TRAN_MASS, SPARSTOR, WTMASS
       USE TIMDAT, ONLY                :  TSEC
-      USE MODEL_STUF, ONLY            :  AGRID, GRID_ID, INV_GRID_SEQ
+      USE MODEL_STUF, ONLY            :  GRID_ID, INV_GRID_SEQ
       USE SPARSE_MATRICES, ONLY       :  I_MGGC, J_MGGC, MGGC
 
       USE LINK1_WORKSPACE_LIFECYCLE, ONLY:  ALLOCATE_L1_MGG
@@ -1034,7 +1026,8 @@ j_do2:   DO
 
 ! ##################################################################################################################################
 
-      SUBROUTINE FILTER_ELEM_MASS_MATRIX
+      RECURSIVE SUBROUTINE FILTER_ELEM_MASS_MATRIX ( CTX )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Removes roundoff-level terms from the current element mass matrix ME (after it has been transformed to global coords) using subr
 ! FILTER_MASS_MATRIX before assembling into MGGE.
@@ -1042,20 +1035,20 @@ j_do2:   DO
 ! ELAS and USERIN elements are not transformed, and USERIN mass is user-supplied, so their ME is not filtered here (callers only
 ! skip exact zeros).
 
-      USE MODEL_STUF, ONLY            :  ELDOF, ME, TYPE
       USE SCONTR, ONLY                :  MELDOF
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       INTEGER(LONG)                   :: DOF_TYPE(MELDOF)  ! DOF type of each row of ME
 
 ! **********************************************************************************************************************************
-      IF ((TYPE(1:4) == 'ELAS') .OR. (TYPE == 'USERIN  ')) THEN
+      IF ((CTX%TYPE(1:4) == 'ELAS') .OR. (CTX%TYPE == 'USERIN  ')) THEN
          RETURN
       ENDIF
 
-      CALL GET_ELEM_MASS_DOF_TYPES ( DOF_TYPE )
-      CALL FILTER_MASS_MATRIX ( ELDOF, DOF_TYPE, ME )
+      CALL GET_ELEM_MASS_DOF_TYPES ( CTX, DOF_TYPE )
+      CALL FILTER_MASS_MATRIX ( CTX%ELDOF, DOF_TYPE, CTX%ME )
 
       RETURN
 
@@ -1063,16 +1056,17 @@ j_do2:   DO
 
 ! ##################################################################################################################################
 
-      SUBROUTINE GET_ELEM_MASS_DOF_TYPES ( DOF_TYPE )
+      RECURSIVE SUBROUTINE GET_ELEM_MASS_DOF_TYPES ( CTX, DOF_TYPE )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Sets the DOF type (translational, rotational or scalar) of each of the ELDOF DOF's of the current element, in the same order as
 ! the rows of ME. Uses the number of components of each of the element's grids, in the same way that ELDOF itself is calculated (see
 ! EMG/EMG1/ELEMENT_DATA_GATHERING.f03).
 
-      USE MODEL_STUF, ONLY            :  BGRID, ELGP
       USE DOF_ARRAY_INDEXING, ONLY    :  GET_GRID_NUM_COMPS
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       CHARACTER(LEN=*), PARAMETER     :: SUBR_NAME = 'GET_ELEM_MASS_DOF_TYPES'
 
@@ -1083,8 +1077,8 @@ j_do2:   DO
 
 ! **********************************************************************************************************************************
       K = 0
-      DO I=1,ELGP
-         CALL GET_GRID_NUM_COMPS ( BGRID(I), NUM_COMPS, SUBR_NAME )
+      DO I=1,CTX%ELGP
+         CALL GET_GRID_NUM_COMPS ( CTX%BGRID(I), NUM_COMPS, SUBR_NAME )
          DO J=1,NUM_COMPS
             K = K + 1
             IF      (NUM_COMPS == 1) THEN
@@ -1103,7 +1097,7 @@ j_do2:   DO
 
 ! ##################################################################################################################################
 
-      SUBROUTINE FILTER_MASS_MATRIX ( N, DOF_TYPE, A )
+      RECURSIVE SUBROUTINE FILTER_MASS_MATRIX ( N, DOF_TYPE, A )
 
 ! Removes roundoff-level terms from a small symmetric mass matrix A (an element mass matrix, or the 6 x 6 CONM2 mass matrix for a
 ! grid) by setting them to exactly zero. The tests are relative to the matrix's own diagonal terms, so the result does not depend on

@@ -35,6 +35,7 @@
    CONTAINS
 
       SUBROUTINE BUILD_KGGD_FROM_UG
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Re-entrant assembly of the G-set differential stiffness matrix KGGD from the displacement field currently held in UG_COL.
 !
@@ -57,7 +58,6 @@
       USE IOUNT1, ONLY                :  ERR, F06, SC1
       USE SCONTR, ONLY                :  BLNK_SUB_NAM
       USE SPARSE_MATRICES, ONLY       :  I_KGGD, J_KGGD, KGGD
-      USE MODEL_STUF, ONLY            :  AGRID, BGRID
 
       USE STIFFNESS_MATRIX_ASSEMBLY, ONLY:  ESP, SPARSE_KGGD
       USE SPARSE_MATRIX_DEALLOCATION, ONLY:  DEALLOCATE_SPARSE_MAT
@@ -88,7 +88,7 @@
 !    pass and deallocate again on exit, so the legacy single-shot path's allocation state is preserved.
 
       WE_ALLOCD_SINGLE_ELEM_ARRS = .FALSE.
-      IF (.NOT. ALLOCATED(AGRID)) THEN
+      IF (.NOT. ALLOCATED(SERIAL_ELEMENT%AGRID)) THEN
          CALL ALLOCATE_MODEL_STUF ( 'SINGLE ELEMENT ARRAYS', SUBR_NAME )
          WE_ALLOCD_SINGLE_ELEM_ARRS = .TRUE.
       ENDIF
@@ -1175,6 +1175,7 @@
 
 
       SUBROUTINE PRINT_ORDER
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Writes abcissa's and weights from subroutines ORDER_GAUSS and ORDER_TRIA used in isoparametric element matrix generation subr's
 
@@ -1209,7 +1210,7 @@
       WRITE(F06,*)
 
       DO KORDER=1,MAX_ORDER_GAUSS
-         CALL ORDER_GAUSS ( KORDER, SSS, HHH )
+         CALL ORDER_GAUSS ( SERIAL_ELEMENT, KORDER, SSS, HHH )
          WRITE(F06,1103) KORDER
          DO J=1,KORDER
             WRITE(SSC,1104) SSS(J)

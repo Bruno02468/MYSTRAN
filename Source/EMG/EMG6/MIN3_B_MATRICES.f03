@@ -36,23 +36,24 @@
 
    CONTAINS
 
-      SUBROUTINE BBMIN3 ( A, B, AREA, MESSAG, WRT_BUG_THIS_TIME, BB )
+      RECURSIVE SUBROUTINE BBMIN3 ( CTX, A, B, AREA, MESSAG, WRT_BUG_THIS_TIME, BB )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calculate BB bending strain/displacement matrix for MIN3 triangle. Called by subr TPLT2
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  BUG, WRT_BUG
+      USE IOUNT1, ONLY            :  BUG
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, ELDT_BUG_BMAT_BIT, ELDT_BUG_BCHK_BIT, MIN4T_QUAD4_TRIA_NO
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, TWO
-      USE MODEL_STUF, ONLY            :  EID, TYPE, XTB, XTL
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'BBMIN3'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'BBMIN3'
       CHARACTER(LEN=*), INTENT(IN)    :: MESSAG            ! Message to print out if BCHECK is run
       CHARACTER( 1*BYTE), INTENT(IN)  :: WRT_BUG_THIS_TIME ! If 'Y' then write to BUG file if WRT_BUG array says to
 
@@ -97,9 +98,9 @@
          BB(3,J) = A(JJ)/(TWO*AREA)
       ENDDO
 
-      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (WRT_BUG(8) > 0)) THEN
+      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (CTX%WRT_BUG(8) > 0)) THEN
 
-         WRITE(BUG,1101) ELDT_BUG_BMAT_BIT, TYPE, EID, MIN4T_QUAD4_TRIA_NO
+         WRITE(BUG,1101) ELDT_BUG_BMAT_BIT, CTX%TYPE, CTX%EID, MIN4T_QUAD4_TRIA_NO
          WRITE(BUG,8901) SUBR_NAME
          DO I=1,3
             WRITE(BUG,8902) I,(BB(I,J),J=1,9)
@@ -113,7 +114,7 @@
 ! As of 03/07/2020 there is some error in the calculation of the check on strain displ matrices for constant strain modes
 ! of displacement. Therefore, this check is temporarily suspended
 
-      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (WRT_BUG(9) > 0)) THEN
+      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (CTX%WRT_BUG(9) > 0)) THEN
         IF (DEBUG(202) > 0) THEN
          ID(1) =  3
          ID(2) =  9
@@ -125,13 +126,13 @@
          ID(8) = 11
          ID(9) = 17
 
-         WRITE(BUG,1101) ELDT_BUG_BCHK_BIT, TYPE, EID, MIN4T_QUAD4_TRIA_NO
+         WRITE(BUG,1101) ELDT_BUG_BCHK_BIT, CTX%TYPE, CTX%EID, MIN4T_QUAD4_TRIA_NO
          WRITE(BUG,9100)
          WRITE(BUG,9101) MESSAG
          WRITE(BUG,9102)
          WRITE(BUG,9103)
          WRITE(BUG,9104)
-         CALL BCHECK_2D ( BB, 'B', ID, NR, NC, 3, XTL, XTB, BW )
+         CALL BCHECK_2D ( CTX, BB, 'B', ID, NR, NC, 3, CTX%XTL, CTX%XTB, BW )
         ENDIF
       ENDIF
 
@@ -164,23 +165,24 @@
       END SUBROUTINE BBMIN3
 
 
-      SUBROUTINE BSMIN3 ( XI, A, B, AREA, MESSAG, WRT_BUG_THIS_TIME, BS )
+      RECURSIVE SUBROUTINE BSMIN3 ( CTX, XI, A, B, AREA, MESSAG, WRT_BUG_THIS_TIME, BS )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calculate BS shear strain/displacement matrix for MIN3 triangle. Called by subr TPLT2
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  BUG, WRT_BUG
+      USE IOUNT1, ONLY            :  BUG
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, ELDT_BUG_BMAT_BIT, ELDT_BUG_BCHK_BIT, MIN4T_QUAD4_TRIA_NO
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO, TWO
-      USE MODEL_STUF, ONLY            :  EID, TYPE, XTB, XTL
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'BSMIN3'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'BSMIN3'
       CHARACTER(LEN=*), INTENT(IN)    :: MESSAG            ! Message to print out if BCHECK is run
       CHARACTER( 1*BYTE), INTENT(IN)  :: WRT_BUG_THIS_TIME ! If 'Y' then write to BUG file if WRT_BUG array says to
 
@@ -233,9 +235,9 @@
       BS(2,8) = A(2)*( XI(1)*A(3) - XI(3)*A(1))/A4
       BS(2,9) = A(3)*(-XI(1)*A(2) + XI(2)*A(1))/A4
 
-      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (WRT_BUG(8) > 0)) THEN
+      IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (CTX%WRT_BUG(8) > 0)) THEN
 
-         WRITE(BUG,1101) ELDT_BUG_BMAT_BIT, TYPE, EID, MIN4T_QUAD4_TRIA_NO
+         WRITE(BUG,1101) ELDT_BUG_BMAT_BIT, CTX%TYPE, CTX%EID, MIN4T_QUAD4_TRIA_NO
          WRITE(BUG,8901) SUBR_NAME
          DO I=1,2
             WRITE(BUG,8902) I,(BS(I,J),J=1,9)
@@ -249,7 +251,7 @@
 ! As of 03/07/2020 there is some error in the calculation of the check on strain displ matrices for constant strain modes
 ! of displacement. Therefore, this check is temporarily suspended
 
-     IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (WRT_BUG(9) > 0)) THEN
+     IF ((WRT_BUG_THIS_TIME == 'Y') .AND. (CTX%WRT_BUG(9) > 0)) THEN
         IF (DEBUG(202) > 0) THEN
          ID(1) =  3
          ID(2) =  9
@@ -261,13 +263,13 @@
          ID(8) = 11
          ID(9) = 17
 
-         WRITE(BUG,1101) ELDT_BUG_BCHK_BIT, TYPE, EID, MIN4T_QUAD4_TRIA_NO
+         WRITE(BUG,1101) ELDT_BUG_BCHK_BIT, CTX%TYPE, CTX%EID, MIN4T_QUAD4_TRIA_NO
          WRITE(BUG,9100)
          WRITE(BUG,9101) MESSAG
          WRITE(BUG,9102)
          WRITE(BUG,9103)
          WRITE(BUG,9104)
-         CALL BCHECK_2D ( BS, 'S', ID, NR, NC, 3, XTL, XTB, BW )
+         CALL BCHECK_2D ( CTX, BS, 'S', ID, NR, NC, 3, CTX%XTL, CTX%XTB, BW )
         ENDIF
      ENDIF
 

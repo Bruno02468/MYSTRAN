@@ -34,7 +34,8 @@
 
    CONTAINS
 
-      SUBROUTINE GET_ELEM_AGRID_BGRID ( INT_ELEM_ID, CHECK_AGRID )
+      RECURSIVE SUBROUTINE GET_ELEM_AGRID_BGRID ( CTX, INT_ELEM_ID, CHECK_AGRID )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Gets element actual and internal grid numbers given the element's internal ID
 
@@ -42,19 +43,20 @@
       USE IOUNT1, ONLY                :  WRT_ERR, ERR, F06
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, FATAL_ERR, medat0_cuserin, MELGP, NGRID
       USE TIMDAT, ONLY                :  TSEC
-      USE MODEL_STUF, ONLY            :  AGRID, BGRID, EDAT, EID, ELGP, EPNT, ETYPE, GRID, GRID_ID, TYPE
+      USE MODEL_STUF, ONLY            :  EDAT, EPNT, ETYPE, GRID, GRID_ID
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
       USE DOF_ARRAY_INDEXING, ONLY    :  GET_ARRAY_ROW_NUM
       USE FILE_LIFECYCLE, ONLY   :  OUTA_HERE
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'GET_ELEM_AGRID_BGRID'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'GET_ELEM_AGRID_BGRID'
       CHARACTER(LEN=*), INTENT(IN)    :: CHECK_AGRID       ! If 'Y' perform check on AGRID's to see if appropriate type
 
       INTEGER(LONG), INTENT(IN)       :: INT_ELEM_ID       ! Internal element ID for which
-      INTEGER(LONG)                   :: IERR        = 0   ! Local error count for BGRID not defined
+      INTEGER(LONG)                   :: IERR           ! Local error count for BGRID not defined
       INTEGER(LONG)                   :: EPNTK             ! Value from array EPNT at the row for this internal elem ID. It is the
 !                                                            row number in array EDAT where data begins for this element.
       INTEGER(LONG)                   :: GRID_ID_ROW_NUM   ! Row num in GRID_ID where AGRID(I) exists
@@ -65,32 +67,33 @@
 
 
 ! **********************************************************************************************************************************
+      IERR = 0
       EPNTK = EPNT(INT_ELEM_ID)
-      TYPE  = ETYPE(INT_ELEM_ID)
-      EID   = EDAT(EPNTK)
+      CTX%TYPE  = ETYPE(INT_ELEM_ID)
+      CTX%EID   = EDAT(EPNTK)
 
 ! AGRID/BGRID contain the G.P. no's (actual/internal) for points that the elem connects to (not for the v vector)
 
       DO I=1,MELGP+1
-         AGRID(I) = 0
-         BGRID(I) = 0
+         CTX%AGRID(I) = 0
+         CTX%BGRID(I) = 0
       ENDDO
 
-      CALL GET_ELGP ( INT_ELEM_ID )
+      CALL GET_ELGP ( CTX, INT_ELEM_ID )
 
-      DO I=1,ELGP
+      DO I=1,CTX%ELGP
          DELTA = 1
-         IF (TYPE == 'BUSH    ') THEN                      ! 1st grid in EDAT for BUSH is at EPNTK+3 since "Num grids" is EPNTK+2
+         IF (CTX%TYPE == 'BUSH    ') THEN                      ! 1st grid in EDAT for BUSH is at EPNTK+3 since "Num grids" is EPNTK+2
             DELTA = 2
          ENDIF
-         IF (TYPE == 'USERIN  ') THEN
+         IF (CTX%TYPE == 'USERIN  ') THEN
             DELTA = MEDAT0_CUSERIN - 1
          ENDIF
-         AGRID(I) = EDAT(EPNTK+I+DELTA)
-         CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, AGRID(I), BGRID(I) )
-         IF (BGRID(I) == -1) THEN
-            WRITE(ERR,1900) AGRID(I), EID, TYPE
-            WRITE(F06,1900) AGRID(I), EID, TYPE
+         CTX%AGRID(I) = EDAT(EPNTK+I+DELTA)
+         CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, CTX%AGRID(I), CTX%BGRID(I) )
+         IF (CTX%BGRID(I) == -1) THEN
+            WRITE(ERR,1900) CTX%AGRID(I), CTX%EID, CTX%TYPE
+            WRITE(F06,1900) CTX%AGRID(I), CTX%EID, CTX%TYPE
             IERR = IERR + 1
             FATAL_ERR = FATAL_ERR + 1
             CYCLE
@@ -100,15 +103,15 @@
 ! Test to determine if AGRID's are appropriate for the elem TYPE (do test only if grid exists)
 
       IF (CHECK_AGRID == 'Y') THEN
-         IF ((TYPE(1:4) /= 'ELAS') .AND. (TYPE /= 'USERIN  ')) THEN
-            DO I=1,ELGP
-               CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, AGRID(I), GRID_ID_ROW_NUM )
+         IF ((CTX%TYPE(1:4) /= 'ELAS') .AND. (CTX%TYPE /= 'USERIN  ')) THEN
+            DO I=1,CTX%ELGP
+               CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, CTX%AGRID(I), GRID_ID_ROW_NUM )
                IF (GRID_ID_ROW_NUM > 0) THEN
                   IF (GRID(GRID_ID_ROW_NUM,6) /= 6) THEN
                      IERR = IERR + 1
                      FATAL_ERR = FATAL_ERR + 1
-                     WRITE(ERR,1951) TYPE, EID, AGRID(I)
-                     WRITE(F06,1951) TYPE, EID, AGRID(I)
+                     WRITE(ERR,1951) CTX%TYPE, CTX%EID, CTX%AGRID(I)
+                     WRITE(F06,1951) CTX%TYPE, CTX%EID, CTX%AGRID(I)
                   ENDIF
                ENDIF
             ENDDO
@@ -133,7 +136,8 @@
       END SUBROUTINE GET_ELEM_AGRID_BGRID
 
 
-      SUBROUTINE GET_ELEM_ONAME ( NAME )
+      RECURSIVE SUBROUTINE GET_ELEM_ONAME ( CTX, NAME )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Gets element output name (used in LINK9 subr's which write elem and/or ply outputs) for a given element type
 
@@ -141,15 +145,16 @@
       USE IOUNT1, ONLY                :  WRT_ERR, ERR, F06
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, FATAL_ERR, METYPE
       USE TIMDAT, ONLY                :  TSEC
-      USE MODEL_STUF, ONLY            :  ELEM_ONAME, ELMTYP, TYPE
+      USE MODEL_STUF, ONLY            :  ELEM_ONAME, ELMTYP
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
       USE FILE_LIFECYCLE, ONLY   :  OUTA_HERE
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM))            :: SUBR_NAME = 'GET_ELEM_ONAME'
-      CHARACTER( 1*BYTE)                          :: FOUND       = 'N' ! 'Y' if we find the requested element tyoe
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'GET_ELEM_ONAME'
+      CHARACTER( 1*BYTE)                          :: FOUND        ! 'Y' if we find the requested element tyoe
       CHARACTER(LEN=LEN(ELEM_ONAME)), INTENT(OUT) :: NAME              ! Name of an elem for output purposes in LINK9 WRTELi subr's
 
       INTEGER(LONG)                               :: I                 ! DO loop index
@@ -162,7 +167,7 @@
 
       FOUND = 'N'
       DO I=1,METYPE
-         IF (TYPE == ELMTYP(I)) THEN
+         IF (CTX%TYPE == ELMTYP(I)) THEN
             NAME  = ELEM_ONAME(I)
             FOUND = 'Y'
          ENDIF
@@ -171,8 +176,8 @@
 ! Make sure we found a valid element type
 
       IF (FOUND == 'N') THEN
-         WRITE(ERR,1940) SUBR_NAME, TYPE
-         WRITE(F06,1940) SUBR_NAME, TYPE
+         WRITE(ERR,1940) SUBR_NAME, CTX%TYPE
+         WRITE(F06,1940) SUBR_NAME, CTX%TYPE
          FATAL_ERR = FATAL_ERR + 1
          CALL OUTA_HERE ( 'Y' )
       ENDIF
@@ -188,7 +193,8 @@
       END SUBROUTINE GET_ELEM_ONAME
 
 
-      SUBROUTINE GET_ELGP ( INT_ELEM_ID )
+      RECURSIVE SUBROUTINE GET_ELGP ( CTX, INT_ELEM_ID )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Gets number of grid points for a given element based on the element's internal ID
 
@@ -196,15 +202,16 @@
       USE IOUNT1, ONLY                :  ERR, F06, WRT_ERR
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, FATAL_ERR, MEFE, MELGP, METYPE
       USE TIMDAT, ONLY                :  TSEC
-      USE MODEL_STUF, ONLY            :  EDAT, EID, ELGP, ELMTYP, etype, EMG_IFE, EPNT, ERR_SUB_NAM, NELGP, NUM_EMG_FATAL_ERRS, TYPE
+      USE MODEL_STUF, ONLY            :  EDAT, ELMTYP, etype, EPNT, NELGP
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
       USE FILE_LIFECYCLE, ONLY   :  OUTA_HERE
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'GET_ELGP'
-      CHARACTER( 1*BYTE)              :: FOUND       = 'N' ! 'Y' if we find the requested element tyoe
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'GET_ELGP'
+      CHARACTER( 1*BYTE)              :: FOUND        ! 'Y' if we find the requested element tyoe
 
       INTEGER(LONG), INTENT(IN)       :: INT_ELEM_ID       ! Internal element ID
       INTEGER(LONG)                   :: EPNTK             ! Value from array EPNT at the row for this internal elem ID. It is the
@@ -219,26 +226,26 @@
 ! **********************************************************************************************************************************
       EPNTK = EPNT(INT_ELEM_ID)
       FOUND = 'N'
-      TYPE  = ETYPE(INT_ELEM_ID)
-      EID   = EDAT(EPNTK)
+      CTX%TYPE  = ETYPE(INT_ELEM_ID)
+      CTX%EID   = EDAT(EPNTK)
 
-      IF (TYPE == 'USERIN  ') THEN
+      IF (CTX%TYPE == 'USERIN  ') THEN
 
          NG = EDAT(EPNTK+2)
          NS = EDAT(EPNTK+3)
-         ELGP = NG + NS
+         CTX%ELGP = NG + NS
          FOUND = 'Y'
 
-      ELSE IF (TYPE == 'BUSH    ') THEN
+      ELSE IF (CTX%TYPE == 'BUSH    ') THEN
 
-         ELGP  = EDAT(EPNTK+2)
+         CTX%ELGP  = EDAT(EPNTK+2)
          FOUND = 'Y'
 
       ELSE
 
          DO I=1,METYPE
-            IF (TYPE == ELMTYP(I)) THEN
-               ELGP  = NELGP(I)
+            IF (CTX%TYPE == ELMTYP(I)) THEN
+               CTX%ELGP  = NELGP(I)
                FOUND = 'Y'
             ENDIF
          ENDDO
@@ -248,15 +255,15 @@
 ! If we didn't find a valid element type write error and quit
 
       IF (FOUND == 'N') THEN
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
-            WRITE(ERR,1940) SUBR_NAME, TYPE
-            WRITE(F06,1940) SUBR_NAME, TYPE
+            WRITE(ERR,1940) SUBR_NAME, CTX%TYPE
+            WRITE(F06,1940) SUBR_NAME, CTX%TYPE
          ELSE
-            IF (NUM_EMG_FATAL_ERRS <= MEFE) THEN
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1) = 1940
+            IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1) = 1940
             ENDIF
          ENDIF
          CALL OUTA_HERE ( 'Y' )
@@ -264,18 +271,18 @@
 
 ! Check ELGP against max allowable (for coding error)
 
-      IF ((ELGP < 1) .OR. (ELGP > MELGP)) THEN
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
+      IF ((CTX%ELGP < 1) .OR. (CTX%ELGP > MELGP)) THEN
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
          FATAL_ERR = FATAL_ERR + 1
          IF (WRT_ERR > 0) THEN
-            WRITE(ERR,1933) SUBR_NAME, TYPE, EID, ELGP, MELGP
-            WRITE(F06,1933) SUBR_NAME, TYPE, EID, ELGP, MELGP
+            WRITE(ERR,1933) SUBR_NAME, CTX%TYPE, CTX%EID, CTX%ELGP, MELGP
+            WRITE(F06,1933) SUBR_NAME, CTX%TYPE, CTX%EID, CTX%ELGP, MELGP
          ELSE
-            IF (NUM_EMG_FATAL_ERRS <= MEFE) THEN
-               ERR_SUB_NAM(NUM_EMG_FATAL_ERRS) = SUBR_NAME
-               EMG_IFE(NUM_EMG_FATAL_ERRS,1) = 1933
-               EMG_IFE(NUM_EMG_FATAL_ERRS,2) = ELGP
-               EMG_IFE(NUM_EMG_FATAL_ERRS,3) = MELGP
+            IF (CTX%NUM_EMG_FATAL_ERRS <= MEFE) THEN
+               CTX%ERR_SUB_NAM(CTX%NUM_EMG_FATAL_ERRS) = SUBR_NAME
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,1) = 1933
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,2) = CTX%ELGP
+               CTX%EMG_IFE(CTX%NUM_EMG_FATAL_ERRS,3) = MELGP
             ENDIF
          ENDIF
          CALL OUTA_HERE ( 'Y' )
@@ -296,7 +303,8 @@
       END SUBROUTINE GET_ELGP
 
 
-      SUBROUTINE GRID_ELEM_CONN_TABLE
+      RECURSIVE SUBROUTINE GRID_ELEM_CONN_TABLE ( CTX )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calculates an array that has as many rows as there are grids and as many cols as the max number of elements connected to any grid.
 ! This array is used for 2 purposes:
@@ -308,7 +316,7 @@
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, MAX_ELEM_DEGREE, NELE, NGRID
       USE IOUNT1, ONLY                :  F06
       USE TIMDAT, ONLY                :  TSEC
-      USE MODEL_STUF, ONLY            :  AGRID, ELGP, ETYPE, ESORT1, ESORT2, GRID_ID, GRID_ELEM_CONN_ARRAY
+      USE MODEL_STUF, ONLY            :  ETYPE, ESORT1, ESORT2, GRID_ID, GRID_ELEM_CONN_ARRAY
       USE PARAMS, ONLY                :  PRTCONN
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
@@ -316,8 +324,9 @@
       USE MODEL_STORAGE_ALLOCATION, ONLY:  ALLOCATE_MODEL_STUF
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'GRID_ELEM_CONN_TABLE'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'GRID_ELEM_CONN_TABLE'
 
       INTEGER(LONG)                   :: GRD_NUM_ELEM(NGRID)! Array that specifies the number of elements connected to each grid
       INTEGER(LONG)                   :: I,J,K              ! DO loop indices
@@ -332,9 +341,9 @@
       ENDDO
 
       DO J=1,NELE
-         CALL GET_ELEM_AGRID_BGRID ( J, 'N' )
-         DO K=1,ELGP
-            CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, AGRID(K), IGRID )
+         CALL GET_ELEM_AGRID_BGRID ( CTX, J, 'N' )
+         DO K=1,CTX%ELGP
+            CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, CTX%AGRID(K), IGRID )
             GRD_NUM_ELEM(IGRID) = GRD_NUM_ELEM(IGRID) + 1
          ENDDO
       ENDDO
@@ -358,9 +367,9 @@
       ENDDO
 
       DO J=1,NELE
-         CALL GET_ELEM_AGRID_BGRID ( J, 'N' )
-         DO K=1,ELGP
-            CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, AGRID(K), IGRID )
+         CALL GET_ELEM_AGRID_BGRID ( CTX, J, 'N' )
+         DO K=1,CTX%ELGP
+            CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, CTX%AGRID(K), IGRID )
             GRD_NUM_ELEM(IGRID) = GRD_NUM_ELEM(IGRID) + 1
             IF (GRD_NUM_ELEM(IGRID) > MAX_ELEM_DEGREE) CALL ARRAY_SIZE_ERROR_1 ( SUBR_NAME, MAX_ELEM_DEGREE, 'GRID_ELEM_CONN_ARRAY')
             GRID_ELEM_CONN_ARRAY(IGRID,GRD_NUM_ELEM(IGRID)+2) = ESORT1(J)
@@ -392,7 +401,8 @@
 
 
 
-      SUBROUTINE GET_MATANGLE_FROM_CID ( ACID )
+      RECURSIVE SUBROUTINE GET_MATANGLE_FROM_CID ( CTX, ACID )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calcs THETAM for plate elements that have the material angle specified via a coord sys ID (ACID here)
 
@@ -402,15 +412,16 @@
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  CONV_DEG_RAD, ZERO, ONE
       USE PARAMS, ONLY                :  EPSIL
-      USE MODEL_STUF, ONLY            :  CORD, EID, NUM_EMG_FATAL_ERRS, NUM_EMG_FATAL_ERRS, RCORD, TE, THETAM, TYPE, QUAD_DELTA
+      USE MODEL_STUF, ONLY            :  CORD, RCORD
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
       USE VECTOR_GEOMETRY, ONLY       :  PROJ_VEC_ONTO_PLANE
 
       USE VECTOR_GEOMETRY, ONLY       :  CROSS
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'GET_MATANGLE_FROM_CID'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'GET_MATANGLE_FROM_CID'
       CHARACTER( 1*BYTE)              :: CORD_FND          ! If 'Y', ACID internal coord sys ID was found in array CORD
 
       INTEGER(LONG), INTENT(IN)       :: ACID              ! Actual coord system ID for the sys that defines the material axes
@@ -450,9 +461,9 @@ i_do1:   DO I=1,NCORD
          ENDDO i_do1
          IF (CORD_FND == 'N') THEN
             FATAL_ERR = FATAL_ERR + 1
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
-            WRITE(ERR,1822) 'COORD SYSTEM ', ACID, TYPE, EID
-            WRITE(F06,1822) 'COORD SYSTEM ', ACID, TYPE, EID
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            WRITE(ERR,1822) 'COORD SYSTEM ', ACID, CTX%TYPE, CTX%EID
+            WRITE(F06,1822) 'COORD SYSTEM ', ACID, CTX%TYPE, CTX%EID
             RETURN
          ENDIF
          DO I=1,3
@@ -463,8 +474,8 @@ i_do1:   DO I=1,NCORD
       ENDIF
 
       DO I=1,3
-         VEC_XE(I) = TE(1,I)
-         VEC_ZE(I) = TE(3,I)
+         VEC_XE(I) = CTX%TE(1,I)
+         VEC_ZE(I) = CTX%TE(3,I)
       ENDDO
 
       CALL PROJ_VEC_ONTO_PLANE ( VEC_XM, VEC_ZE, VEC_ME )
@@ -478,10 +489,10 @@ i_do1:   DO I=1,NCORD
 
       IF (MAG_ME <= EPS1) THEN
          FATAL_ERR = FATAL_ERR + 1
-         NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
-         WRITE(ERR,1829) TYPE, EID, ACID, MAG_ME
-         WRITE(F06,1829) TYPE, EID, ACID, MAG_ME
-         THETAM = ZERO
+         CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+         WRITE(ERR,1829) CTX%TYPE, CTX%EID, ACID, MAG_ME
+         WRITE(F06,1829) CTX%TYPE, CTX%EID, ACID, MAG_ME
+         CTX%THETAM = ZERO
       ENDIF
 
                                                            ! Find the angle of ME from XE about ZE.
@@ -490,10 +501,10 @@ i_do1:   DO I=1,NCORD
       CALL CROSS(VEC_XE, VEC_ME, CROSS_XM)                 ! XE cross ME
       DOT_XM = VEC_XE(1)*VEC_ME(1) + VEC_XE(2)*VEC_ME(2) + VEC_XE(3)*VEC_ME(3)  ! XE dot ME
       Y = VEC_ZE(1)*CROSS_XM(1) + VEC_ZE(2)*CROSS_XM(2) + VEC_ZE(3)*CROSS_XM(3) ! ZE dot (CROSS_XM)
-      THETAM = ATAN2(Y, DOT_XM)
+      CTX%THETAM = ATAN2(Y, DOT_XM)
 
-      IF (TYPE(1:5) == 'QUAD4') THEN
-        THETAM = THETAM + QUAD_DELTA                       ! Convert angle from element x axis to angle from 1-2 edge.
+      IF (CTX%TYPE(1:5) == 'QUAD4') THEN
+        CTX%THETAM = CTX%THETAM + CTX%QUAD_DELTA                       ! Convert angle from element x axis to angle from 1-2 edge.
       ENDIF
 
 

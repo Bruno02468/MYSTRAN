@@ -77,7 +77,7 @@
     1 FORMAT(' *ERROR: ',A,' REQUIRES ',I0,' ENTRIES; ',A,' SUPPORTS AT MOST ',I0,'.')
       END SUBROUTINE REQUIRE_DEFAULT_INT_SIZE
 
-      SUBROUTINE FILE_CLOSE ( UNIT, FILNAM, CLOSE_STAT )
+      RECURSIVE SUBROUTINE FILE_CLOSE ( UNIT, FILNAM, CLOSE_STAT )
 
 ! Closes files and writes message if the close fails
 
@@ -370,7 +370,7 @@
 
 
 
-      SUBROUTINE FILE_OPEN (UNIT, FILNAM, OUNT, STATUS, MESSAG, RW_STIME, FORMAT, ACTION, POSITION, WRITE_L1A, WRITE_VER)
+      RECURSIVE SUBROUTINE FILE_OPEN (UNIT, FILNAM, OUNT, STATUS, MESSAG, RW_STIME, FORMAT, ACTION, POSITION, WRITE_L1A, WRITE_VER)
 
       ! Opens formatted files that have STIME for read or write. If open for read, check STIME. If open for write, write STIME
       ! If file needs to be opened for READWRITE, this subr needs to be called twice:
@@ -643,7 +643,7 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE DEB_FILE_OPEN
+      RECURSIVE SUBROUTINE DEB_FILE_OPEN
 
       IMPLICIT NONE
 
@@ -1359,7 +1359,7 @@
       END SUBROUTINE OPEN_OUTFILES
 
 
-      SUBROUTINE WRITE_FILNAM ( FILNAM, UNT, BLEN )
+      RECURSIVE SUBROUTINE WRITE_FILNAM ( FILNAM, UNT, BLEN )
 
 ! Writes file name, FILNAM, to unit UNT with a format that depends on the actual length, in characters, of FILNAM (used
 ! to avoid using 4 lines of screen to write a short file name when the allowable length of FILNAM is 256 bytes)
@@ -1398,7 +1398,7 @@
       END SUBROUTINE WRITE_FILNAM
 
 
-      SUBROUTINE FILERR ( OUNT )
+      RECURSIVE SUBROUTINE FILERR ( OUNT )
 
 ! Writes message about file open errors and errors reading data
 
@@ -1431,7 +1431,7 @@
       END SUBROUTINE FILERR
 
 
-      SUBROUTINE READERR (IOCHK, FILNAM, MESSAG, REC_NO, OUNT )
+      RECURSIVE SUBROUTINE READERR (IOCHK, FILNAM, MESSAG, REC_NO, OUNT )
 
 ! Writes message about errors encountered when reading files
 
@@ -1534,7 +1534,7 @@
       END SUBROUTINE READERR
 
 
-      SUBROUTINE STMERR ( XTIME, FILNAM, OUNT )
+      RECURSIVE SUBROUTINE STMERR ( XTIME, FILNAM, OUNT )
 
 ! Prints error messages when the wrong time stamp, STIME, is read as the first record in a file that has been opened
 
@@ -1581,7 +1581,7 @@
        END SUBROUTINE STMERR
 
 
-      SUBROUTINE OPNERR ( IOCHK, FILNAM, OUNT )
+      RECURSIVE SUBROUTINE OPNERR ( IOCHK, FILNAM, OUNT )
 
 ! Prints error messages when IOSTAT is not zero on a file OPEN.
 

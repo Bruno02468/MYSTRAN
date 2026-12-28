@@ -37,6 +37,7 @@
    CONTAINS
 
       SUBROUTINE LINK0
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! LINK0:
 
@@ -52,7 +53,7 @@
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, SHORT, LONG, SINGLE, DOUBLE, QUAD
 
-      USE IOUNT1, ONLY                :  MOU4, SC1, WRT_BUG
+      USE IOUNT1, ONLY            :  MOU4, SC1
       USE IOUNT1, ONLY                :  BUG, ERR, F06, F21, F22, F23, F24, F25, IN1, L1B, L1C, L1D, L1F, L1G, L1H, L1I, L1K, &
                                          L1L, L1N, L1O, L1P, L1Q, L1S, L1T, L1U, L1V, L1W, L1X, L1Y, OP2, OU4
 
@@ -84,8 +85,8 @@
                                          SUPWARN, WTMASS
       USE NONLINEAR_PARAMS, ONLY      :  LOAD_ISTEP
       USE MACHINE_PARAMS, ONLY        :  MACH_PREC
-      USE MODEL_STUF, ONLY            :  ANY_GPFO_OUTPUT, EIG_METH, ELDT, ETYPE, MEFFMASS_CALC, NUM_EMG_FATAL_ERRS, PLY_NUM, OELDT,&
-                                         GRID_ID, SNORM, RSNORM, GRID_SNORM
+      USE MODEL_STUF, ONLY            :  ANY_GPFO_OUTPUT, EIG_METH, ELDT, ETYPE, MEFFMASS_CALC, OELDT, GRID_ID, SNORM, &
+                                         RSNORM, GRID_SNORM
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
       USE RIGID_BODY_DISP_MATS, ONLY  :  RBGLOBAL_GSET, TR6_CG, TR6_MEFM, TR6_0
       USE SPARSE_MATRICES, ONLY       :  SYM_KGG, I_KGG, J_KGG, KGG
@@ -171,7 +172,7 @@
 
       ! Initialize WRT_BUG
       DO I=0,MBUG-1
-         WRT_BUG(I) = 0
+         SERIAL_ELEMENT%WRT_BUG(I) = 0
       ENDDO
 
       RBG_GSET_ALLOCATED = 'N'
@@ -588,7 +589,7 @@ res14:IF (RESTART == 'N') THEN
 
             CALL COUNTER_INIT('       Process element', NELE)
             DO I=1,NELE
-               CALL GET_ELEM_AGRID_BGRID ( I, 'Y' )
+               CALL GET_ELEM_AGRID_BGRID ( SERIAL_ELEMENT, I, 'Y' )
                CALL COUNTER_PROGRESS(I)
             ENDDO
          ENDIF
@@ -672,7 +673,7 @@ res14:IF (RESTART == 'N') THEN
       IF (RESTART == 'N') THEN
          IF ((ANY_GPFO_OUTPUT > 0) .OR. (PRTCONN > 0)) THEN
             CALL LINK_MESSAGE('GRID/ELEMENT CONNECTION TABLE               ')
-            CALL GRID_ELEM_CONN_TABLE
+            CALL GRID_ELEM_CONN_TABLE ( SERIAL_ELEMENT )
             IF (ANY_GPFO_OUTPUT == 0) THEN
                CALL DEALLOCATE_MODEL_STUF ( 'GRID_ELEM_CONN_ARRAY' )
             ENDIF
@@ -683,7 +684,7 @@ res15:IF (RESTART == 'Y') THEN
 
          IF (ANY_GPFO_OUTPUT > 0) THEN
             CALL LINK_MESSAGE('GRID/ELEMENT CONNECTION TABLE               ')
-            CALL GRID_ELEM_CONN_TABLE
+            CALL GRID_ELEM_CONN_TABLE ( SERIAL_ELEMENT )
          ENDIF
 
          DO I=0,MELDTS-1
@@ -748,7 +749,7 @@ res15:IF (RESTART == 'Y') THEN
 
 res16:IF (RESTART == 'N') THEN
 
-         NUM_EMG_FATAL_ERRS = 0                            ! Process ELDATA printed output requests for ELDATA item 0, 1
+         SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS = 0                            ! Process ELDATA printed output requests for ELDATA item 0, 1
          JERROR  = 0
          DO I=1,NELE
             DO J=1,5                                       ! 05/27/07: Initialization of OPT added
@@ -758,22 +759,22 @@ res16:IF (RESTART == 'N') THEN
             I2 = IAND(ELDT(I),IBIT(ELDT_BUG_DAT2_BIT))
             IF ((I1 > 0) .OR. (I2 > 0)) THEN
                IF (I1 > 0) THEN
-                  WRT_BUG(0) = 1
+                  SERIAL_ELEMENT%WRT_BUG(0) = 1
                ENDIF
                IF (I2 > 0) THEN
-                  WRT_BUG(1) = 1
+                  SERIAL_ELEMENT%WRT_BUG(1) = 1
                ENDIF
                WRITE(BUG,10)
-               PLY_NUM = 0
-               CALL EMG ( I   , OPT, 'N', SUBR_NAME, 'Y' ) ! Calc no matrices (all OPT = 'N'). 'Y' means write to BUG file
-               IF (NUM_EMG_FATAL_ERRS /=0) THEN
-                  JERROR = JERROR + NUM_EMG_FATAL_ERRS
+               SERIAL_ELEMENT%PLY_NUM = 0
+               CALL EMG ( SERIAL_ELEMENT, I   , OPT, 'N', SUBR_NAME, 'Y' ) ! Calc no matrices (all OPT = 'N'). 'Y' means write to BUG file
+               IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS /=0) THEN
+                  JERROR = JERROR + SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS
                   CYCLE
                ENDIF
             ENDIF
          ENDDO
-         WRT_BUG(0) = 0
-         WRT_BUG(1) = 0
+         SERIAL_ELEMENT%WRT_BUG(0) = 0
+         SERIAL_ELEMENT%WRT_BUG(1) = 0
 
          IF (JERROR > 0) THEN
             WRITE(ERR,9876) JERROR
@@ -1205,7 +1206,7 @@ res20:IF (RESTART == 'N') THEN
       SUBROUTINE ELDT_PROC_FOR_RESTART ( CHK_ELDT_BIT )
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG
-      USE IOUNT1, ONLY                :  WRT_BUG, WRT_FIJ
+      USE IOUNT1, ONLY            :  WRT_FIJ
       USE SCONTR, ONLY                :  ELDT_BUG_DAT1_BIT, ELDT_BUG_DAT1_BIT, ELDT_BUG_ME_BIT  , ELDT_BUG_P_T_BIT ,               &
                                          ELDT_BUG_SE_BIT  , ELDT_BUG_KE_BIT  , ELDT_BUG_SHPJ_BIT, ELDT_BUG_BMAT_BIT,               &
                                          ELDT_BUG_BCHK_BIT, ELDT_F21_P_T_BIT , ELDT_F22_ME_BIT  , ELDT_F23_KE_BIT  ,               &
@@ -1228,59 +1229,59 @@ res20:IF (RESTART == 'N') THEN
       ENDDO
 
       DO II=0,MBUG-1
-         WRT_BUG(II) = 0
+         SERIAL_ELEMENT%WRT_BUG(II) = 0
       ENDDO
 
       IF (CHK_ELDT_BIT( 0) > 0) THEN
-         WRT_BUG(0) = 1
+         SERIAL_ELEMENT%WRT_BUG(0) = 1
       ENDIF
 
       IF (CHK_ELDT_BIT( 1) > 0) THEN
-         WRT_BUG(1) = 1
+         SERIAL_ELEMENT%WRT_BUG(1) = 1
       ENDIF
 
       IF (CHK_ELDT_BIT( 2) > 0) THEN
          OPT(1)     = 'Y'
-         WRT_BUG(2) = 1
+         SERIAL_ELEMENT%WRT_BUG(2) = 1
       ENDIF
 
       IF (CHK_ELDT_BIT( 3) > 0) THEN
          OPT(2)     = 'Y'
          OPT(5)     = 'Y'
-         WRT_BUG(3) = 1
+         SERIAL_ELEMENT%WRT_BUG(3) = 1
       ENDIF
 
       IF (CHK_ELDT_BIT( 4) > 0) THEN
          OPT(3)     = 'Y'
-         WRT_BUG(4) = 1
+         SERIAL_ELEMENT%WRT_BUG(4) = 1
       ENDIF
 
       IF (CHK_ELDT_BIT( 5) > 0) THEN
          OPT(4)     = 'Y'
-         WRT_BUG(5) = 1
+         SERIAL_ELEMENT%WRT_BUG(5) = 1
       ENDIF
 
       IF (CHK_ELDT_BIT( 6) > 0) THEN
          OPT(5)     = 'Y'
-         WRT_BUG(6) = 1
+         SERIAL_ELEMENT%WRT_BUG(6) = 1
       ENDIF
 
       IF (CHK_ELDT_BIT( 7) > 0) THEN
          OPT(5)     = 'Y'
-         WRT_BUG(7) = 1
+         SERIAL_ELEMENT%WRT_BUG(7) = 1
       ENDIF
 
       IF (CHK_ELDT_BIT( 8) > 0) THEN
          OPT(5)     = 'Y'
-         WRT_BUG(8) = 1
+         SERIAL_ELEMENT%WRT_BUG(8) = 1
       ENDIF
 
       IF (CHK_ELDT_BIT( 9) > 0) THEN
          OPT(5)     = 'Y'
-         WRT_BUG(9) = 1
+         SERIAL_ELEMENT%WRT_BUG(9) = 1
       ENDIF
 
-      NUM_EMG_FATAL_ERRS = 0
+      SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS = 0
       IIERR = 0
       I00   = 0
       DO II=1,NELE
@@ -1288,23 +1289,23 @@ res20:IF (RESTART == 'N') THEN
          I00 = 0
 
          DO JJ=0,MBUG-1
-            WRT_BUG(JJ) = 0
+            SERIAL_ELEMENT%WRT_BUG(JJ) = 0
          ENDDO
 
          DO JJ=1,MFIJ
             WRT_FIJ(JJ) = 0
          ENDDO
 
-         IF ( IAND(ELDT(II),IBIT(ELDT_BUG_DAT1_BIT) ) > 0) THEN   ;   I00 = 1   ;   WRT_BUG(0) = 1   ;   ENDIF
-         IF ( IAND(ELDT(II),IBIT(ELDT_BUG_DAT2_BIT) ) > 0) THEN   ;   I00 = 1   ;   WRT_BUG(1) = 1   ;   ENDIF
-         IF ( IAND(ELDT(II),IBIT(ELDT_BUG_P_T_BIT)  ) > 0) THEN   ;   I00 = 1   ;   WRT_BUG(2) = 1   ;   ENDIF
-         IF ( IAND(ELDT(II),IBIT(ELDT_BUG_ME_BIT)   ) > 0) THEN   ;   I00 = 1   ;   WRT_BUG(3) = 1   ;   ENDIF
-         IF ( IAND(ELDT(II),IBIT(ELDT_BUG_KE_BIT)   ) > 0) THEN   ;   I00 = 1   ;   WRT_BUG(4) = 1   ;   ENDIF
-         IF ( IAND(ELDT(II),IBIT(ELDT_BUG_SE_BIT)   ) > 0) THEN   ;   I00 = 1   ;   WRT_BUG(5) = 1   ;   ENDIF
-         IF ( IAND(ELDT(II),IBIT(ELDT_BUG_U_P_BIT)  ) > 0) THEN   ;   I00 = 1   ;   WRT_BUG(6) = 1   ;   ENDIF
-         IF ( IAND(ELDT(II),IBIT(ELDT_BUG_SHPJ_BIT) ) > 0) THEN   ;   I00 = 1   ;   WRT_BUG(7) = 1   ;   ENDIF
-         IF ( IAND(ELDT(II),IBIT(ELDT_BUG_BMAT_BIT) ) > 0) THEN   ;   I00 = 1   ;   WRT_BUG(8) = 1   ;   ENDIF
-         IF ( IAND(ELDT(II),IBIT(ELDT_BUG_BCHK_BIT) ) > 0) THEN   ;   I00 = 1   ;   WRT_BUG(9) = 1   ;   ENDIF
+         IF ( IAND(ELDT(II),IBIT(ELDT_BUG_DAT1_BIT) ) > 0) THEN   ;   I00 = 1   ;   SERIAL_ELEMENT%WRT_BUG(0) = 1   ;   ENDIF
+         IF ( IAND(ELDT(II),IBIT(ELDT_BUG_DAT2_BIT) ) > 0) THEN   ;   I00 = 1   ;   SERIAL_ELEMENT%WRT_BUG(1) = 1   ;   ENDIF
+         IF ( IAND(ELDT(II),IBIT(ELDT_BUG_P_T_BIT)  ) > 0) THEN   ;   I00 = 1   ;   SERIAL_ELEMENT%WRT_BUG(2) = 1   ;   ENDIF
+         IF ( IAND(ELDT(II),IBIT(ELDT_BUG_ME_BIT)   ) > 0) THEN   ;   I00 = 1   ;   SERIAL_ELEMENT%WRT_BUG(3) = 1   ;   ENDIF
+         IF ( IAND(ELDT(II),IBIT(ELDT_BUG_KE_BIT)   ) > 0) THEN   ;   I00 = 1   ;   SERIAL_ELEMENT%WRT_BUG(4) = 1   ;   ENDIF
+         IF ( IAND(ELDT(II),IBIT(ELDT_BUG_SE_BIT)   ) > 0) THEN   ;   I00 = 1   ;   SERIAL_ELEMENT%WRT_BUG(5) = 1   ;   ENDIF
+         IF ( IAND(ELDT(II),IBIT(ELDT_BUG_U_P_BIT)  ) > 0) THEN   ;   I00 = 1   ;   SERIAL_ELEMENT%WRT_BUG(6) = 1   ;   ENDIF
+         IF ( IAND(ELDT(II),IBIT(ELDT_BUG_SHPJ_BIT) ) > 0) THEN   ;   I00 = 1   ;   SERIAL_ELEMENT%WRT_BUG(7) = 1   ;   ENDIF
+         IF ( IAND(ELDT(II),IBIT(ELDT_BUG_BMAT_BIT) ) > 0) THEN   ;   I00 = 1   ;   SERIAL_ELEMENT%WRT_BUG(8) = 1   ;   ENDIF
+         IF ( IAND(ELDT(II),IBIT(ELDT_BUG_BCHK_BIT) ) > 0) THEN   ;   I00 = 1   ;   SERIAL_ELEMENT%WRT_BUG(9) = 1   ;   ENDIF
          IF ( IAND(ELDT(II),IBIT(ELDT_F21_P_T_BIT)  ) > 0) THEN   ;   I00 = 1   ;   WRT_FIJ(1) = 1   ;   ENDIF
          IF ( IAND(ELDT(II),IBIT(ELDT_F22_ME_BIT)   ) > 0) THEN   ;   I00 = 1   ;   WRT_FIJ(2) = 1   ;   ENDIF
          IF ( IAND(ELDT(II),IBIT(ELDT_F23_KE_BIT)   ) > 0) THEN   ;   I00 = 1   ;   WRT_FIJ(3) = 1   ;   ENDIF
@@ -1314,11 +1315,11 @@ res20:IF (RESTART == 'N') THEN
          IF (I00 > 0) THEN
 
             WRITE(BUG,10)
-            PLY_NUM = 0
-            CALL EMG ( II  , OPT, 'N', SUBR_NAME, 'Y' )    ! 'Y' means write to BUG file
+            SERIAL_ELEMENT%PLY_NUM = 0
+            CALL EMG ( SERIAL_ELEMENT, II  , OPT, 'N', SUBR_NAME, 'Y' )    ! 'Y' means write to BUG file
 
-            IF (NUM_EMG_FATAL_ERRS /=0) THEN
-               IIERR = IIERR + NUM_EMG_FATAL_ERRS
+            IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS /=0) THEN
+               IIERR = IIERR + SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS
                CYCLE
             ENDIF
 

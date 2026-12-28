@@ -37,6 +37,7 @@
    CONTAINS
 
       SUBROUTINE EPTL
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Element pressure and thermal loads processor
 
@@ -44,15 +45,14 @@
 ! and pressure loads are inserted into the system loads array SYS_LOAD.
 
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
-      USE IOUNT1, ONLY                :  ERR, F06, F21, F21FIL, F21_MSG, SC1, WRT_BUG, WRT_ERR
+      USE IOUNT1, ONLY            :  ERR, F06, F21, F21FIL, F21_MSG, SC1, WRT_ERR
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, ELDT_BUG_P_T_BIT, ELDT_F21_P_T_BIT, IBIT, LINKNO, MBUG, MELDOF, NCORD,      &
                                          NELE, NGRID, NSUB, NTSUB
       USE CONSTANTS_1, ONLY           :  ZERO
       USE PARAMS, ONLY                :  EPSIL
       USE TIMDAT, ONLY                :  TSEC
       USE DOF_TABLES, ONLY            :  TDOF, TDOF_ROW_START
-      USE MODEL_STUF, ONLY            :  ELDOF, ELDT, GRID, GRID_ID, CORD, AGRID, ELGP, NUM_EMG_FATAL_ERRS, OELDT, PLY_NUM, PPE,   &
-                                         PTE, SYS_LOAD, TYPE, SUBLOD
+      USE MODEL_STUF, ONLY            :  ELDT, GRID, GRID_ID, CORD, OELDT, SYS_LOAD, SUBLOD
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
       USE EMG_MOD, ONLY               :  EMG
@@ -87,7 +87,6 @@
                                                            ! Indicator for output of elem data to BUG file
 
 
-      REAL(DOUBLE)                    :: DZE(MELDOF,MELDOF)! A dummy array for the call to ELEM_TRANSFORM_LBG
       REAL(DOUBLE)                    :: EPS1              ! A small number to compare real zero
 
       INTRINSIC IAND
@@ -113,13 +112,6 @@
       OPT(5) = 'N'                                         ! OPT(5) is for calc of PPE
       OPT(6) = 'N'                                         ! OPT(6) is for calc of KE-diff stiff
 
-! Null dummy array DZE used in call to ELEM_TRANSFORM_LBG
-
-      DO I=1,MELDOF
-         DO J=1,MELDOF
-            DZE(I,J) = ZERO
-         ENDDO
-      ENDDO
 
 ! Thermal load flag (OPT(2)). Need TCASE2 - table relating jth thermal case to ith subcase
 
@@ -151,13 +143,13 @@
       DO I = 1,NELE
 
          DO J=0,MBUG-1
-            WRT_BUG(J) = 0
+            SERIAL_ELEMENT%WRT_BUG(J) = 0
          ENDDO
 
          IF (LINKNO == 1) THEN                             ! Only want element PTE, PPE, written to BUG file in LINK 1
             I1 = IAND(ELDT(I),IBIT(ELDT_BUG_P_T_BIT))         ! WRT_BUG(2) is for printed output of PTE, PPE
             IF (I1 > 0) THEN
-               WRT_BUG(2) = 1
+               SERIAL_ELEMENT%WRT_BUG(2) = 1
             ENDIF
          ENDIF
 
@@ -165,11 +157,11 @@
          OPT(1) = 'N'                                      ! OPT(1) is for calc of ME
          OPT(3) = 'N'                                      ! OPT(3) is for calc of SEi, STEi
          OPT(4) = 'N'                                      ! OPT(4) is for calc of KE
-         PLY_NUM = 0
-         CALL EMG ( I   , OPT, 'N', SUBR_NAME, 'Y' )       ! 'Y' means write to BUG file
+         SERIAL_ELEMENT%PLY_NUM = 0
+         CALL EMG ( SERIAL_ELEMENT, I   , OPT, 'N', SUBR_NAME, 'Y' )       ! 'Y' means write to BUG file
 
-         IF (NUM_EMG_FATAL_ERRS /=0) THEN
-            IERROR = IERROR + NUM_EMG_FATAL_ERRS
+         IF (SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS /=0) THEN
+            IERROR = IERROR + SERIAL_ELEMENT%NUM_EMG_FATAL_ERRS
             CYCLE
          ENDIF
 
@@ -179,9 +171,9 @@
          ENDIF
 
          L = 0                                             ! Generate element DOF'S
-         DO J = 1,ELGP
+         DO J = 1,SERIAL_ELEMENT%ELGP
 !xx         CALL CALC_TDOF_ROW_NUM ( AGRID(J), ROW_NUM_START, 'N' )
-            CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, AGRID(J), IGRID )
+            CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, SERIAL_ELEMENT%AGRID(J), IGRID )
             ROW_NUM_START = TDOF_ROW_START(IGRID)
             CALL GET_GRID_NUM_COMPS ( IGRID, NUM_COMPS, SUBR_NAME )
             DO K = 1,NUM_COMPS
@@ -194,14 +186,14 @@
 
          IF (OPT(2) == 'Y') THEN                           ! Process the element thermal loads - PTE array:
                                                            ! Transform PTE from local-basic-global
-            IF ((TYPE(1:4) /= 'ELAS') .AND. (TYPE /= 'USERIN  '))THEN
-               CALL ELEM_TRANSFORM_LBG ( 'PTE', DZE, PTE )
+            IF ((SERIAL_ELEMENT%TYPE(1:4) /= 'ELAS') .AND. (SERIAL_ELEMENT%TYPE /= 'USERIN  '))THEN
+               CALL ELEM_TRANSFORM_LBG ( SERIAL_ELEMENT, 'PTE' )
             ENDIF
 
-            DO J = 1,ELDOF                                 ! Load PTE into SYS_LOAD array.
+            DO J = 1,SERIAL_ELEMENT%ELDOF                                 ! Load PTE into SYS_LOAD array.
 k_do113:       DO K = 1,NTSUB
-                  IF (DABS(PTE(J,K)) < EPS1) CYCLE k_do113
-                  SYS_LOAD(EDOF(J),TCASE2(K)) = SYS_LOAD(EDOF(J),TCASE2(K)) + PTE(J,K)
+                  IF (DABS(SERIAL_ELEMENT%PTE(J,K)) < EPS1) CYCLE k_do113
+                  SYS_LOAD(EDOF(J),TCASE2(K)) = SYS_LOAD(EDOF(J),TCASE2(K)) + SERIAL_ELEMENT%PTE(J,K)
                ENDDO k_do113
             ENDDO
 
@@ -209,14 +201,14 @@ k_do113:       DO K = 1,NTSUB
 
          IF (OPT(5) == 'Y') THEN                           ! Process element pressure loads - PPE array.
                                                            ! Transform PTE from local-basic-global
-            IF ((TYPE(1:4) /= 'ELAS') .AND. (TYPE /= 'USERIN  '))THEN
-               CALL ELEM_TRANSFORM_LBG ( 'PPE', DZE, PPE )
+            IF ((SERIAL_ELEMENT%TYPE(1:4) /= 'ELAS') .AND. (SERIAL_ELEMENT%TYPE /= 'USERIN  '))THEN
+               CALL ELEM_TRANSFORM_LBG ( SERIAL_ELEMENT, 'PPE' )
             ENDIF
 
-            DO J = 1,ELDOF                                 ! Load PPE into SYS_LOAD array.
+            DO J = 1,SERIAL_ELEMENT%ELDOF                                 ! Load PPE into SYS_LOAD array.
 k_do123:       DO K = 1,NSUB
-                  IF (DABS(PPE(J,K)) < EPS1) CYCLE k_do123
-                  SYS_LOAD(EDOF(J),K) = SYS_LOAD(EDOF(J),K) + PPE(J,K)
+                  IF (DABS(SERIAL_ELEMENT%PPE(J,K)) < EPS1) CYCLE k_do123
+                  SYS_LOAD(EDOF(J),K) = SYS_LOAD(EDOF(J),K) + SERIAL_ELEMENT%PPE(J,K)
                ENDDO k_do123
             ENDDO
 
@@ -1038,6 +1030,7 @@ k_do221:    DO K = 1,NSID                                  ! There is a match; w
 
 
       SUBROUTINE TEMPERATURE_DATA_PROC
+      USE ELEMENT_WORKSPACE, ONLY : SERIAL_ELEMENT
 
 ! Grid and element temperature data processor
 
@@ -1080,8 +1073,8 @@ k_do221:    DO K = 1,NSID                                  ! There is a match; w
       USE IOUNT1, ONLY                :  WRT_ERR,                            L1K_MSG
       USE SCONTR, ONLY                :  DATA_NAM_LEN, NELE, NGRID, NTDAT, NTSUB, NSUB, BLNK_SUB_NAM
       USE TIMDAT, ONLY                :  TSEC
-      USE MODEL_STUF, ONLY            :  CETEMP, CETEMP_ERR, CGTEMP, CGTEMP_ERR, ETEMP, GTEMP, TDATA, TPNT, GRID_ID, ESORT1, ETYPE,&
-                                         SCNUM, SUBLOD, eid
+      USE MODEL_STUF, ONLY            :  CETEMP, CETEMP_ERR, CGTEMP, CGTEMP_ERR, ETEMP, GTEMP, TDATA, TPNT, GRID_ID, ESORT1, &
+                                         ETYPE, SCNUM, SUBLOD
       USE DEBUG_PARAMETERS, ONLY      :  DEBUG
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
@@ -1819,8 +1812,7 @@ cont_cards: DO                                             ! Top of loop for rea
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, FATAL_ERR, MELGP, NGRID
       USE TIMDAT, ONLY                :  TSEC
       USE CONSTANTS_1, ONLY           :  ZERO
-      USE MODEL_STUF, ONLY            :  ETEMP, CGTEMP, CETEMP_ERR, GTEMP, EDAT, EPNT, ETYPE, GRID_ID, SCNUM,                      &
-                                         AGRID, ELGP, EID, TYPE
+      USE MODEL_STUF, ONLY            :  ETEMP, CGTEMP, CETEMP_ERR, GTEMP, EDAT, EPNT, ETYPE, GRID_ID, SCNUM
 
       IMPLICIT NONE
 
@@ -1853,28 +1845,28 @@ cont_cards: DO                                             ! Top of loop for rea
       TEMP_GRD = 'N'
       TEMP_ERR = 'N'
 
-      EID  = EDAT(EPNT(IELEM))
-      TYPE = ETYPE(IELEM)
+      SERIAL_ELEMENT%EID  = EDAT(EPNT(IELEM))
+      SERIAL_ELEMENT%TYPE = ETYPE(IELEM)
 
-      CALL GET_ELGP ( IELEM )
+      CALL GET_ELGP ( SERIAL_ELEMENT, IELEM )
 
       ETEMP(IELEM,JTCOL) = ZERO
-      DO I=1,ELGP
-         AGRID(I) = EDAT(EPNT(IELEM)+I+1)
-         CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, AGRID(I), GRID_ID_ROW_NUM )
+      DO I=1,SERIAL_ELEMENT%ELGP
+         SERIAL_ELEMENT%AGRID(I) = EDAT(EPNT(IELEM)+I+1)
+         CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, SERIAL_ELEMENT%AGRID(I), GRID_ID_ROW_NUM )
          IF      (CGTEMP(GRID_ID_ROW_NUM,JTCOL) == 'D') THEN
             TEMP_DEF = 'Y'
          ELSE IF (CGTEMP(GRID_ID_ROW_NUM,JTCOL) == 'G') THEN
             TEMP_GRD = 'Y'
          ELSE
             TEMP_ERR = 'Y'
-            WRITE(ERR,1526) EID, SCNUM(ISCNO), AGRID(I)
-            WRITE(F06,1526) EID, SCNUM(ISCNO), AGRID(I)
+            WRITE(ERR,1526) SERIAL_ELEMENT%EID, SCNUM(ISCNO), SERIAL_ELEMENT%AGRID(I)
+            WRITE(F06,1526) SERIAL_ELEMENT%EID, SCNUM(ISCNO), SERIAL_ELEMENT%AGRID(I)
             FATAL_ERR = FATAL_ERR + 1
          ENDIF
          ETEMP(IELEM,JTCOL) = ETEMP(IELEM,JTCOL) + GTEMP(GRID_ID_ROW_NUM,JTCOL)
       ENDDO
-      ETEMP(IELEM,JTCOL) = ETEMP(IELEM,JTCOL)/ELGP
+      ETEMP(IELEM,JTCOL) = ETEMP(IELEM,JTCOL)/SERIAL_ELEMENT%ELGP
 
       TEMP_ELM = ' '
       IF (TEMP_ERR == 'Y') THEN
@@ -1910,7 +1902,7 @@ cont_cards: DO                                             ! Top of loop for rea
       USE IOUNT1, ONLY                :  WRT_ERR, ERR, F06
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, FATAL_ERR, NELE, NSUB, WARN_ERR
       USE TIMDAT, ONLY                :  TSEC
-      USE MODEL_STUF, ONLY            :  ETEMP, ESORT1, CETEMP, TPNT, TYPE, SUBLOD
+      USE MODEL_STUF, ONLY            :  ETEMP, ESORT1, CETEMP, TPNT, SUBLOD
       USE PARAMS, ONLY                :  SUPWARN
 
       IMPLICIT NONE
@@ -1950,8 +1942,8 @@ cont_cards: DO                                             ! Top of loop for rea
 
       IF (IELEM == -1) THEN
          IF (EFLAG == 'Y') THEN
-            WRITE(ERR,1530) EID, CARD_NAME, SID, TYPE
-            WRITE(F06,1530) EID, CARD_NAME, SID, TYPE
+            WRITE(ERR,1530) EID, CARD_NAME, SID, SERIAL_ELEMENT%TYPE
+            WRITE(F06,1530) EID, CARD_NAME, SID, SERIAL_ELEMENT%TYPE
             FATAL_ERR = FATAL_ERR + 1
          ENDIF
 

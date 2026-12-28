@@ -34,7 +34,7 @@
 
    CONTAINS
 
-      SUBROUTINE TDOF_COL_NUM ( CHAR_SET, COL_NUM )
+      RECURSIVE SUBROUTINE TDOF_COL_NUM ( CHAR_SET, COL_NUM )
 
 ! Converts character representation of displ set (G, N, F, etc) to a column number in array TDOF
 

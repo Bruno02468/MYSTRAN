@@ -1259,7 +1259,7 @@ chk_sort:DO I=1,NSIZE-1
       END SUBROUTINE SORT_TDOF
 
 
-      SUBROUTINE CALC_VEC_SORT_ORDER ( VEC, SORT_ORDER, SORT_INDICES )
+      RECURSIVE SUBROUTINE CALC_VEC_SORT_ORDER ( VEC, SORT_ORDER, SORT_INDICES )
 
 ! Determines the order of the 3 components of a vector if they were arranged from lowest value to largest value. The values are not
 ! actually sorted.

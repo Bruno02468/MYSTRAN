@@ -36,7 +36,8 @@
 
    CONTAINS
 
-      SUBROUTINE KUSER1 ( OPT, WRITE_WARN )
+      RECURSIVE SUBROUTINE KUSER1 ( CTX, OPT, WRITE_WARN )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Calc's matrices for user supplied subroutine elements
 
@@ -44,14 +45,14 @@
       USE IOUNT1, ONLY                :  WRT_ERR, ERR, F06
       USE SCONTR, ONLY                :  BLNK_SUB_NAM, FATAL_ERR
       USE TIMDAT, ONLY                :  TSEC
-      USE MODEL_STUF, ONLY            :  TYPE
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
       USE FILE_LIFECYCLE, ONLY   :  OUTA_HERE
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'KUSER1'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'KUSER1'
       CHARACTER(1*BYTE), INTENT(IN)   :: OPT(6)            ! 'Y'/'N' flags for whether to calc certain elem matrices
       CHARACTER(LEN=*), INTENT(IN)    :: WRITE_WARN        ! If 'Y" write warning messages, otherwise do not
 
@@ -60,8 +61,8 @@
 
 
 ! **********************************************************************************************************************************
-      WRITE(ERR,1934) SUBR_NAME,TYPE
-      WRITE(F06,1934) SUBR_NAME,TYPE
+      WRITE(ERR,1934) SUBR_NAME,CTX%TYPE
+      WRITE(F06,1934) SUBR_NAME,CTX%TYPE
       FATAL_ERR = FATAL_ERR + 1
       CALL OUTA_HERE ( 'Y' )
 
@@ -78,7 +79,8 @@
       END SUBROUTINE KUSER1
 
 
-      SUBROUTINE USERIN ( INT_ELEM_ID, OPT, EMG_CALLING_SUBR, WRITE_WARN )
+      RECURSIVE SUBROUTINE USERIN ( CTX, INT_ELEM_ID, OPT, EMG_CALLING_SUBR, WRITE_WARN )
+      USE ELEMENT_WORKSPACE, ONLY : ELEMENT_CONTEXT
 
 ! Reads in matrices for a USERIN element from file IN4FIL specified in Exec Control (with statement IN4 i = in4file file name
 ! The matrices read are:
@@ -108,12 +110,7 @@
       USE PARAMS, ONLY                :  grdpnt, WTMASS
       USE INPUTT4_MATRICES, ONLY      :  IN4_COL_MAP, IN4_MAT
       USE RIGID_BODY_DISP_MATS, ONLY  :  RBGLOBAL_GSET, TR6_0
-      USE MODEL_STUF, ONLY            :  AGRID, EDAT, EID, ELDOF, ELGP, EPNT, GRID_ID, INTL_PID, KE, ME, PPE, PUSERIN, TYPE,       &
-                                         NUM_EMG_FATAL_ERRS
-      USE MODEL_STUF, ONLY            :  USERIN_ACT_GRIDS, USERIN_ACT_COMPS, USERIN_CID0, USERIN_IN4_INDEX, USERIN_RBM0,           &
-                                         USERIN_NUM_BDY_DOF, USERIN_NUM_ACT_GRDS, USERIN_NUM_SPOINTS,                              &
-                                         USERIN_MASS_MAT_NAME, USERIN_LOAD_MAT_NAME, USERIN_RBM0_MAT_NAME, USERIN_STIF_MAT_NAME
-
+      USE MODEL_STUF, ONLY            :  EDAT, EPNT, GRID_ID, PUSERIN
 
       USE DATE_TIME_UTILS, ONLY       :  OURTIM
       USE DOF_SET_CONSTRUCTION, ONLY  :  RDOF
@@ -126,10 +123,11 @@
       USE FULL_MATRIX_ALGEBRA, ONLY   :  MATMULT_FFF, MATMULT_FFF_T
 
       IMPLICIT NONE
+      TYPE(ELEMENT_CONTEXT), INTENT(INOUT) :: CTX
 
       EXTERNAL :: RB_DISP_MATRIX_PROC
 
-      CHARACTER(LEN=LEN(BLNK_SUB_NAM)):: SUBR_NAME = 'USERIN'
+      CHARACTER(LEN=LEN(BLNK_SUB_NAM)), PARAMETER :: SUBR_NAME = 'USERIN'
       CHARACTER(LEN=*) , INTENT(IN)   :: EMG_CALLING_SUBR  ! Subr that called EMG which, in turn, called this subr
       CHARACTER( 1*BYTE), INTENT(IN)  :: OPT(6)            ! 'Y'/'N' flags for whether to calc certain elem matrices
       CHARACTER(LEN=*), INTENT(IN)    :: WRITE_WARN        ! If 'Y" write warning messages, otherwise do not
@@ -158,12 +156,12 @@
       REAL(DOUBLE)                    :: DZ                ! Z offset of USERIN elem CG from overall model basic sys origin
 
                                                            ! Intermediate matrix in a calc
-      REAL(DOUBLE)                    :: DUM(USERIN_NUM_BDY_DOF,6)
+      REAL(DOUBLE)                    :: DUM(CTX%USERIN_NUM_BDY_DOF,6)
 
       REAL(DOUBLE)                    :: RBM66(6,6)        ! 6x6 RB mass matrix read from IN4 file (if USERIN_RBM0_MAT_NAME exists)
 
                                                            ! Upper left RxR partition from MXX
-      REAL(DOUBLE)                    :: MRRcb_FULL(USERIN_NUM_BDY_DOF,USERIN_NUM_BDY_DOF)
+      REAL(DOUBLE)                    :: MRRcb_FULL(CTX%USERIN_NUM_BDY_DOF,CTX%USERIN_NUM_BDY_DOF)
 
       REAL(DOUBLE)                    :: R66(6,6)          ! Rotates    basic coord sys of USERIN elem to basic sys of overall model
       REAL(DOUBLE)                    :: T66(6,6)          ! Translates basic coord sys of USERIN elem to basic sys of overall model
@@ -173,7 +171,7 @@
 !                                                            input RBM66 from substructure basic coords to OA model basic coords
 
                                                            ! Matrix to transform MRRcb to 6x6 RB mass rel to GRDPNT
-      REAL(DOUBLE)                    :: TB6(USERIN_NUM_BDY_DOF,6)
+      REAL(DOUBLE)                    :: TB6(CTX%USERIN_NUM_BDY_DOF,6)
 
 
 
@@ -185,11 +183,11 @@
 
 ! Size of USERIN mass and stiff matrices on IN4FIL file are NRC x NRC
 
-      NRC = USERIN_NUM_BDY_DOF + USERIN_NUM_SPOINTS
+      NRC = CTX%USERIN_NUM_BDY_DOF + CTX%USERIN_NUM_SPOINTS
 
 ! Get rows from RBGLOBAL_GSET that are for the boundary DOF's and put them into matrix TB6
 
-      DO I=1,USERIN_NUM_BDY_DOF                            ! First, init TB6
+      DO I=1,CTX%USERIN_NUM_BDY_DOF                            ! First, init TB6
          DO J=1,6
             TB6(I,J) = ZERO
          ENDDO
@@ -201,10 +199,10 @@
       CALL RB_DISP_MATRIX_PROC ( 'GRID', GRDPNT )
       CALL TDOF_COL_NUM ( 'G ',  G_SET_COL )
       K = 0
-      DO I=1,USERIN_NUM_ACT_GRDS
-         CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, USERIN_ACT_GRIDS(I), IGRID )
+      DO I=1,CTX%USERIN_NUM_ACT_GRDS
+         CALL GET_ARRAY_ROW_NUM ( 'GRID_ID', SUBR_NAME, NGRID, GRID_ID, CTX%USERIN_ACT_GRIDS(I), IGRID )
          IROW = TDOF( TDOF_ROW_START(IGRID), G_SET_COL )
-         CALL RDOF ( USERIN_ACT_COMPS(I), CDOF )
+         CALL RDOF ( CTX%USERIN_ACT_COMPS(I), CDOF )
          DO J=1,6
             IF (CDOF(J) /= '0') THEN
                K = K + 1
@@ -227,8 +225,8 @@
       ENDDO
 
       K = 0
-      DO I=1,USERIN_NUM_ACT_GRDS                           ! Get IN4_COL_MAP for elem DOF's due to physical grid dislp components
-         CALL RDOF ( USERIN_ACT_COMPS(I), CDOF )
+      DO I=1,CTX%USERIN_NUM_ACT_GRDS                           ! Get IN4_COL_MAP for elem DOF's due to physical grid dislp components
+         CALL RDOF ( CTX%USERIN_ACT_COMPS(I), CDOF )
          DO J=1,6
             ELDOF_INDEX = 6*(I-1) + J
             IF (CDOF(J) /= '0') THEN
@@ -237,8 +235,8 @@
             ENDIF
          ENDDO
       ENDDO
-      ELDOF_INDEX = 6*USERIN_NUM_ACT_GRDS
-      DO I=1,USERIN_NUM_SPOINTS                           ! Get IN4_COL_MAP for elem DOF's due to SPOINT's
+      ELDOF_INDEX = 6*CTX%USERIN_NUM_ACT_GRDS
+      DO I=1,CTX%USERIN_NUM_SPOINTS                           ! Get IN4_COL_MAP for elem DOF's due to SPOINT's
          K = K + 1
          ELDOF_INDEX = ELDOF_INDEX + 1
          IN4_COL_MAP(K) = ELDOF_INDEX
@@ -254,14 +252,14 @@
 
 ! Open the IN4 file containing the mass and stiff matrices for this elem
 
-      CALL FILE_OPEN ( IN4, IN4FIL(USERIN_IN4_INDEX), OUNT, 'OLD', IN4_MSG, 'NEITHER', 'UNFORMATTED', 'READ', 'REWIND',            &
+      CALL FILE_OPEN ( IN4, IN4FIL(CTX%USERIN_IN4_INDEX), OUNT, 'OLD', IN4_MSG, 'NEITHER', 'UNFORMATTED', 'READ', 'REWIND',            &
                        'Y', 'N' )
 
 ! If OPT(1) is 'Y', get the elem mass matrix from the IN4 file and expand it from boundary DOF size to ELDOF size (6 comps/grid).
 
-      IF ((OPT(1) == 'Y') .AND. (USERIN_MASS_MAT_NAME(1:) /= ' ')) THEN
+      IF ((OPT(1) == 'Y') .AND. (CTX%USERIN_MASS_MAT_NAME(1:) /= ' ')) THEN
 
-         CALL READ_IN4_FULL_MAT ( TYPE, EID, USERIN_MASS_MAT_NAME, NRC, NRC, IN4, IN4FIL(USERIN_IN4_INDEX), IN4_MAT,               &
+         CALL READ_IN4_FULL_MAT ( CTX, CTX%TYPE, CTX%EID, CTX%USERIN_MASS_MAT_NAME, NRC, NRC, IN4, IN4FIL(CTX%USERIN_IN4_INDEX), IN4_MAT,               &
                                   IERR, SUBR_NAME//' (for USERIN mass matrix)' )
          IF (IERR > 0) THEN
             WRITE(ERR,9999) SUBR_NAME, IERR
@@ -271,7 +269,7 @@
 
          DO I=1,NRC                                        ! Expand ME mass matrix to ELDOF size and divide by WTMASS to get
             DO J=1,NRC                                     ! same units as other elems (since input IN4_MAT is mass units)
-               ME(IN4_COL_MAP(I),IN4_COL_MAP(J)) = IN4_MAT(I,J)/WTMASS
+               CTX%ME(IN4_COL_MAP(I),IN4_COL_MAP(J)) = IN4_MAT(I,J)/WTMASS
             ENDDO
          ENDDO
 
@@ -280,8 +278,8 @@
 ! If there is a RB mass matrix on the IN4 file read it as the 6x6 RB mass matrix for the elem. Otherwise calc the 6x6
 ! RB mass matrix from the boundary partition of the mass matrix (NASTRAN matrix MRRGN) and TB6, calc'd above.
 
-         IF (USERIN_RBM0_MAT_NAME(1:) /= ' ') THEN
-            CALL READ_IN4_FULL_MAT ( TYPE, EID, USERIN_RBM0_MAT_NAME, 6, 6, IN4, IN4FIL(USERIN_IN4_INDEX), RBM66,                  &
+         IF (CTX%USERIN_RBM0_MAT_NAME(1:) /= ' ') THEN
+            CALL READ_IN4_FULL_MAT ( CTX, CTX%TYPE, CTX%EID, CTX%USERIN_RBM0_MAT_NAME, 6, 6, IN4, IN4FIL(CTX%USERIN_IN4_INDEX), RBM66,                  &
                                      IERR, SUBR_NAME//' (for USERIN_RBM0 matrix)' )
             DO I=1,6                                       ! Divide by WTMASS (default is 1.0) here to get USERIN elem mass same
                DO J=1,6                                    ! as other elems (i.e, either weight or mass). Before the elem mass is
@@ -297,13 +295,13 @@
                CALL OUTA_HERE ( 'Y' )
             ENDIF
 
-            IF (USERIN_CID0 /= 0) THEN                     ! If USERIN basic not same as overall model basic, transform RBM66
+            IF (CTX%USERIN_CID0 /= 0) THEN                     ! If USERIN basic not same as overall model basic, transform RBM66
                CALL TRANSFORM_USERIN_RBM0 ( USERIN_CID0_ICID, TN, RBM66, DX, DY, DZ, R66, T66 )
                IF (DEBUG(180) > 0) CALL DEB_USERIN ( 15 )
             ELSE
                DO I=1,6
                   DO J=1,6
-                     USERIN_RBM0(I,J) = RBM66(I,J)
+                     CTX%USERIN_RBM0(I,J) = RBM66(I,J)
                   ENDDO
                ENDDO
             ENDIF
@@ -311,17 +309,17 @@
             IF (DEBUG(180) > 0) CALL DEB_USERIN ( 16 )
 
          ELSE                                              ! No RB mass matrix was input so we have to generate one
-            DO I=1,USERIN_NUM_BDY_DOF                      ! First, partition MRRcb from input MXX mass matrix
-               DO J=1,USERIN_NUM_BDY_DOF
+            DO I=1,CTX%USERIN_NUM_BDY_DOF                      ! First, partition MRRcb from input MXX mass matrix
+               DO J=1,CTX%USERIN_NUM_BDY_DOF
                   MRRcb_FULL(I,J) = IN4_MAT(I,J)
                ENDDO
             ENDDO
                                                            ! Transform MRRcb to basic coords
-            CALL MATMULT_FFF   ( MRRcb_FULL  , TB6, USERIN_NUM_BDY_DOF, USERIN_NUM_BDY_DOF, 6, DUM )
-            CALL MATMULT_FFF_T ( TB6, DUM         , USERIN_NUM_BDY_DOF, 6                 , 6, USERIN_RBM0 )
+            CALL MATMULT_FFF   ( MRRcb_FULL  , TB6, CTX%USERIN_NUM_BDY_DOF, CTX%USERIN_NUM_BDY_DOF, 6, DUM )
+            CALL MATMULT_FFF_T ( TB6, DUM         , CTX%USERIN_NUM_BDY_DOF, 6                 , 6, CTX%USERIN_RBM0 )
             DO I=1,6                                       ! Divide by WTMASS to get units same as input mass
                DO J=1,6
-                  USERIN_RBM0(I,J) = USERIN_RBM0(I,J)/WTMASS
+                  CTX%USERIN_RBM0(I,J) = CTX%USERIN_RBM0(I,J)/WTMASS
                ENDDO
             ENDDO
 
@@ -333,9 +331,9 @@
 
 ! If OPT(4) is 'Y', get the elem stiff matrix from the IN4 file and expand it from boundary DOF size to ELDOF size (6 comps/grid)
 
-      IF ((OPT(4) == 'Y') .AND. (USERIN_STIF_MAT_NAME(1:) /= ' ')) THEN
+      IF ((OPT(4) == 'Y') .AND. (CTX%USERIN_STIF_MAT_NAME(1:) /= ' ')) THEN
 
-         CALL READ_IN4_FULL_MAT ( TYPE, EID, USERIN_STIF_MAT_NAME, NRC, NRC, IN4, IN4FIL(USERIN_IN4_INDEX), IN4_MAT,               &
+         CALL READ_IN4_FULL_MAT ( CTX, CTX%TYPE, CTX%EID, CTX%USERIN_STIF_MAT_NAME, NRC, NRC, IN4, IN4FIL(CTX%USERIN_IN4_INDEX), IN4_MAT,               &
                                   IERR, SUBR_NAME//' (for USERIN stiffness matrix)' )
          IF (IERR > 0) THEN
             WRITE(ERR,9999) SUBR_NAME, IERR
@@ -345,7 +343,7 @@
 
          DO I=1,NRC                                        ! Expand KE stiffness matrix to ELDOF size
             DO J=1,NRC
-               KE(IN4_COL_MAP(I),IN4_COL_MAP(J)) = IN4_MAT(I,J)
+               CTX%KE(IN4_COL_MAP(I),IN4_COL_MAP(J)) = IN4_MAT(I,J)
             ENDDO
          ENDDO
 
@@ -356,12 +354,12 @@
 ! If OPT(4) is 'Y', get the elem load matrix from the IN4 file and expand it from boundary DOF size to ELDOF size (6 comps/grid)
 ! (we use OPT(4) since there is no OPT for a load matrix like this one and the only time we will need it is when stiff is needed)
 
-      IF ((OPT(5) == 'Y') .AND. (USERIN_LOAD_MAT_NAME(1:) /= ' ')) THEN
+      IF ((OPT(5) == 'Y') .AND. (CTX%USERIN_LOAD_MAT_NAME(1:) /= ' ')) THEN
 
          CALL DEALLOCATE_IN4_FILES ( 'IN4_MAT' )
          CALL ALLOCATE_IN4_FILES ( 'IN4_MAT', NRC, NSUB, SUBR_NAME//' at 2nd occurance' )
 
-         CALL READ_IN4_FULL_MAT ( TYPE, EID, USERIN_LOAD_MAT_NAME, NRC, NSUB, IN4, IN4FIL(USERIN_IN4_INDEX), IN4_MAT,              &
+         CALL READ_IN4_FULL_MAT ( CTX, CTX%TYPE, CTX%EID, CTX%USERIN_LOAD_MAT_NAME, NRC, NSUB, IN4, IN4FIL(CTX%USERIN_IN4_INDEX), IN4_MAT,              &
                                   IERR, SUBR_NAME//' (for USERIN load matrix)' )
          IF (IERR > 0) THEN
             WRITE(ERR,9999) SUBR_NAME, IERR
@@ -371,7 +369,7 @@
 
          DO I=1,NRC                                        ! Expand PPE load matrix to ELDOF size
             DO J=1,NSUB
-               PPE(IN4_COL_MAP(I),J) = IN4_MAT(I,J)
+               CTX%PPE(IN4_COL_MAP(I),J) = IN4_MAT(I,J)
             ENDDO
          ENDDO
 
@@ -386,7 +384,7 @@
       CALL DEALLOCATE_IN4_FILES ( 'IN4_COL_MAP' )
       CALL DEALLOCATE_IN4_FILES ( 'IN4_MAT' )
 
-      CALL FILE_CLOSE ( IN4, IN4FIL(USERIN_IN4_INDEX), 'KEEP' )
+      CALL FILE_CLOSE ( IN4, IN4FIL(CTX%USERIN_IN4_INDEX), 'KEEP' )
 
       IF (DEBUG(180) > 0) CALL DEB_USERIN ( 99 )
 
@@ -406,7 +404,7 @@
 
 ! ##################################################################################################################################
 
-      SUBROUTINE GET_TN_TRANSFORM_MAT ( USERIN_CID0_ICID, TN )
+      RECURSIVE SUBROUTINE GET_TN_TRANSFORM_MAT ( USERIN_CID0_ICID, TN )
 
 ! Searches array CORD to find row where actual coord sys USERIN_CID0 exists and sets the internal coord sys ID (USERIN_CID0_ICID)
 ! equal to that row number in CORD. Then, get the coord transformation matrix, TN, from that row in array RCORD
@@ -415,7 +413,7 @@
       USE SCONTR, ONLY                :  FATAL_ERR, NCORD
       USE IOUNT1, ONLY                :  ERR, F06
       USE CONSTANTS_1, ONLY           :  ZERO, ONE
-      USE MODEL_STUF, ONLY            :  CORD, NUM_EMG_FATAL_ERRS, RCORD, USERIN_CID0
+      USE MODEL_STUF, ONLY            :  CORD, RCORD
 
       IMPLICIT NONE
 
@@ -429,10 +427,10 @@
 ! **********************************************************************************************************************************
 
       USERIN_CID0_ICID = 0
-      IF (USERIN_CID0 /= 0) THEN
+      IF (CTX%USERIN_CID0 /= 0) THEN
          CORD_FND = 'N'
 j_do12:     DO J=1,NCORD
-            IF (USERIN_CID0 == CORD(J,2)) THEN
+            IF (CTX%USERIN_CID0 == CORD(J,2)) THEN
                CORD_FND = 'Y'
                USERIN_CID0_ICID = J
                EXIT j_do12
@@ -440,9 +438,9 @@ j_do12:     DO J=1,NCORD
          ENDDO j_do12
          IF (CORD_FND == 'N') THEN                         ! Coord sys ID on USERIN elem undefined
             FATAL_ERR = FATAL_ERR + 1
-            NUM_EMG_FATAL_ERRS = NUM_EMG_FATAL_ERRS + 1
-            WRITE(ERR,1822) 'COORD SYSTEM ', USERIN_CID0, TYPE, EID
-            WRITE(F06,1822) 'COORD SYSTEM ', USERIN_CID0, TYPE, EID
+            CTX%NUM_EMG_FATAL_ERRS = CTX%NUM_EMG_FATAL_ERRS + 1
+            WRITE(ERR,1822) 'COORD SYSTEM ', CTX%USERIN_CID0, CTX%TYPE, CTX%EID
+            WRITE(F06,1822) 'COORD SYSTEM ', CTX%USERIN_CID0, CTX%TYPE, CTX%EID
          ENDIF
       ENDIF
                                                            ! TN transforms vec from coord sys USERIN_CID0 to overall model basic sys
@@ -465,7 +463,7 @@ j_do12:     DO J=1,NCORD
 
 ! ##################################################################################################################################
 
-      SUBROUTINE TRANSFORM_USERIN_RBM0 ( USERIN_CID0_ICID, TN, RBM66, DX, DY, DZ, R66, T66 )
+      RECURSIVE SUBROUTINE TRANSFORM_USERIN_RBM0 ( USERIN_CID0_ICID, TN, RBM66, DX, DY, DZ, R66, T66 )
 
 ! Transforms IN4 input matrix RBM66 from USERIN elem basic coords to overall model basic coords (incl translating from the
 ! USERIN basic coord origin to the overall model basic origin, The transformation is accomplished in 2 steps:
@@ -475,7 +473,7 @@ j_do12:     DO J=1,NCORD
       USE PENTIUM_II_KIND, ONLY       :  BYTE, LONG, DOUBLE
       use iount1, only                :  err, f06
       USE CONSTANTS_1, ONLY           :  ZERO, ONE
-      USE MODEL_STUF, ONLY            :  RCORD, USERIN_RBM0
+      USE MODEL_STUF, ONLY            :  RCORD
 
       IMPLICIT NONE
 
@@ -517,7 +515,7 @@ j_do12:     DO J=1,NCORD
 ! RBM66, that was read in via IN4FIL, is rotated to overall sys basic coords as temp USERIN_RBM0 = T66'*RBM66*T66:
 
       CALL MATMULT_FFF   ( RBM66, R66 , 6, 6, 6, DUM1 )
-      CALL MATMULT_FFF_T ( R66      , DUM1, 6, 6, 6, USERIN_RBM0 )
+      CALL MATMULT_FFF_T ( R66      , DUM1, 6, 6, 6, CTX%USERIN_RBM0 )
 
 ! **********************************************************************************************************************************
 ! (2) Translate temp USERIN_RBM0 from USERIN basic coord sys origin to overall model basic coord sys origin.
@@ -553,8 +551,8 @@ j_do12:     DO J=1,NCORD
       T66(2,4) = -DZ     ;   T66(2,5) =  ZERO   ;   T66(2,6) =  DX
       T66(3,4) =  DY     ;   T66(3,5) = -DX     ;   T66(3,6) =  ZERO
                                                            ! Transform temp USERIN_RBM0 to final USERIN_RBM0
-      CALL MATMULT_FFF   ( USERIN_RBM0, T66, 6, 6, 6, DUM1 )
-      CALL MATMULT_FFF_T ( T66, DUM1, 6, 6, 6, USERIN_RBM0 )
+      CALL MATMULT_FFF   ( CTX%USERIN_RBM0, T66, 6, 6, 6, DUM1 )
+      CALL MATMULT_FFF_T ( T66, DUM1, 6, 6, 6, CTX%USERIN_RBM0 )
 
       RETURN
 
@@ -567,7 +565,7 @@ j_do12:     DO J=1,NCORD
 
 ! ##################################################################################################################################
 
-      SUBROUTINE DEB_USERIN ( WHAT )
+      RECURSIVE SUBROUTINE DEB_USERIN ( WHAT )
 
       USE PENTIUM_II_KIND, ONLY       :  LONG
       USE IOUNT1, ONLY                :  F06
@@ -580,29 +578,29 @@ j_do12:     DO J=1,NCORD
       IF      (WHAT == 11) THEN
 
          WRITE(F06,98720)
-         WRITE(F06,'(49X,A,I8)') 'Data for CUSERIN   element ', EID
+         WRITE(F06,'(49X,A,I8)') 'Data for CUSERIN   element ', CTX%EID
          WRITE(F06,'(49X,A   )') '***********************************'
          WRITE(F06,*) ' General data:'
          WRITE(F06,*) ' ------------'
 
-         WRITE(F06,98721) ELGP, ELDOF, OPT, EPNTK, PUSERIN(INTL_PID,1), INTL_PID, USERIN_IN4_INDEX, USERIN_NUM_ACT_GRDS,           &
-                          USERIN_NUM_SPOINTS, USERIN_CID0, NRC, USERIN_STIF_MAT_NAME, USERIN_MASS_MAT_NAME, USERIN_LOAD_MAT_NAME
+         WRITE(F06,98721) CTX%ELGP, CTX%ELDOF, OPT, EPNTK, PUSERIN(CTX%INTL_PID,1), CTX%INTL_PID, CTX%USERIN_IN4_INDEX, CTX%USERIN_NUM_ACT_GRDS,           &
+                          CTX%USERIN_NUM_SPOINTS, CTX%USERIN_CID0, NRC, CTX%USERIN_STIF_MAT_NAME, CTX%USERIN_MASS_MAT_NAME, CTX%USERIN_LOAD_MAT_NAME
 
-         IF (USERIN_RBM0_MAT_NAME(1:) /= ' ') THEN
-            WRITE(F06,98722) USERIN_RBM0_MAT_NAME
+         IF (CTX%USERIN_RBM0_MAT_NAME(1:) /= ' ') THEN
+            WRITE(F06,98722) CTX%USERIN_RBM0_MAT_NAME
          ELSE
             WRITE(F06,98723)
          ENDIF
 
          WRITE(F06,*) ' GRID''s and SPOINT''s that this element connects to:'
          WRITE(F06,*) ' -------------------------------------------------'
-         WRITE(F06,98731) (AGRID(I),I=1,ELGP)
+         WRITE(F06,98731) (CTX%AGRID(I),I=1,CTX%ELGP)
          WRITE(F06,*)
 
          WRITE(F06,*) ' Matrix TB6: 6 rows from RBGLOBAL_GSET that are for the boundary DOF''s:'
          WRITE(F06,*) ' ---------------------------------------------------------------------'
          WRITE(F06,98741) (J,J=1,6)
-         DO I=1,USERIN_NUM_BDY_DOF
+         DO I=1,CTX%USERIN_NUM_BDY_DOF
             WRITE(F06,98742) I, (TB6(I,J),J=1,6)
          ENDDO
          WRITE(F06,*)
@@ -616,7 +614,7 @@ j_do12:     DO J=1,NCORD
          ENDDO
          WRITE(F06,*)
 
-         WRITE(F06,*) ' Matrix TN transforms a vector from coord sys USERIN_CID0 = ',userin_cid0,' to overall model basic sys:'
+         WRITE(F06,*) ' Matrix TN transforms a vector from coord sys USERIN_CID0 = ',CTX%userin_cid0,' to overall model basic sys:'
          WRITE(F06,*) ' -----------------------------------------------------------------------------------------------------'
          WRITE(F06,98741) (J,J=1,3)
          DO J=1,3
@@ -628,16 +626,16 @@ j_do12:     DO J=1,NCORD
 
          WRITE(F06,*) ' Element mass matrix ME in full ELDOF size:'
          WRITE(F06,*) ' -----------------------------------------'
-         WRITE(F06,98741) (j,j=1,eldof)
-         DO I=1,USERIN_NUM_ACT_GRDS
+         WRITE(F06,98741) (j,j=1,CTX%eldof)
+         DO I=1,CTX%USERIN_NUM_ACT_GRDS
             DO J=1,6
                K = 6*(I-1) + J
-               WRITE(F06,98742) K,(ME(K,L),L=1,6*USERIN_NUM_ACT_GRDS)
+               WRITE(F06,98742) K,(CTX%ME(K,L),L=1,6*CTX%USERIN_NUM_ACT_GRDS)
             ENDDO
             WRITE(F06,*)
          ENDDO
-         DO J=6*USERIN_NUM_ACT_GRDS+1,ELDOF
-            WRITE(F06,98742) J,(ME(J,K),K=1,ELDOF)
+         DO J=6*CTX%USERIN_NUM_ACT_GRDS+1,CTX%ELDOF
+            WRITE(F06,98742) J,(CTX%ME(J,K),K=1,CTX%ELDOF)
          ENDDO
          WRITE(F06,*)
 
@@ -683,7 +681,7 @@ j_do12:     DO J=1,NCORD
          WRITE(F06,*) ' ----------------------------------------------------------------------------------------'
          WRITE(F06,98741) (j,j=1,6)
          DO J=1,6
-            WRITE(F06,98742) J,(USERIN_RBM0(J,K),K=1,6)
+            WRITE(F06,98742) J,(CTX%USERIN_RBM0(J,K),K=1,6)
             IF (J == 3) WRITE(F06,*)
          ENDDO
          WRITE(F06,*)
@@ -694,7 +692,7 @@ j_do12:     DO J=1,NCORD
          WRITE(F06,*) ' ------------------------------------------------------------------------'
          WRITE(F06,98741) (j,j=1,6)
          DO J=1,6
-            WRITE(F06,98742) J,(USERIN_RBM0(J,K),K=1,6)
+            WRITE(F06,98742) J,(CTX%USERIN_RBM0(J,K),K=1,6)
             IF (J == 3) WRITE(F06,*)
          ENDDO
          WRITE(F06,*)
@@ -703,16 +701,16 @@ j_do12:     DO J=1,NCORD
 
          WRITE(F06,*) ' Element stiffness matrix KE in full ELDOF size:'
          WRITE(F06,*) ' ----------------------------------------------'
-         WRITE(F06,98741) (j,j=1,eldof)
-         DO I=1,USERIN_NUM_ACT_GRDS
+         WRITE(F06,98741) (j,j=1,CTX%eldof)
+         DO I=1,CTX%USERIN_NUM_ACT_GRDS
             DO J=1,6
                K = 6*(I-1) + J
-               WRITE(F06,98742) K,(KE(K,L),L=1,6*USERIN_NUM_ACT_GRDS)
+               WRITE(F06,98742) K,(CTX%KE(K,L),L=1,6*CTX%USERIN_NUM_ACT_GRDS)
             ENDDO
             WRITE(F06,*)
          ENDDO
-         DO J=6*USERIN_NUM_ACT_GRDS+1,ELDOF
-            WRITE(F06,98742) J,(KE(J,K),K=1,ELDOF)
+         DO J=6*CTX%USERIN_NUM_ACT_GRDS+1,CTX%ELDOF
+            WRITE(F06,98742) J,(CTX%KE(J,K),K=1,CTX%ELDOF)
          ENDDO
          WRITE(F06,*)
 
@@ -720,12 +718,12 @@ j_do12:     DO J=1,NCORD
 
          WRITE(F06,*) ' Element load matrix PPE in full ELDOF size:'
          WRITE(F06,*) ' ------------------------------------------'
-         WRITE(F06,98741) (j,j=1,eldof)
+         WRITE(F06,98741) (j,j=1,CTX%eldof)
          K = 0
-         DO I=1,USERIN_NUM_ACT_GRDS
+         DO I=1,CTX%USERIN_NUM_ACT_GRDS
             DO J=1,NSUB
                K = K + 1
-               WRITE(F06,98742) K,(KE(K,L),L=1,NSUB)
+               WRITE(F06,98742) K,(CTX%KE(K,L),L=1,NSUB)
             ENDDO
             WRITE(F06,*)
          ENDDO
