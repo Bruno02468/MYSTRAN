@@ -412,7 +412,8 @@
 ! ----------------------------------------------------------------------------------------------------------------------------------
       REAL(DOUBLE)            :: AMGTOL = 1.0D-10  ! AMGCL scaled relative residual tolerance
       INTEGER(LONG)           :: AMGITER = 1000    ! AMGCL maximum PCG iterations per RHS
-      INTEGER(LONG)           :: AMGSMTH = 1       ! AMGCL smoother: 0 SGS, 1 SPAI0
+      INTEGER(LONG), PARAMETER :: AMG_SGS = 0, AMG_SPAI0 = 1, AMG_AUTO = 2
+      INTEGER(LONG)           :: AMGSMTH = AMG_AUTO ! AMGCL smoother selection policy
       CHARACTER(1*BYTE)       :: AMGRIGID = 'Y'    ! Use six geometry-informed rigid displacement candidates
       CHARACTER(  8*BYTE)      :: SOLLIB         = 'LDLT    '! BANDED, SPARSE (SuperLU), LDLT, or AMGCL
 

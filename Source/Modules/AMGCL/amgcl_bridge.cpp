@@ -321,14 +321,15 @@ extern "C" int32_t mys_amg_solve(void *handle, const mys_amg_index *ap,
             info->iterations = step+1;
             c.apply(r,z);
             const double rho = dot(n,r,z);
-            if (!(rho > 0) || !std::isfinite(rho)) return finish(MYS_AMG_BREAKDOWN);
+            if (!(rho > 0) || !std::isfinite(rho)) return finish(MYS_AMG_BAD_PRECONDITIONED_PRODUCT);
             const double beta = restart ? 0 : rho/rho_old;
             if (!std::isfinite(beta)) return finish(MYS_AMG_BREAKDOWN);
 #pragma omp parallel for if(n > 4096)
             for (int32_t i = 0; i < n; ++i) p[i] = restart ? z[i] : z[i]+beta*p[i];
             multiply(*c.a,p,w);
             const double curvature = dot(n,p,w);
-            if (!(curvature > 0) || !std::isfinite(curvature)) return finish(MYS_AMG_BREAKDOWN);
+            if (!std::isfinite(curvature)) return finish(MYS_AMG_BREAKDOWN);
+            if (!(curvature > 0)) return finish(MYS_AMG_NONPOSITIVE_CURVATURE);
             const double alpha = rho/curvature;
             if (!std::isfinite(alpha)) return finish(MYS_AMG_BREAKDOWN);
 #pragma omp parallel for if(n > 4096)

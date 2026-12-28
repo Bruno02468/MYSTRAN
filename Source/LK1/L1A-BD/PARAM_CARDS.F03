@@ -48,7 +48,7 @@
       USE MACHINE_PARAMS, ONLY        :  MACH_PREC
       USE DOF_TABLES, ONLY            :  TSET_CHR_LEN
 
-      USE PARAMS, ONLY                :  AMGTOL, AMGITER, AMGSMTH, AMGRIGID, &
+      USE PARAMS, ONLY                :  AMGTOL, AMGITER, AMGSMTH, AMGRIGID, AMG_SGS, AMG_SPAI0, AMG_AUTO, &
                                          ARP_TOL         , ART_KED         , ART_ROT_KED     , ART_TRAN_KED    ,                   &
                                          ART_MASS        , ART_ROT_MASS    , ART_TRAN_MASS   , AUTOSPC         , AUTOSPC_NSET    , &
                                          AUTOSPC_RAT     , AUTOSPC_INFO    , AUTOSPC_SPCF    , BAILOUT         , CRS_CCS         , &
@@ -162,13 +162,15 @@
          IF (IERRFL(3) == 'N') THEN
             CALL LEFT_ADJ_BDFLD ( CHRPARM )
             IF (CHRPARM == 'SGS') THEN
-               AMGSMTH = 0
+               AMGSMTH = AMG_SGS
             ELSE IF (CHRPARM == 'SPAI0') THEN
-               AMGSMTH = 1
+               AMGSMTH = AMG_SPAI0
+            ELSE IF (CHRPARM == 'AUTO') THEN
+               AMGSMTH = AMG_AUTO
             ELSE
                FATAL_ERR = FATAL_ERR + 1
-               WRITE(ERR,*) ' PARAM,AMGSMTH must be SGS or SPAI0.'
-               WRITE(F06,*) ' PARAM,AMGSMTH must be SGS or SPAI0.'
+               WRITE(ERR,*) ' PARAM,AMGSMTH must be AUTO, SGS or SPAI0.'
+               WRITE(F06,*) ' PARAM,AMGSMTH must be AUTO, SGS or SPAI0.'
             ENDIF
          ENDIF
          CALL BD_IMBEDDED_BLANK   ( JCARD,0,3,0,0,0,0,0,0 )

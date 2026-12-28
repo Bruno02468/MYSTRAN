@@ -92,7 +92,7 @@
 !                                                            file in called subr SYM_MAT_DECOMP_LAPACK (ABAND = band form of KLL)
 
       LOGICAL                         :: AMG_ACTIVE
-      INTEGER(LONG)                   :: AMG_STATUS
+      INTEGER(LONG)                   :: AMG_STATUS, AMG_SMOOTHER
       INTEGER(LONG)                   :: IER_DECOMP        ! Overall error indicator
       INTEGER(LONG)                   :: ISUB              ! DO loop index for subcases
       INTEGER(LONG)                   :: INFO     = 0      ! Info output from some routine that has been called
@@ -230,7 +230,7 @@ Factr:IF (SOLLIB == 'BANDED  ') THEN                       ! Use LAPACK
       ELSE IF (SOLLIB == 'AMGCL') THEN
          CALL CLEAR_SPARSE_SOLVER
          SLU_INFO = 0
-         CALL AMG_SETUP_KLL ( NDOFL, NTERM_KLL, I_KLL, J_KLL, KLL, AMGTOL, AMGITER, AMGSMTH, AMG_STATUS )
+         CALL AMG_SETUP_KLL ( NDOFL, NTERM_KLL, I_KLL, J_KLL, KLL, AMGTOL, AMGITER, AMGSMTH, AMG_SMOOTHER, AMG_STATUS )
          AMG_ACTIVE = AMG_STATUS == 0
          IF (.NOT. AMG_ACTIVE) THEN
             WARN_ERR = WARN_ERR + 1
@@ -325,7 +325,8 @@ Solve:DO ISUB = 1,NSUB
 
          ELSE IF (SOLLIB == 'AMGCL') THEN
             IF (AMG_ACTIVE) THEN
-               CALL AMG_SOLVE_KLL ( NDOFL, NTERM_KLL, I_KLL, J_KLL, KLL, DUM_COL, AMG_STATUS )
+               CALL AMG_SOLVE_KLL ( NDOFL, NTERM_KLL, I_KLL, J_KLL, KLL, AMGTOL, AMGITER, AMGSMTH, &
+                                    AMG_SMOOTHER, DUM_COL, AMG_STATUS )
                IF (AMG_STATUS /= 0) THEN
                   ! The original RHS is still intact. Release AMG before allocating direct factors.
                   CALL AMG_FREE

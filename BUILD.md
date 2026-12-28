@@ -229,7 +229,7 @@ then logs a setup failure and falls back to a direct sparse solver.
 PARAM,SOLLIB,AMGCL
 PARAM,AMGTOL,1.E-10
 PARAM,AMGITER,1000
-PARAM,AMGSMTH,SPAI0
+PARAM,AMGSMTH,AUTO
 PARAM,AMGRIGID,Y
 ```
 
@@ -240,9 +240,16 @@ Only SOLLIB is necessary; the other lines show their defaults.
   additionally requires normwise backward error <= 1e-10 and componentwise
   backward error <= 1e-8.
 - `AMGITER`: positive maximum PCG iterations per RHS.
-- `AMGSMTH`: `SPAI0` (zero-fill sparse approximate inverse, parallel,
-  low storage) or `SGS` (symmetric Gauss-Seidel, potentially fewer iterations
-  but AMGCL's parallel SGS makes two additional reordered matrix copies).
+- `AMGSMTH`: `AUTO` (default) selects `SGS` if any independent L-set
+  rotational DOFs (GRID components 4--6) remain after reduction/AUTOSPC,
+  or if the DOF table cannot be classified; otherwise it selects `SPAI0`.
+  `SPAI0` is a zero-fill sparse approximate inverse (parallel, low storage).
+  `SGS` is symmetric Gauss-Seidel (potentially fewer iterations, but
+  AMGCL's parallel SGS makes two additional reordered matrix copies).
+  The active-DOF rule is a conservative heuristic, not an SPD test;
+  a reference grid with surviving rotations can select SGS even on a
+  predominantly solid model. Explicit `SPAI0` and `SGS` bypass AUTO
+  selection and automatic smoother retries.
 - `AMGRIGID`: `Y` supplies up to six scaled rigid-displacement candidates,
   constructed from grid locations and displacement coordinate systems on
   the independent L-set. `N` uses purely algebraic aggregation and is
@@ -264,14 +271,27 @@ inertia diagnostics. It does not perform an inertia/rank test or the
 direct solver's pivot-ratio checks. Non-static solutions reject AMGCL.
 Setup rejection, nonpositive CG curvature, nonfinite values, exhaustion
 of the iteration budget, or failure of independent residual verification
-trigger a warning and a direct sparse solve (LDLT when full storage is
-available, otherwise SuperLU; LDLT can itself fall back to SuperLU). On a
-failed RHS solve the original load is preserved, AMG storage is released
-before factoring, and subsequent RHS use the same direct factors.
+trigger a warning. In AUTO mode only, if the chosen SPAI0 hierarchy fails
+to construct (status 3), or a solve fails with numerical breakdown,
+an invalid preconditioned residual product (status 8), exhaustion of the
+iteration budget or failed residual verification, MYSTRAN retries once
+with SGS. This replaces the previous hierarchy (never retains both);
+on success SGS is reused for subsequent RHS of the same KLL, without
+changing the requested PARAM. Status 9 (finite nonpositive search-direction
+curvature), invalid input, unavailable AMGCL and memory failure bypass
+the retry. Nonpositive curvature is not definitively remedied by changing
+the preconditioner. If AMGCL still fails, or no retry applies, MYSTRAN uses
+a direct sparse solve (LDLT when full storage is available, otherwise
+SuperLU; LDLT can itself fall back to SuperLU). On a failed RHS solve the
+original load is preserved, AMG storage is released before factoring,
+and subsequent RHS use the same direct factors.
 
 The F06 reports setup time, solve time, iteration count, number of
 candidate modes, hierarchy bytes including scaling, residuals and fallback
-status. Hierarchy bytes exclude the original MYSTRAN matrix, temporary
+status. AUTO additionally reports the active rotational L-set DOF count
+(or unavailable classification), initial selection, and any smoother retry.
+Each logged setup/solve time belongs to that attempt, while the linear
+solution phase timing includes retries. Hierarchy bytes exclude the original MYSTRAN matrix, temporary
 setup allocations, five PCG work vectors and allocator overhead; they are
 not process peak RSS. Low residual does not guarantee small displacement
 error for ill-conditioned problems. Compare full-model outputs against
